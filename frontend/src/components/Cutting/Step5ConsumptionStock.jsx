@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import {
   getActiveArticlesList,
-  getArticleConsumptionMetrics
+  getArticleConsumptionMetrics,
+  getArticleCuttingStats
 } from '../../data/cuttingData';
 
 /**
@@ -15,12 +16,14 @@ export default function Step5ConsumptionStock({
   oldFabricStock,
   onUpdateRec,
   onTransferToOldStock,
-  onOpenPrintModal
+  onOpenPrintModal,
+  onGoToCuttingSheet
 }) {
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closeAmount, setCloseAmount] = useState('');
   const [closeAdminApproved, setCloseAdminApproved] = useState(false);
   const [closeError, setCloseError] = useState('');
+  const [selectedForwardArt, setSelectedForwardArt] = useState('');
 
   if (!styleObj) {
     return (
@@ -42,14 +45,53 @@ export default function Step5ConsumptionStock({
 
   const m = getArticleConsumptionMetrics(art, rec, styleObj);
 
-  const isMissingAlert = m.hasPhysicalEntry && m.missingPercentOfRemaining > 10 && m.missingMeters > 0.05;
-  const effectiveWastagePct =
-    articles.length > 1 && art !== articles[0] ? m.residualShareOfLot : m.wastagePercentOfReceived;
-  const isWastageAlarm30 = effectiveWastagePct > 30;
-  const isWastageOver3 = effectiveWastagePct > 3;
-  const stockOnHoldDisplay = articles.length > 1 && art === articles[0] ? m.systemFinalRemaining : 0;
+  const artIdx = articles.indexOf(art);
+  const isFinalArticleOfSheet = articles.length <= 1 || artIdx === articles.length - 1;
+  const nextArticleName = !isFinalArticleOfSheet ? articles[artIdx + 1] : null;
+  const nextArtStats = nextArticleName
+    ? getArticleCuttingStats(nextArticleName, rec, styleObj)
+    : { totalGarmentsCut: 0 };
 
-  const isFinalArticleOfSheet = articles.length <= 1 || art === articles[articles.length - 1];
+  const styleArticleKeys = (lotObj?.articlesInLot?.length > 0)
+    ? lotObj.articlesInLot
+    : Object.keys(styleObj.articles || {});
+  const candidateNextArticles = styleArticleKeys.filter((a) => !articles.includes(a));
+  const forwardTarget = candidateNextArticles.includes(selectedForwardArt)
+    ? selectedForwardArt
+    : (candidateNextArticles[0] || '');
+  const remainingForForward = Math.max(
+    0,
+    m.hasPhysicalEntry && m.physicalUsable > 0 ? m.physicalUsable : m.systemFinalRemaining
+  );
+
+  const handleForwardToArticle = (targetArt, openCuttingSheet) => {
+    if (!targetArt) return;
+    const prevExtra = Array.isArray(rec.carriedForwardArticles) ? rec.carriedForwardArticles : [];
+    const nextExtra = prevExtra.includes(targetArt) ? prevExtra : [...prevExtra, targetArt];
+    onUpdateRec({
+      carriedForwardArticles: nextExtra,
+      activeConsumptionArticle: targetArt,
+      activeCuttingArticle: targetArt
+    });
+    if (openCuttingSheet && onGoToCuttingSheet) {
+      onGoToCuttingSheet(targetArt);
+    }
+  };
+
+  // Missing-fabric & >30% wastage alerts apply only after the final article in the set;
+  // intermediate articles (e.g. Pant before Dupatta) carry their remaining fabric forward.
+  const isMissingAlert =
+    isFinalArticleOfSheet &&
+    m.hasPhysicalEntry &&
+    m.missingPercentOfRemaining > 10 &&
+    m.missingMeters > 0.05;
+  const effectiveWastagePct = isFinalArticleOfSheet
+    ? (m.hasPhysicalEntry || m.tukdaScrap > 0 ? m.wastagePercentOfReceived : m.residualShareOfLot)
+    : (m.initialLotMeters > 0 ? (m.tukdaScrap / m.initialLotMeters) * 100 : 0);
+  const isWastageAlarm30 = isFinalArticleOfSheet && effectiveWastagePct > 30;
+  const isWastageOver3 = effectiveWastagePct > 3;
+  const stockOnHoldDisplay = rec.poStatus === 'Closed' ? 0 : Math.max(0, m.systemFinalRemaining);
+
   const remainingMetersForAlert = m.hasPhysicalEntry ? m.physicalUsable : m.systemFinalRemaining;
   const remainingPctOfAvailable = m.totalFabricAvailable > 0
     ? (remainingMetersForAlert / m.totalFabricAvailable) * 100
@@ -207,6 +249,29 @@ export default function Step5ConsumptionStock({
         </div>
       </div>
 
+      {/* Missing Cutting Sheet Layers Notice (e.g. Dupatta not cut yet in Step 4) */}
+      {m.totalGarments === 0 && (
+        <div className="p-3 rounded-3 bg-info-subtle border border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2 text-dark fs-12">
+          <div className="d-flex align-items-center gap-2">
+            <i className="ti ti-scissors fs-18 text-info-emphasis"></i>
+            <span>
+              <strong>{art} Cutting Sheet Not Filled Yet:</strong> Enter layer lengths &amp; palla quantities for{' '}
+              <strong>{art}</strong> in <em>Cutting Sheet (Step 4)</em> so its cut pcs and consumption calculate automatically.
+            </span>
+          </div>
+          {onGoToCuttingSheet && (
+            <button
+              type="button"
+              onClick={() => onGoToCuttingSheet(art)}
+              className="btn btn-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1.5"
+            >
+              <i className="ti ti-scissors fs-14"></i>
+              <span>Open {art} in Cutting Sheet →</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Alerts (only when triggered) */}
       {isMissingAlert && (
         <div className="p-3 rounded-3 bg-danger-subtle border border-danger d-flex flex-wrap align-items-center justify-content-between gap-2 text-danger fs-12">
@@ -346,7 +411,7 @@ export default function Step5ConsumptionStock({
                       <select
                         value={cData.foldingStandard}
                         onChange={(e) => updateArtConsumption({ foldingStandard: parseFloat(e.target.value) || 100 })}
-                        className="form-select form-select-sm d-inline-block font-monospace fw-bold text-primary"
+                        className="form-select form-select-sm d-inline-block font-monospace fw-bold text-dark"
                         style={{ width: 90 }}
                       >
                         <option value={100}>100</option>
@@ -356,8 +421,8 @@ export default function Step5ConsumptionStock({
                     </td>
                   </tr>
                   <tr className="bg-primary-subtle">
-                    <td className="fw-bold text-primary">Total Fabric to be used after Folding</td>
-                    <td className="font-monospace fw-bold text-end text-primary pe-3">{m.fabricAfterL.toFixed(2)} m</td>
+                    <td className="fw-bold text-dark">Total Fabric to be used after Folding</td>
+                    <td className="font-monospace fw-bold text-end text-dark pe-3">{m.fabricAfterL.toFixed(2)} m</td>
                   </tr>
                 </tbody>
               </table>
@@ -371,7 +436,7 @@ export default function Step5ConsumptionStock({
               <div className="font-monospace">
                 • Grey Fabric Width → <strong>{styleObj.greyWidth || '—'}</strong> (Processed: {rec.fabricWidthInput || '—'})
               </div>
-              <div className="font-monospace text-primary">
+              <div className="font-monospace text-dark">
                 • PO Reference → <strong>{rec.poNumber}</strong> ({rec.poStatus})
               </div>
             </div>
@@ -467,7 +532,7 @@ export default function Step5ConsumptionStock({
                           placeholder="0.00"
                           value={trim.metersPerPc}
                           onChange={(e) => handleUpdateTrim(trim.id, 'metersPerPc', e.target.value)}
-                          className="form-control form-control-sm font-monospace fw-bold text-end text-primary"
+                          className="form-control form-control-sm font-monospace fw-bold text-end text-dark"
                         />
                       </td>
                     </tr>
@@ -501,15 +566,21 @@ export default function Step5ConsumptionStock({
                   <tr className="bg-warning-subtle">
                     <td className="fw-bold text-dark">Fabric counted and available (Physical Usable)</td>
                     <td className="text-end">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={cData.physicalCountedUsable}
-                        onChange={(e) => updateArtConsumption({ physicalCountedUsable: e.target.value })}
-                        className="form-control form-control-sm font-monospace fw-bold text-end text-primary"
-                      />
+                      {!isFinalArticleOfSheet && nextArticleName ? (
+                        <span className="font-monospace fw-semibold text-dark pe-2 fs-11">
+                          Carried forward to {nextArticleName} ({m.systemFinalRemaining.toFixed(2)} m)
+                        </span>
+                      ) : (
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          value={cData.physicalCountedUsable}
+                          onChange={(e) => updateArtConsumption({ physicalCountedUsable: e.target.value })}
+                          className="form-control form-control-sm font-monospace fw-bold text-end text-dark"
+                        />
+                      )}
                     </td>
                   </tr>
                 </tbody>
@@ -567,14 +638,81 @@ export default function Step5ConsumptionStock({
               (Total Fabric to be used after Folding − Grand Total of all fabric used) ={' '}
               <strong className="font-monospace text-dark">{m.systemFinalRemaining.toFixed(2)} m</strong>
             </div>
-            <button
-              type="button"
-              onClick={() => onTransferToOldStock(art, m.physicalUsable, cData.date)}
-              className="btn btn-success btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
-            >
-              <i className="ti ti-building-warehouse fs-15"></i>
-              <span>Transfer Verified Usable Balance ({m.physicalUsable.toFixed(2)} m) to Old Fabric Stock</span>
-            </button>
+            {!isFinalArticleOfSheet && nextArticleName ? (
+              <div className="d-flex flex-column gap-2">
+                {nextArtStats.totalGarmentsCut === 0 && onGoToCuttingSheet ? (
+                  <button
+                    type="button"
+                    onClick={() => onGoToCuttingSheet(nextArticleName)}
+                    className="btn btn-primary btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
+                  >
+                    <i className="ti ti-scissors fs-15"></i>
+                    <span>Cut {nextArticleName} in Cutting Sheet ({stockOnHoldDisplay.toFixed(2)} m) →</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateRec({ activeConsumptionArticle: nextArticleName })}
+                    className="btn btn-primary btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
+                  >
+                    <i className="ti ti-arrow-right fs-15"></i>
+                    <span>Proceed to {nextArticleName} Consumption Sheet ({stockOnHoldDisplay.toFixed(2)} m) →</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="d-flex flex-column gap-2">
+                {remainingForForward > 0 && candidateNextArticles.length > 0 && rec.poStatus !== 'Closed' && (
+                  <div className="p-2.5 rounded-3 bg-primary-subtle border border-primary-subtle d-flex flex-column gap-2">
+                    <div className="d-flex align-items-center justify-content-between gap-2">
+                      <span className="fw-bold text-dark fs-11">
+                        <i className="ti ti-share-3 text-primary me-1"></i>
+                        Send Remaining ({remainingForForward.toFixed(2)} m) to Next Article:
+                      </span>
+                      <select
+                        value={forwardTarget}
+                        onChange={(e) => setSelectedForwardArt(e.target.value)}
+                        className="form-select form-select-sm fw-bold text-dark"
+                        style={{ width: 120 }}
+                      >
+                        {candidateNextArticles.map((cand) => (
+                          <option key={cand} value={cand}>{cand}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="d-flex gap-2">
+                      {onGoToCuttingSheet && (
+                        <button
+                          type="button"
+                          onClick={() => handleForwardToArticle(forwardTarget, true)}
+                          className="btn btn-primary btn-sm flex-grow-1 fw-bold d-flex align-items-center justify-content-center gap-1"
+                        >
+                          <i className="ti ti-scissors fs-14"></i>
+                          <span>Cut {forwardTarget} &amp; Make Sheet →</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleForwardToArticle(forwardTarget, false)}
+                        className="btn btn-outline-primary btn-sm fw-semibold"
+                        title={`Add ${forwardTarget} tab in Consumption Sheet`}
+                      >
+                        + {forwardTarget} Sheet
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onTransferToOldStock(art, m.physicalUsable, cData.date)}
+                  className="btn btn-success btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
+                >
+                  <i className="ti ti-building-warehouse fs-15"></i>
+                  <span>Transfer Verified Usable Balance ({m.physicalUsable.toFixed(2)} m) to Old Fabric Stock</span>
+                </button>
+              </div>
+            )}
 
             {rec.poStatus === 'Closed' ? (
               <div className="d-flex flex-column gap-2">

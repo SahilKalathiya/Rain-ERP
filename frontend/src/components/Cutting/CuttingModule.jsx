@@ -652,7 +652,11 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
                         <td>{r.selectedColor || '—'}</td>
                         <td className="font-monospace fs-12 text-secondary">{r.selectedLotId || '—'}</td>
                         <td className="fs-12 text-secondary">
-                          {Array.isArray(r.selectedArticles) && r.selectedArticles.length > 0 ? r.selectedArticles.join(' + ') : '—'}
+                          {(() => {
+                            const rStyle = getResolvedStyleObj(r, erpCatalog);
+                            const arts = rStyle ? getActiveArticlesList(r, rStyle) : (r.selectedArticles || []);
+                            return arts.length > 0 ? arts.join(' + ') : '—';
+                          })()}
                         </td>
                         <td className="text-end font-monospace fw-bold">
                           {Number(r.garmentsToCut || 0)}
@@ -817,6 +821,12 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
               onUpdateRec={handleUpdateActiveRec}
               onTransferToOldStock={handleTransferToOldStock}
               onOpenPrintModal={() => setShowPrintModal(true)}
+              onGoToCuttingSheet={(targetArticle) => {
+                if (targetArticle) {
+                  handleUpdateActiveRec({ activeCuttingArticle: targetArticle });
+                }
+                handleSwitchTab(4);
+              }}
             />
           )}
         </>

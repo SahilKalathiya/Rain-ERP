@@ -502,13 +502,23 @@ export function getActiveArticlesList(rec, styleObj) {
   if (!rec || !styleObj) return [];
   const colorObj = getResolvedColorObj(rec, styleObj);
   const lot = getResolvedLotObj(rec, colorObj);
+  const allowedArts = (lot && lot.articlesInLot?.length > 0)
+    ? lot.articlesInLot
+    : Object.keys(styleObj.articles || {});
+  let baseList = [];
   if (lot && lot.dyedTogether && rec.cutTogether && lot.articlesInLot?.length > 0) {
-    return [...lot.articlesInLot];
+    baseList = [...lot.articlesInLot];
+  } else if (rec.selectedArticles && rec.selectedArticles.length > 0) {
+    const filtered = rec.selectedArticles.filter((a) => allowedArts.includes(a));
+    baseList = filtered.length > 0 ? filtered : [...allowedArts];
+  } else {
+    baseList = [...allowedArts];
   }
-  if (rec.selectedArticles && rec.selectedArticles.length > 0) {
-    return rec.selectedArticles;
-  }
-  return Object.keys(styleObj.articles || {});
+  const extra = Array.isArray(rec.carriedForwardArticles) ? rec.carriedForwardArticles : [];
+  extra.forEach((a) => {
+    if (a && allowedArts.includes(a) && !baseList.includes(a)) baseList.push(a);
+  });
+  return baseList;
 }
 
 export function getCombinedAvgLength(rec, styleObj) {
@@ -646,8 +656,7 @@ export function getArticleConsumptionMetrics(articleName, rec, styleObj) {
   const tallied = getTallyTotalMeters(rec);
   const initialLotMeters = tallied > 0 ? tallied : (Number(rec?.fabricToIssue) || 0);
   const activeArts = getActiveArticlesList(rec, styleObj);
-  const firstArt = activeArts[0];
-  const firstArtStats = firstArt ? getArticleCuttingStats(firstArt, rec, styleObj) : { totalLayerMeters: 0 };
+  const currentIdx = activeArts.indexOf(articleName);
 
   const cData = rec?.consumptionData?.[articleName] || {
     date: '',
@@ -657,14 +666,27 @@ export function getArticleConsumptionMetrics(articleName, rec, styleObj) {
     tukdaScrapMeters: ''
   };
 
+  // Carry forward remaining fabric sequentially across articles in a combined set
+  // (e.g. Kurta -> Pant -> Dupatta, or Pant -> Dupatta)
   let totalFabricAvailable = initialLotMeters;
-  // If this is a secondary article in a combined set (e.g. Pant after Kurta), carry forward remainder
-  if (activeArts.length > 1 && articleName !== firstArt) {
-    const firstPhysical = Number(rec?.consumptionData?.[firstArt]?.physicalCountedUsable || 0);
-    const firstRemaining = Math.max(0, initialLotMeters - firstArtStats.totalLayerMeters -
-      ((rec?.consumptionData?.[firstArt]?.trims || []).reduce((s, t) => s + (parseFloat(t.metersPerPc) || 0), 0) *
-        (getArticleCuttingStats(firstArt, rec, styleObj).totalGarmentsCut || 0)));
-    totalFabricAvailable = firstPhysical > 0 ? firstPhysical : firstRemaining;
+  if (currentIdx > 0) {
+    let runningAvailable = initialLotMeters;
+    for (let i = 0; i < currentIdx; i += 1) {
+      const prevArt = activeArts[i];
+      const prevCData = rec?.consumptionData?.[prevArt] || {};
+      const prevFoldingL = parseFloat(prevCData.foldingStandard) || 100;
+      const prevAfterL = runningAvailable * (prevFoldingL / 100);
+      const prevStats = getArticleCuttingStats(prevArt, rec, styleObj);
+      const prevTrimsPerPc = (prevCData.trims || []).reduce(
+        (sum, t) => sum + (parseFloat(t.metersPerPc) || 0),
+        0
+      );
+      const prevUsed = prevStats.totalLayerMeters + prevTrimsPerPc * (prevStats.totalGarmentsCut || 0);
+      const prevRemaining = Math.max(0, prevAfterL - prevUsed);
+      // Carry forward the exact Fabric Stock On Hold (remaining fabric from layer) to the next article
+      runningAvailable = prevRemaining;
+    }
+    totalFabricAvailable = runningAvailable;
   }
 
   const foldingL = parseFloat(cData.foldingStandard) || 100;

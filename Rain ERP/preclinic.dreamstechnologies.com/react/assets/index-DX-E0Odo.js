@@ -57810,13 +57810,21 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     if (!rec || !styleObj) return [];
     const colorObj = getResolvedColorObj(rec, styleObj);
     const lot = getResolvedLotObj(rec, colorObj);
+    const allowedArts = lot && lot.articlesInLot?.length > 0 ? lot.articlesInLot : Object.keys(styleObj.articles || {});
+    let baseList = [];
     if (lot && lot.dyedTogether && rec.cutTogether && lot.articlesInLot?.length > 0) {
-      return [...lot.articlesInLot];
+      baseList = [...lot.articlesInLot];
+    } else if (rec.selectedArticles && rec.selectedArticles.length > 0) {
+      const filtered = rec.selectedArticles.filter((a) => allowedArts.includes(a));
+      baseList = filtered.length > 0 ? filtered : [...allowedArts];
+    } else {
+      baseList = [...allowedArts];
     }
-    if (rec.selectedArticles && rec.selectedArticles.length > 0) {
-      return rec.selectedArticles;
-    }
-    return Object.keys(styleObj.articles || {});
+    const extra = Array.isArray(rec.carriedForwardArticles) ? rec.carriedForwardArticles : [];
+    extra.forEach((a) => {
+      if (a && allowedArts.includes(a) && !baseList.includes(a)) baseList.push(a);
+    });
+    return baseList;
   }
   function getCombinedAvgLength(rec, styleObj) {
     if (!styleObj) return 1.5;
@@ -57940,8 +57948,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const tallied = getTallyTotalMeters(rec);
     const initialLotMeters = tallied > 0 ? tallied : Number(rec?.fabricToIssue) || 0;
     const activeArts = getActiveArticlesList(rec, styleObj);
-    const firstArt = activeArts[0];
-    const firstArtStats = firstArt ? getArticleCuttingStats(firstArt, rec, styleObj) : { totalLayerMeters: 0 };
+    const currentIdx = activeArts.indexOf(articleName);
     const cData = rec?.consumptionData?.[articleName] || {
       date: "",
       foldingStandard: 100,
@@ -57950,10 +57957,23 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       tukdaScrapMeters: ""
     };
     let totalFabricAvailable = initialLotMeters;
-    if (activeArts.length > 1 && articleName !== firstArt) {
-      const firstPhysical = Number(rec?.consumptionData?.[firstArt]?.physicalCountedUsable || 0);
-      const firstRemaining = Math.max(0, initialLotMeters - firstArtStats.totalLayerMeters - (rec?.consumptionData?.[firstArt]?.trims || []).reduce((s, t) => s + (parseFloat(t.metersPerPc) || 0), 0) * (getArticleCuttingStats(firstArt, rec, styleObj).totalGarmentsCut || 0));
-      totalFabricAvailable = firstPhysical > 0 ? firstPhysical : firstRemaining;
+    if (currentIdx > 0) {
+      let runningAvailable = initialLotMeters;
+      for (let i = 0; i < currentIdx; i += 1) {
+        const prevArt = activeArts[i];
+        const prevCData = rec?.consumptionData?.[prevArt] || {};
+        const prevFoldingL = parseFloat(prevCData.foldingStandard) || 100;
+        const prevAfterL = runningAvailable * (prevFoldingL / 100);
+        const prevStats = getArticleCuttingStats(prevArt, rec, styleObj);
+        const prevTrimsPerPc = (prevCData.trims || []).reduce(
+          (sum, t) => sum + (parseFloat(t.metersPerPc) || 0),
+          0
+        );
+        const prevUsed = prevStats.totalLayerMeters + prevTrimsPerPc * (prevStats.totalGarmentsCut || 0);
+        const prevRemaining = Math.max(0, prevAfterL - prevUsed);
+        runningAvailable = prevRemaining;
+      }
+      totalFabricAvailable = runningAvailable;
     }
     const foldingL = parseFloat(cData.foldingStandard) || 100;
     const fabricAfterL = totalFabricAvailable * (foldingL / 100);
@@ -59396,12 +59416,14 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     oldFabricStock,
     onUpdateRec,
     onTransferToOldStock,
-    onOpenPrintModal
+    onOpenPrintModal,
+    onGoToCuttingSheet
   }) {
     const [showCloseModal, setShowCloseModal] = (0, import_react50.useState)(false);
     const [closeAmount, setCloseAmount] = (0, import_react50.useState)("");
     const [closeAdminApproved, setCloseAdminApproved] = (0, import_react50.useState)(false);
     const [closeError, setCloseError] = (0, import_react50.useState)("");
+    const [selectedForwardArt, setSelectedForwardArt] = (0, import_react50.useState)("");
     if (!styleObj) {
       return /* @__PURE__ */ import_react50.default.createElement("div", { className: "card border-0 shadow-sm p-5 text-center text-secondary fs-13" }, "Select a Design / Style in Step 2 first.");
     }
@@ -59415,12 +59437,35 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       tukdaScrapMeters: ""
     };
     const m = getArticleConsumptionMetrics(art, rec, styleObj);
-    const isMissingAlert = m.hasPhysicalEntry && m.missingPercentOfRemaining > 10 && m.missingMeters > 0.05;
-    const effectiveWastagePct = articles.length > 1 && art !== articles[0] ? m.residualShareOfLot : m.wastagePercentOfReceived;
-    const isWastageAlarm30 = effectiveWastagePct > 30;
+    const artIdx = articles.indexOf(art);
+    const isFinalArticleOfSheet = articles.length <= 1 || artIdx === articles.length - 1;
+    const nextArticleName = !isFinalArticleOfSheet ? articles[artIdx + 1] : null;
+    const nextArtStats = nextArticleName ? getArticleCuttingStats(nextArticleName, rec, styleObj) : { totalGarmentsCut: 0 };
+    const styleArticleKeys = lotObj?.articlesInLot?.length > 0 ? lotObj.articlesInLot : Object.keys(styleObj.articles || {});
+    const candidateNextArticles = styleArticleKeys.filter((a) => !articles.includes(a));
+    const forwardTarget = candidateNextArticles.includes(selectedForwardArt) ? selectedForwardArt : candidateNextArticles[0] || "";
+    const remainingForForward = Math.max(
+      0,
+      m.hasPhysicalEntry && m.physicalUsable > 0 ? m.physicalUsable : m.systemFinalRemaining
+    );
+    const handleForwardToArticle = (targetArt, openCuttingSheet) => {
+      if (!targetArt) return;
+      const prevExtra = Array.isArray(rec.carriedForwardArticles) ? rec.carriedForwardArticles : [];
+      const nextExtra = prevExtra.includes(targetArt) ? prevExtra : [...prevExtra, targetArt];
+      onUpdateRec({
+        carriedForwardArticles: nextExtra,
+        activeConsumptionArticle: targetArt,
+        activeCuttingArticle: targetArt
+      });
+      if (openCuttingSheet && onGoToCuttingSheet) {
+        onGoToCuttingSheet(targetArt);
+      }
+    };
+    const isMissingAlert = isFinalArticleOfSheet && m.hasPhysicalEntry && m.missingPercentOfRemaining > 10 && m.missingMeters > 0.05;
+    const effectiveWastagePct = isFinalArticleOfSheet ? m.hasPhysicalEntry || m.tukdaScrap > 0 ? m.wastagePercentOfReceived : m.residualShareOfLot : m.initialLotMeters > 0 ? m.tukdaScrap / m.initialLotMeters * 100 : 0;
+    const isWastageAlarm30 = isFinalArticleOfSheet && effectiveWastagePct > 30;
     const isWastageOver3 = effectiveWastagePct > 3;
-    const stockOnHoldDisplay = articles.length > 1 && art === articles[0] ? m.systemFinalRemaining : 0;
-    const isFinalArticleOfSheet = articles.length <= 1 || art === articles[articles.length - 1];
+    const stockOnHoldDisplay = rec.poStatus === "Closed" ? 0 : Math.max(0, m.systemFinalRemaining);
     const remainingMetersForAlert = m.hasPhysicalEntry ? m.physicalUsable : m.systemFinalRemaining;
     const remainingPctOfAvailable = m.totalFabricAvailable > 0 ? remainingMetersForAlert / m.totalFabricAvailable * 100 : 0;
     const isRemainingOver3PctAlert = isFinalArticleOfSheet && m.grandTotalAllFabricUsed > 0 && remainingMetersForAlert > 0 && remainingPctOfAvailable > 3;
@@ -59532,7 +59577,16 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       },
       /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-printer fs-14" }),
       /* @__PURE__ */ import_react50.default.createElement("span", null, "Print")
-    )))), isMissingAlert && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-danger-subtle border border-danger d-flex flex-wrap align-items-center justify-content-between gap-2 text-danger fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-alert-triangle fs-18" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, ">10% Fabric Missing:"), " Expected ", m.systemFinalRemaining.toFixed(2), " m, counted ", (m.physicalUsable + m.tukdaScrap).toFixed(2), " m (", m.missingMeters.toFixed(2), " m short).")), /* @__PURE__ */ import_react50.default.createElement("span", { className: "badge bg-danger text-white" }, "ALERT")), isWastageAlarm30 && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-danger-subtle border border-danger d-flex align-items-center gap-2 text-danger fs-12" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-alert-triangle fs-18" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, "Critical Wastage Alarm (>30%):"), " Current wastage is ", effectiveWastagePct.toFixed(2), "% of ", m.initialLotMeters.toFixed(2), " m received.")), isRemainingOver3PctAlert && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-warning-subtle border border-warning d-flex flex-wrap align-items-center justify-content-between gap-2 text-warning-emphasis fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-bell-ringing fs-18 text-warning-emphasis" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, "Admin Notification (>3% Remaining Fabric):"), " Cutting sheet finished with", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, remainingMetersForAlert.toFixed(2), " m"), " remaining (", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, remainingPctOfAvailable.toFixed(2), "%"), " of", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, m.totalFabricAvailable.toFixed(2), " m"), ").")), /* @__PURE__ */ import_react50.default.createElement("span", { className: "badge bg-warning text-dark fw-bold px-2.5 py-1" }, "ADMIN NOTIFIED (>3%)")), /* @__PURE__ */ import_react50.default.createElement("div", { className: "card border-0 shadow-sm p-4 d-flex flex-column gap-4" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "row g-3 align-items-start" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-8 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "table-responsive border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-sm mb-0 fs-12 align-middle" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary", style: { width: 145 } }, "Style Name"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark fs-13" }, rec.selectedStyle, " ", art, " ", lotObj ? `(${lotObj.lotId})` : "")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Colour"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, colorObj?.name || "\u2014"))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "table-responsive border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-bordered table-sm text-center mb-0 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary text-start", style: { width: 145 } }, "Sizes"), (styleObj.sizes || []).map((sz) => /* @__PURE__ */ import_react50.default.createElement("td", { key: sz, className: "font-monospace fw-bold table-light text-dark" }, sz))), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary text-start" }, "Order / Cut Qty"), (styleObj.sizes || []).map((sz) => /* @__PURE__ */ import_react50.default.createElement("td", { key: sz, className: "font-monospace fw-bold text-primary" }, m.stats.sizeTotals[sz] || 0))))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-4 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-sm mb-0 fs-12 align-middle" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary", style: { width: 120 } }, "Date"), /* @__PURE__ */ import_react50.default.createElement("td", null, /* @__PURE__ */ import_react50.default.createElement(
+    )))), m.totalGarments === 0 && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-info-subtle border border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2 text-dark fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-scissors fs-18 text-info-emphasis" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, art, " Cutting Sheet Not Filled Yet:"), " Enter layer lengths & palla quantities for", " ", /* @__PURE__ */ import_react50.default.createElement("strong", null, art), " in ", /* @__PURE__ */ import_react50.default.createElement("em", null, "Cutting Sheet (Step 4)"), " so its cut pcs and consumption calculate automatically.")), onGoToCuttingSheet && /* @__PURE__ */ import_react50.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => onGoToCuttingSheet(art),
+        className: "btn btn-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1.5"
+      },
+      /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-scissors fs-14" }),
+      /* @__PURE__ */ import_react50.default.createElement("span", null, "Open ", art, " in Cutting Sheet \u2192")
+    )), isMissingAlert && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-danger-subtle border border-danger d-flex flex-wrap align-items-center justify-content-between gap-2 text-danger fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-alert-triangle fs-18" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, ">10% Fabric Missing:"), " Expected ", m.systemFinalRemaining.toFixed(2), " m, counted ", (m.physicalUsable + m.tukdaScrap).toFixed(2), " m (", m.missingMeters.toFixed(2), " m short).")), /* @__PURE__ */ import_react50.default.createElement("span", { className: "badge bg-danger text-white" }, "ALERT")), isWastageAlarm30 && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-danger-subtle border border-danger d-flex align-items-center gap-2 text-danger fs-12" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-alert-triangle fs-18" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, "Critical Wastage Alarm (>30%):"), " Current wastage is ", effectiveWastagePct.toFixed(2), "% of ", m.initialLotMeters.toFixed(2), " m received.")), isRemainingOver3PctAlert && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-warning-subtle border border-warning d-flex flex-wrap align-items-center justify-content-between gap-2 text-warning-emphasis fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-bell-ringing fs-18 text-warning-emphasis" }), /* @__PURE__ */ import_react50.default.createElement("span", null, /* @__PURE__ */ import_react50.default.createElement("strong", null, "Admin Notification (>3% Remaining Fabric):"), " Cutting sheet finished with", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, remainingMetersForAlert.toFixed(2), " m"), " remaining (", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, remainingPctOfAvailable.toFixed(2), "%"), " of", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace" }, m.totalFabricAvailable.toFixed(2), " m"), ").")), /* @__PURE__ */ import_react50.default.createElement("span", { className: "badge bg-warning text-dark fw-bold px-2.5 py-1" }, "ADMIN NOTIFIED (>3%)")), /* @__PURE__ */ import_react50.default.createElement("div", { className: "card border-0 shadow-sm p-4 d-flex flex-column gap-4" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "row g-3 align-items-start" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-8 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "table-responsive border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-sm mb-0 fs-12 align-middle" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary", style: { width: 145 } }, "Style Name"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark fs-13" }, rec.selectedStyle, " ", art, " ", lotObj ? `(${lotObj.lotId})` : "")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Colour"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, colorObj?.name || "\u2014"))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "table-responsive border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-bordered table-sm text-center mb-0 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary text-start", style: { width: 145 } }, "Sizes"), (styleObj.sizes || []).map((sz) => /* @__PURE__ */ import_react50.default.createElement("td", { key: sz, className: "font-monospace fw-bold table-light text-dark" }, sz))), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary text-start" }, "Order / Cut Qty"), (styleObj.sizes || []).map((sz) => /* @__PURE__ */ import_react50.default.createElement("td", { key: sz, className: "font-monospace fw-bold text-primary" }, m.stats.sizeTotals[sz] || 0))))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-4 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-sm mb-0 fs-12 align-middle" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary", style: { width: 120 } }, "Date"), /* @__PURE__ */ import_react50.default.createElement("td", null, /* @__PURE__ */ import_react50.default.createElement(
       "input",
       {
         type: "date",
@@ -59545,13 +59599,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       {
         value: cData.foldingStandard,
         onChange: (e) => updateArtConsumption({ foldingStandard: parseFloat(e.target.value) || 100 }),
-        className: "form-select form-select-sm d-inline-block font-monospace fw-bold text-primary",
+        className: "form-select form-select-sm d-inline-block font-monospace fw-bold text-dark",
         style: { width: 90 }
       },
       /* @__PURE__ */ import_react50.default.createElement("option", { value: 100 }, "100"),
       /* @__PURE__ */ import_react50.default.createElement("option", { value: 99 }, "99"),
       /* @__PURE__ */ import_react50.default.createElement("option", { value: 98 }, "98")
-    ))), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-primary-subtle" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-primary" }, "Total Fabric to be used after Folding"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-primary pe-3" }, m.fabricAfterL.toFixed(2), " m")))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-6" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-center gap-1.5 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "text-uppercase text-secondary fs-10 fw-bold" }, "Garment & Fabric Spec Notes"), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace" }, "\u2022 Garment Length Spec \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, styleObj.kurtaLengthSpec || "\u2014")), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace" }, "\u2022 Grey Fabric Width \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, styleObj.greyWidth || "\u2014"), " (Processed: ", rec.fabricWidthInput || "\u2014", ")"), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace text-primary" }, "\u2022 PO Reference \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, rec.poNumber), " (", rec.poStatus, ")")))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "row g-3 align-items-start" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-6" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-bordered table-sm text-center mb-0 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("thead", { className: "table-light" }, /* @__PURE__ */ import_react50.default.createElement("tr", { className: "text-secondary fs-11 text-uppercase" }, /* @__PURE__ */ import_react50.default.createElement("th", { className: "text-start" }, "Layer Details"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Garment Sizes"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Layer Length"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Palla Qty"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Total Mts Used"))), /* @__PURE__ */ import_react50.default.createElement("tbody", null, [0, 1, 2, 3].map((rowIdx) => {
+    ))), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-primary-subtle" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, "Total Fabric to be used after Folding"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-dark pe-3" }, m.fabricAfterL.toFixed(2), " m")))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-6" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-center gap-1.5 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "text-uppercase text-secondary fs-10 fw-bold" }, "Garment & Fabric Spec Notes"), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace" }, "\u2022 Garment Length Spec \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, styleObj.kurtaLengthSpec || "\u2014")), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace" }, "\u2022 Grey Fabric Width \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, styleObj.greyWidth || "\u2014"), " (Processed: ", rec.fabricWidthInput || "\u2014", ")"), /* @__PURE__ */ import_react50.default.createElement("div", { className: "font-monospace text-dark" }, "\u2022 PO Reference \u2192 ", /* @__PURE__ */ import_react50.default.createElement("strong", null, rec.poNumber), " (", rec.poStatus, ")")))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "row g-3 align-items-start" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-6" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-bordered table-sm text-center mb-0 fs-12" }, /* @__PURE__ */ import_react50.default.createElement("thead", { className: "table-light" }, /* @__PURE__ */ import_react50.default.createElement("tr", { className: "text-secondary fs-11 text-uppercase" }, /* @__PURE__ */ import_react50.default.createElement("th", { className: "text-start" }, "Layer Details"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Garment Sizes"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Layer Length"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Palla Qty"), /* @__PURE__ */ import_react50.default.createElement("th", null, "Total Mts Used"))), /* @__PURE__ */ import_react50.default.createElement("tbody", null, [0, 1, 2, 3].map((rowIdx) => {
       const layer = m.stats.artLayers[rowIdx];
       const used = layer ? (parseFloat(layer.layerLength) || 0) * (parseInt(layer.pallaQty, 10) || 0) : 0;
       return /* @__PURE__ */ import_react50.default.createElement("tr", { key: rowIdx }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "text-start fw-semibold table-light text-dark" }, "Layer Length ", rowIdx + 1), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace text-secondary" }, layer && styleObj.sizes?.length ? `${styleObj.sizes[0]} to ${styleObj.sizes[styleObj.sizes.length - 1]}` : "\u2014"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace" }, layer ? (parseFloat(layer.layerLength) || 0).toFixed(2) : ""), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace" }, layer ? layer.pallaQty : ""), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold" }, layer ? used.toFixed(2) : ""));
@@ -59582,7 +59636,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         placeholder: "0.00",
         value: trim.metersPerPc,
         onChange: (e) => handleUpdateTrim(trim.id, "metersPerPc", e.target.value),
-        className: "form-control form-control-sm font-monospace fw-bold text-end text-primary"
+        className: "form-control form-control-sm font-monospace fw-bold text-end text-dark"
       }
     )))), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react50.default.createElement("span", null, "Total trim fabric used per pc"), /* @__PURE__ */ import_react50.default.createElement(
       "button",
@@ -59592,7 +59646,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         className: "btn btn-outline-primary btn-xs py-0 px-2 fw-semibold"
       },
       "+ Add Trim"
-    )), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end pe-3" }, m.totalTrimPerPc.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Total trim fabric used (per pc * garments)"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end pe-3" }, m.totalTrimMetersExact.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-light" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, "Grand Total Of all fabric used"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-dark pe-3" }, m.grandTotalAllFabricUsed.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Final Fabric remaining from layer"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-success pe-3" }, m.systemFinalRemaining.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-warning-subtle" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, "Fabric counted and available (Physical Usable)"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "text-end" }, /* @__PURE__ */ import_react50.default.createElement(
+    )), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end pe-3" }, m.totalTrimPerPc.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Total trim fabric used (per pc * garments)"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end pe-3" }, m.totalTrimMetersExact.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-light" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, "Grand Total Of all fabric used"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-dark pe-3" }, m.grandTotalAllFabricUsed.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary" }, "Final Fabric remaining from layer"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "font-monospace fw-bold text-end text-success pe-3" }, m.systemFinalRemaining.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement("tr", { className: "bg-warning-subtle" }, /* @__PURE__ */ import_react50.default.createElement("td", { className: "fw-bold text-dark" }, "Fabric counted and available (Physical Usable)"), /* @__PURE__ */ import_react50.default.createElement("td", { className: "text-end" }, !isFinalArticleOfSheet && nextArticleName ? /* @__PURE__ */ import_react50.default.createElement("span", { className: "font-monospace fw-semibold text-dark pe-2 fs-11" }, "Carried forward to ", nextArticleName, " (", m.systemFinalRemaining.toFixed(2), " m)") : /* @__PURE__ */ import_react50.default.createElement(
       "input",
       {
         type: "number",
@@ -59601,7 +59655,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         placeholder: "0.00",
         value: cData.physicalCountedUsable,
         onChange: (e) => updateArtConsumption({ physicalCountedUsable: e.target.value }),
-        className: "form-control form-control-sm font-monospace fw-bold text-end text-primary"
+        className: "form-control form-control-sm font-monospace fw-bold text-end text-dark"
       }
     )))))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "row g-3 align-items-center" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-7" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "border rounded-3 overflow-hidden" }, /* @__PURE__ */ import_react50.default.createElement("table", { className: "table table-bordered table-sm mb-0 fs-12 align-middle" }, /* @__PURE__ */ import_react50.default.createElement("tbody", null, /* @__PURE__ */ import_react50.default.createElement("tr", null, /* @__PURE__ */ import_react50.default.createElement("td", { className: "table-light fw-bold text-secondary", style: { width: 220 } }, "Total Layer Wastage"), /* @__PURE__ */ import_react50.default.createElement(
       "td",
@@ -59624,7 +59678,54 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         className: "form-control form-control-sm font-monospace fw-bold",
         style: { maxWidth: 130 }
       }
-    ), /* @__PURE__ */ import_react50.default.createElement("span", { className: "text-secondary fs-11" }, "Katran / small & big scrap pieces"))))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-5 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-2 rounded-3 bg-light border text-center fs-11 fw-semibold text-secondary" }, "(Total Fabric to be used after Folding \u2212 Grand Total of all fabric used) =", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace text-dark" }, m.systemFinalRemaining.toFixed(2), " m")), /* @__PURE__ */ import_react50.default.createElement(
+    ), /* @__PURE__ */ import_react50.default.createElement("span", { className: "text-secondary fs-11" }, "Katran / small & big scrap pieces"))))))), /* @__PURE__ */ import_react50.default.createElement("div", { className: "col-12 col-lg-5 d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-2 rounded-3 bg-light border text-center fs-11 fw-semibold text-secondary" }, "(Total Fabric to be used after Folding \u2212 Grand Total of all fabric used) =", " ", /* @__PURE__ */ import_react50.default.createElement("strong", { className: "font-monospace text-dark" }, m.systemFinalRemaining.toFixed(2), " m")), !isFinalArticleOfSheet && nextArticleName ? /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex flex-column gap-2" }, nextArtStats.totalGarmentsCut === 0 && onGoToCuttingSheet ? /* @__PURE__ */ import_react50.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => onGoToCuttingSheet(nextArticleName),
+        className: "btn btn-primary btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
+      },
+      /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-scissors fs-15" }),
+      /* @__PURE__ */ import_react50.default.createElement("span", null, "Cut ", nextArticleName, " in Cutting Sheet (", stockOnHoldDisplay.toFixed(2), " m) \u2192")
+    ) : /* @__PURE__ */ import_react50.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => onUpdateRec({ activeConsumptionArticle: nextArticleName }),
+        className: "btn btn-primary btn-sm w-100 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2"
+      },
+      /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-arrow-right fs-15" }),
+      /* @__PURE__ */ import_react50.default.createElement("span", null, "Proceed to ", nextArticleName, " Consumption Sheet (", stockOnHoldDisplay.toFixed(2), " m) \u2192")
+    )) : /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex flex-column gap-2" }, remainingForForward > 0 && candidateNextArticles.length > 0 && rec.poStatus !== "Closed" && /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-2.5 rounded-3 bg-primary-subtle border border-primary-subtle d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex align-items-center justify-content-between gap-2" }, /* @__PURE__ */ import_react50.default.createElement("span", { className: "fw-bold text-dark fs-11" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-share-3 text-primary me-1" }), "Send Remaining (", remainingForForward.toFixed(2), " m) to Next Article:"), /* @__PURE__ */ import_react50.default.createElement(
+      "select",
+      {
+        value: forwardTarget,
+        onChange: (e) => setSelectedForwardArt(e.target.value),
+        className: "form-select form-select-sm fw-bold text-dark",
+        style: { width: 120 }
+      },
+      candidateNextArticles.map((cand) => /* @__PURE__ */ import_react50.default.createElement("option", { key: cand, value: cand }, cand))
+    )), /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex gap-2" }, onGoToCuttingSheet && /* @__PURE__ */ import_react50.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => handleForwardToArticle(forwardTarget, true),
+        className: "btn btn-primary btn-sm flex-grow-1 fw-bold d-flex align-items-center justify-content-center gap-1"
+      },
+      /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-scissors fs-14" }),
+      /* @__PURE__ */ import_react50.default.createElement("span", null, "Cut ", forwardTarget, " & Make Sheet \u2192")
+    ), /* @__PURE__ */ import_react50.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => handleForwardToArticle(forwardTarget, false),
+        className: "btn btn-outline-primary btn-sm fw-semibold",
+        title: `Add ${forwardTarget} tab in Consumption Sheet`
+      },
+      "+ ",
+      forwardTarget,
+      " Sheet"
+    ))), /* @__PURE__ */ import_react50.default.createElement(
       "button",
       {
         type: "button",
@@ -59633,7 +59734,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       },
       /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-building-warehouse fs-15" }),
       /* @__PURE__ */ import_react50.default.createElement("span", null, "Transfer Verified Usable Balance (", m.physicalUsable.toFixed(2), " m) to Old Fabric Stock")
-    ), rec.poStatus === "Closed" ? /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-2.5 rounded-3 bg-secondary-subtle border text-center fs-12 fw-bold text-dark d-flex align-items-center justify-content-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-lock-check fs-15 text-success" }), /* @__PURE__ */ import_react50.default.createElement("span", null, "PO Closed (", Number(rec.closedMeters || 0).toFixed(2), " m \u2192 ", rec.closeDisposition || "Settled", ")")), /* @__PURE__ */ import_react50.default.createElement(
+    )), rec.poStatus === "Closed" ? /* @__PURE__ */ import_react50.default.createElement("div", { className: "d-flex flex-column gap-2" }, /* @__PURE__ */ import_react50.default.createElement("div", { className: "p-2.5 rounded-3 bg-secondary-subtle border text-center fs-12 fw-bold text-dark d-flex align-items-center justify-content-center gap-2" }, /* @__PURE__ */ import_react50.default.createElement("i", { className: "ti ti-lock-check fs-15 text-success" }), /* @__PURE__ */ import_react50.default.createElement("span", null, "PO Closed (", Number(rec.closedMeters || 0).toFixed(2), " m \u2192 ", rec.closeDisposition || "Settled", ")")), /* @__PURE__ */ import_react50.default.createElement(
       "button",
       {
         type: "button",
@@ -60182,7 +60283,11 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           /* @__PURE__ */ import_react52.default.createElement("td", { className: "fw-bold text-dark" }, r.selectedStyle || "\u2014"),
           /* @__PURE__ */ import_react52.default.createElement("td", null, r.selectedColor || "\u2014"),
           /* @__PURE__ */ import_react52.default.createElement("td", { className: "font-monospace fs-12 text-secondary" }, r.selectedLotId || "\u2014"),
-          /* @__PURE__ */ import_react52.default.createElement("td", { className: "fs-12 text-secondary" }, Array.isArray(r.selectedArticles) && r.selectedArticles.length > 0 ? r.selectedArticles.join(" + ") : "\u2014"),
+          /* @__PURE__ */ import_react52.default.createElement("td", { className: "fs-12 text-secondary" }, (() => {
+            const rStyle = getResolvedStyleObj(r, erpCatalog);
+            const arts = rStyle ? getActiveArticlesList(r, rStyle) : r.selectedArticles || [];
+            return arts.length > 0 ? arts.join(" + ") : "\u2014";
+          })()),
           /* @__PURE__ */ import_react52.default.createElement("td", { className: "text-end font-monospace fw-bold" }, Number(r.garmentsToCut || 0)),
           /* @__PURE__ */ import_react52.default.createElement("td", { className: "text-end font-monospace fw-bold text-success" }, Number(r.fabricToIssue || 0).toFixed(2), " m"),
           /* @__PURE__ */ import_react52.default.createElement("td", null, /* @__PURE__ */ import_react52.default.createElement("span", { className: `badge fs-11 ${st === "Closed" ? "bg-secondary-subtle text-dark border border-secondary-subtle" : st === "Cutting Completed" || st === "Saved & Accepted" ? "bg-success-subtle text-success border border-success-subtle" : st === "Checklist Accepted" ? "bg-info-subtle text-info-emphasis border border-info-subtle" : st === "Saved & Issued" ? "bg-primary-subtle text-primary border border-primary-subtle" : "bg-light text-secondary border"}` }, st)),
@@ -60311,7 +60416,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         oldFabricStock,
         onUpdateRec: handleUpdateActiveRec,
         onTransferToOldStock: handleTransferToOldStock,
-        onOpenPrintModal: () => setShowPrintModal(true)
+        onOpenPrintModal: () => setShowPrintModal(true),
+        onGoToCuttingSheet: (targetArticle) => {
+          if (targetArticle) {
+            handleUpdateActiveRec({ activeCuttingArticle: targetArticle });
+          }
+          handleSwitchTab(4);
+        }
       }
     )), showFlowchartModal && activeRec && /* @__PURE__ */ import_react52.default.createElement(
       ProcessFlowchartModal,
