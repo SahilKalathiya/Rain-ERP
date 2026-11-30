@@ -1907,6 +1907,10 @@ export default function OrderDetailView({
     return init;
   });
 
+  const [isOrderSummaryMode, setIsOrderSummaryMode] = useState(() =>
+    Boolean(order?.isSummarySaved || order?.status === 'Confirmed')
+  );
+
   // Fabric Consumption Rows state for interactive table (Demo 5 specification)
   const [consumptionRows, setConsumptionRows] = useState(() => {
     const resolveWidth = (val) => {
@@ -2465,7 +2469,8 @@ export default function OrderDetailView({
       accessories: addedAccessories,
       totalFabricGreige: parseFloat(totalGreigeCalculated.toFixed(1)) || order.totalFabricGreige || 0,
       totalFabricDyed: parseFloat(totalDyedCalculated.toFixed(1)) || order.totalFabricDyed || 0,
-      articleSourcing
+      articleSourcing,
+      isSummarySaved: true
     };
 
     const saved = getStoredData('erp_sales_orders_v1', []);
@@ -2482,14 +2487,12 @@ export default function OrderDetailView({
     }
 
     setIsConsumptionEditing(false);
+    setIsOrderSummaryMode(true);
     setToastMessage('Fabric consumption details saved successfully!');
     setShowToast(true);
     setTimeout(() => setShowToast(false), 3000);
-
     if (typeof window !== 'undefined') {
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: currentScroll, behavior: 'instant' });
-      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -3300,7 +3303,8 @@ export default function OrderDetailView({
       ...order,
       status: 'Confirmed',
       stage: 'Confirmed',
-      hasProceededToNextStep: true
+      hasProceededToNextStep: true,
+      isSummarySaved: true
     };
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
@@ -3319,9 +3323,13 @@ export default function OrderDetailView({
       onUpdateOrder(updatedOrder);
     }
 
+    setIsOrderSummaryMode(true);
     setToastMessage(`Order #${order.id} confirmed successfully!`);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 3000);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleFileSelect = (e) => {
@@ -3544,7 +3552,18 @@ export default function OrderDetailView({
 
         {/* Header Right Action Buttons & Menu */}
         <div className="d-flex align-items-center gap-2">
-          {onEditSection && !confirmed && (
+          {isOrderSummaryMode && (
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs"
+              onClick={() => setIsOrderSummaryMode(false)}
+              title="Edit Fabric Consumption, Accessories & Order Details"
+            >
+              <i className="ti ti-edit fs-14"></i>
+              <span>Edit</span>
+            </button>
+          )}
+          {!isOrderSummaryMode && onEditSection && !confirmed && (
             <button
               type="button"
               className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs"
@@ -3603,6 +3622,241 @@ export default function OrderDetailView({
         </div>
       </div>
 
+      {isOrderSummaryMode ? (
+        <div className="d-flex flex-column gap-4">
+          {/* Summary KPI Strip */}
+          <div className="row g-3">
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Customers</div>
+                <div className="fs-4 fw-bold text-primary">{customerList.length}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Articles</div>
+                <div className="fs-4 fw-bold text-dark">{articlesList.length}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Unique Colors</div>
+                <div className="fs-4 fw-bold text-dark">{uniqueColorsCount}</div>
+              </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Total Qty</div>
+                <div className="fs-4 fw-bold text-dark font-monospace">
+                  {(Number(order?.totalGarments) || fabricSummaryRows.reduce((s, r) => s + (r.pcs || 0), 0)).toLocaleString()} pcs
+                </div>
+              </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Dyed Fabric</div>
+                <div className="fs-4 fw-bold text-primary font-monospace">
+                  {((consumptionRows || []).reduce((s, r) => {
+                    const pcs = parseInt(r.pcs, 10) || 0;
+                    const rate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
+                    return s + (rate > 0 ? rate * pcs : (parseFloat(r.totalDyed) || 0));
+                  }, 0) || Number(order?.totalFabricDyed) || 0).toFixed(1)} m
+                </div>
+              </div>
+            </div>
+            <div className="col-6 col-md-2">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100">
+                <div className="text-muted small fw-semibold">Greige Fabric</div>
+                <div className="fs-4 fw-bold text-success font-monospace">
+                  {((consumptionRows || []).reduce((s, r) => {
+                    const pcs = parseInt(r.pcs, 10) || 0;
+                    const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
+                    const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
+                    const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
+                    const isDyed = artSourcing.includes('dyed');
+                    const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
+                    const shrink = isDyed ? 0 : getFabricMasterShrinkage(r.fabricQuality);
+                    const greigeRate = isDyed ? dyedRate : (shrink < 100 ? dyedRate * (1 + shrink / 100) : dyedRate);
+                    return s + (greigeRate > 0 ? greigeRate * pcs : (parseFloat(r.totalGreige) || 0));
+                  }, 0) || Number(order?.totalFabricGreige) || 0).toFixed(1)} m
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 1. Customer-Wise Summary */}
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+            <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+              <h6 className="fw-bold text-dark mb-0">
+                <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
+              </h6>
+              <button
+                type="button"
+                onClick={() => setIsOrderSummaryMode(false)}
+                className="btn btn-outline-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1"
+              >
+                <i className="ti ti-edit fs-13"></i>
+                <span>Edit</span>
+              </button>
+            </div>
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
+                <thead className="bg-light">
+                  <tr>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">#</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">CUSTOMER NAME</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">ARTICLES</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">COLORS</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold text-end">TOTAL PCS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(() => {
+                    const sumNested = (obj) => {
+                      if (!obj || typeof obj !== 'object') return 0;
+                      let s = 0;
+                      Object.values(obj).forEach((v) => {
+                        if (typeof v === 'number' && !isNaN(v)) s += v;
+                        else if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v))) s += Number(v);
+                        else if (v && typeof v === 'object') s += sumNested(v);
+                      });
+                      return s;
+                    };
+                    let grandCustPcs = 0;
+                    const rowsJsx = customerList.map((cust, ci) => {
+                      const cName = autoCapitalizeWords(cust.name || cust.customerName || `Customer ${ci + 1}`);
+                      const assignedIds = cust.assignedArticleIds || [];
+                      const artNames = assignedIds.length > 0
+                        ? assignedIds.map((aid) => (order?.articles || []).find((a) => a.id === aid)?.name || aid).filter(Boolean)
+                        : (order?.articles || []).map((a) => a.name).filter(Boolean);
+                      const cColors = Array.isArray(cust.selectedColors) && cust.selectedColors.length > 0
+                        ? cust.selectedColors
+                        : Object.values(cust.articleColors || {}).flat().filter(Boolean);
+                      const uniqueCols = Array.from(new Set(cColors));
+                      const cPcs = Number(cust.totalPieces || cust.totalQty || 0) || sumNested(cust.sizeConfigs) || Math.round((Number(order?.totalGarments) || 0) / Math.max(1, customerList.length));
+                      grandCustPcs += cPcs;
+                      return (
+                        <tr key={cust.id || ci}>
+                          <td className="px-3 text-muted font-monospace">{ci + 1}</td>
+                          <td className="px-3 fw-bold text-dark">{cName}</td>
+                          <td className="px-3 text-dark">{artNames.join(' + ') || '—'}</td>
+                          <td className="px-3 text-secondary">{uniqueCols.join(', ') || '—'}</td>
+                          <td className="px-3 text-end font-monospace fw-bold text-primary">{cPcs.toLocaleString()} pcs</td>
+                        </tr>
+                      );
+                    });
+                    return (
+                      <>
+                        {rowsJsx}
+                        <tr className="bg-light fw-bold">
+                          <td colSpan={4} className="px-3 py-2.5 text-end text-dark">Grand Total (All Customers):</td>
+                          <td className="px-3 py-2.5 text-end font-monospace text-primary">{grandCustPcs.toLocaleString()} pcs</td>
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 2. Fabric & Color Consumption Summary */}
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+            <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+              <h6 className="fw-bold text-dark mb-0">
+                <i className="ti ti-layers-intersect text-success me-2"></i>Fabric &amp; Color Consumption Summary
+              </h6>
+              <div className="d-flex align-items-center gap-2">
+                {!confirmed && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmOrder}
+                    className="btn btn-success btn-sm px-3 fw-semibold d-flex align-items-center gap-1"
+                  >
+                    <i className="ti ti-circle-check fs-14"></i>
+                    <span>Confirm Order</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn btn-light border btn-sm px-3 fw-semibold"
+                >
+                  <i className="ti ti-printer me-1"></i> Print
+                </button>
+              </div>
+            </div>
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
+                <thead className="bg-light">
+                  <tr>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">ARTICLE</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">FABRIC QUALITY</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">COLOR</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">WIDTH</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold text-end">PCS</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold text-end">DYED (M)</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold text-end">GREIGE (M)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(() => {
+                    const activeRows = (consumptionRows || []).filter((r) => (parseInt(r.pcs, 10) || 0) > 0);
+                    if (activeRows.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={7} className="text-center py-4 text-muted">No fabric consumption rows entered yet. Click Edit to fill consumption.</td>
+                        </tr>
+                      );
+                    }
+                    let sumPcs = 0;
+                    let sumDyed = 0;
+                    let sumGreige = 0;
+                    const trs = activeRows.map((r, idx) => {
+                      const pcs = parseInt(r.pcs, 10) || 0;
+                      const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
+                      const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
+                      const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
+                      const isDyed = artSourcing.includes('dyed');
+                      const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
+                      const shrink = isDyed ? 0 : getFabricMasterShrinkage(r.fabricQuality);
+                      const greigeRate = isDyed ? dyedRate : (shrink < 100 ? dyedRate * (1 + shrink / 100) : dyedRate);
+                      const dyed = dyedRate > 0 ? dyedRate * pcs : (parseFloat(r.totalDyed) || 0);
+                      const greige = greigeRate > 0 ? greigeRate * pcs : (parseFloat(r.totalGreige) || 0);
+                      sumPcs += pcs;
+                      sumDyed += dyed;
+                      sumGreige += greige;
+                      return (
+                        <tr key={r.key || idx}>
+                          <td className="px-3 fw-semibold text-dark">{r.articleName || r.article || '—'}</td>
+                          <td className="px-3 text-dark">{r.fabricQuality || r.fabricName || '—'}</td>
+                          <td className="px-3 text-dark">{r.colorName || r.color || '—'}</td>
+                          <td className="px-3 font-monospace text-secondary">{r.width || '—'}</td>
+                          <td className="px-3 text-end font-monospace">{pcs.toLocaleString()}</td>
+                          <td className="px-3 text-end font-monospace">{dyed.toFixed(1)} m</td>
+                          <td className="px-3 text-end font-monospace fw-bold text-success">{greige.toFixed(1)} m</td>
+                        </tr>
+                      );
+                    });
+                    return (
+                      <>
+                        {trs}
+                        <tr className="bg-light fw-bold">
+                          <td colSpan={4} className="px-3 py-2.5 text-end text-dark">Grand Total (Fabric):</td>
+                          <td className="px-3 py-2.5 text-end font-monospace">{sumPcs.toLocaleString()}</td>
+                          <td className="px-3 py-2.5 text-end font-monospace text-primary">{sumDyed.toFixed(1)} m</td>
+                          <td className="px-3 py-2.5 text-end font-monospace text-success">{sumGreige.toFixed(1)} m</td>
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Draft Order Notice Banner */}
       {order?.status === 'Draft' && !order?.hasProceededToNextStep && (
         <div className="alert border-0 shadow-xs rounded-4 p-3 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2" style={{ backgroundColor: '#fffbeb', border: '1px solid #fef3c7' }}>
@@ -6359,6 +6613,8 @@ export default function OrderDetailView({
           }}
           onCloseInline={() => setShowNewAccessoryModal(false)}
         />
+      )}
+      </>
       )}
     </div>
   );

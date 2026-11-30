@@ -1987,7 +1987,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     let sum = 0;
     const key = getSizeConfigKey(artId, colorName);
     orderCustomers.forEach(c => {
-      const cColors = (!c.configMode || c.configMode.sameColor) ? (c.selectedColors || []) : (c.articleColors?.[artId] || []);
+      const cColors = (!c.configMode || c.configMode.sameColor !== false) ? (c.selectedColors || []) : (c.articleColors?.[artId] || []);
       if ((c.assignedArticleIds || []).includes(artId) && cColors.includes(colorName)) {
         const cfg = c.sizeConfigs?.[key];
         if (cfg) {
@@ -2013,7 +2013,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     let sum = 0;
     orderCustomers.forEach(c => {
       if (!(c.assignedArticleIds || []).includes(artId)) return;
-      const artCols = (!c.configMode || c.configMode.sameColor)
+      const artCols = (!c.configMode || c.configMode.sameColor !== false)
         ? (c.selectedColors || [])
         : (c.articleColors?.[artId] || []);
       artCols.forEach(colName => {

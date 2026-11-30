@@ -239,7 +239,7 @@ function parseDateForSort(d, id) {
                 sortedList.map((g) => {
                   const againstPo = g.linkedPOs?.[0] || 'PO-1001';
                   const fabricLabel = g.fabricName || 'Tussar Silk (42") — Ivory';
-                  const meters = (Number(g.totalMetersEntered) || Number(g.declaredTotalMeters) || 2000).toFixed(0);
+                  const meters = (Number(g.declaredTotalMeters) || Number(g.totalMetersEntered) || 0).toFixed(0);
 
                   return (
                     <tr

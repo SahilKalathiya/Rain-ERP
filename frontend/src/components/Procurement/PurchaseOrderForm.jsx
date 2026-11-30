@@ -540,14 +540,9 @@ function SearchableFabricInput({
                     >
                       <div className="d-flex flex-column text-truncate me-2" style={{ minWidth: 0 }}>
                         <span className="text-truncate">{fab.qualityName}</span>
-                        {(fab.code || fab.pannaWidth || (fab.widths && fab.widths.length > 0)) && (
+                        {fab.code && (
                           <span className="text-muted fs-11">
-                            {fab.code ? `Code: ${fab.code}` : ''}
-                            {fab.code && (fab.pannaWidth || (fab.widths && fab.widths.length > 0)) ? ' • ' : ''}
-                            {fab.widths && fab.widths.length > 0
-                              ? `Width: ${fab.widths.map(w => String(w).replace(/"/g, '') + '"').join(', ')}`
-                              : (fab.pannaWidth ? `Width: ${fab.pannaWidth}"` : '')
-                            }
+                            Code: {fab.code}
                           </span>
                         )}
                       </div>
