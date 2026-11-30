@@ -3707,6 +3707,7 @@ export default function OrderDetailView({
                     <th className="py-2.5 px-3 text-muted small fw-bold">CUSTOMER NAME</th>
                     <th className="py-2.5 px-3 text-muted small fw-bold">ARTICLES</th>
                     <th className="py-2.5 px-3 text-muted small fw-bold">COLORS</th>
+                    <th className="py-2.5 px-3 text-muted small fw-bold">SIZE SERIES &amp; SIZES</th>
                     <th className="py-2.5 px-3 text-muted small fw-bold text-end">TOTAL PCS</th>
                   </tr>
                 </thead>
@@ -3722,6 +3723,30 @@ export default function OrderDetailView({
                       });
                       return s;
                     };
+                    const extractCustomerSizes = (cust) => {
+                      const seriesSet = new Set();
+                      const sizeTotals = {};
+                      Object.values(cust?.sizeConfigs || {}).forEach((cfg) => {
+                        if (!cfg) return;
+                        const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+                        scList.forEach((sc) => {
+                          if (!sc) return;
+                          const sName = sc.seriesName || sc.name || order?.sizeSeriesName || '';
+                          if (sName) seriesSet.add(sName);
+                          const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
+                            ? sc.selectedSizes
+                            : Object.keys(sc.sizeQtys || {});
+                          selSizes.forEach((sz) => {
+                            const q = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+                            if (sz) sizeTotals[sz] = (sizeTotals[sz] || 0) + q;
+                          });
+                        });
+                      });
+                      return {
+                        seriesList: Array.from(seriesSet),
+                        sizeEntries: Object.entries(sizeTotals)
+                      };
+                    };
                     let grandCustPcs = 0;
                     const rowsJsx = customerList.map((cust, ci) => {
                       const cName = autoCapitalizeWords(cust.name || cust.customerName || `Customer ${ci + 1}`);
@@ -3733,6 +3758,7 @@ export default function OrderDetailView({
                         ? cust.selectedColors
                         : Object.values(cust.articleColors || {}).flat().filter(Boolean);
                       const uniqueCols = Array.from(new Set(cColors));
+                      const { seriesList, sizeEntries } = extractCustomerSizes(cust);
                       const cPcs = Number(cust.totalPieces || cust.totalQty || 0) || sumNested(cust.sizeConfigs) || Math.round((Number(order?.totalGarments) || 0) / Math.max(1, customerList.length));
                       grandCustPcs += cPcs;
                       return (
@@ -3741,6 +3767,24 @@ export default function OrderDetailView({
                           <td className="px-3 fw-bold text-dark">{cName}</td>
                           <td className="px-3 text-dark">{artNames.join(' + ') || '—'}</td>
                           <td className="px-3 text-secondary">{uniqueCols.join(', ') || '—'}</td>
+                          <td className="px-3">
+                            {sizeEntries.length > 0 ? (
+                              <div className="d-flex flex-wrap align-items-center gap-1">
+                                {seriesList.length > 0 && (
+                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold">
+                                    {seriesList.join(', ')}
+                                  </span>
+                                )}
+                                {sizeEntries.map(([sz, qty]) => (
+                                  <span key={sz} className="badge bg-light text-dark border font-monospace">
+                                    {sz}{qty > 0 ? `: ${qty}` : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
                           <td className="px-3 text-end font-monospace fw-bold text-primary">{cPcs.toLocaleString()} pcs</td>
                         </tr>
                       );
@@ -3749,7 +3793,7 @@ export default function OrderDetailView({
                       <>
                         {rowsJsx}
                         <tr className="bg-light fw-bold">
-                          <td colSpan={4} className="px-3 py-2.5 text-end text-dark">Grand Total (All Customers):</td>
+                          <td colSpan={5} className="px-3 py-2.5 text-end text-dark">Grand Total (All Customers):</td>
                           <td className="px-3 py-2.5 text-end font-monospace text-primary">{grandCustPcs.toLocaleString()} pcs</td>
                         </tr>
                       </>
