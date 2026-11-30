@@ -1,5 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { initialCustomers, getStoredData, setStoredData } from '../../data/salesOrderData';
+import ManageableSelect, { addManageableOption } from '../Common/ManageableSelect';
+
+const CUSTOMER_TYPE_STORAGE_KEY = 'raindrop_customer_types_v1';
+const DEFAULT_CUSTOMER_TYPE_OPTIONS = [
+  'B2B Retailer',
+  'Distributor',
+  'Direct Customer',
+  'Online Platform'
+];
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
@@ -190,6 +199,10 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
       return;
     }
 
+    if (finalCustomerType && finalCustomerType !== 'Other') {
+      addManageableOption(CUSTOMER_TYPE_STORAGE_KEY, DEFAULT_CUSTOMER_TYPE_OPTIONS, finalCustomerType);
+    }
+
     if (formData.gstin && formData.gstin.trim()) {
       const gCheck = validateGSTIN(formData.gstin);
       if (!gCheck.valid) {
@@ -366,30 +379,17 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
                   </div>
                   <div className="col-md-5">
                     <label className="form-label fw-semibold small text-muted">Customer Type *</label>
-                    <select
-                      className="form-select"
-                      required
+                    <ManageableSelect
                       value={formData.type || ''}
-                      onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                    >
-                      <option value="">Select Customer Type</option>
-                      {CUSTOMER_TYPES.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                    {formData.type === 'Other' && (
-                      <div className="mt-2">
-                        <input
-                          type="text"
-                          className="form-control"
-                          placeholder="Specify Customer Type (e.g. Wholesaler, Boutique)"
-                          required
-                          value={formData.customType || ''}
-                          onChange={(e) => setFormData({ ...formData, customType: autoCapitalizeWords(e.target.value) })}
-                          autoFocus
-                        />
-                      </div>
-                    )}
+                      customValue={formData.customType || ''}
+                      storageKey={CUSTOMER_TYPE_STORAGE_KEY}
+                      defaultOptions={DEFAULT_CUSTOMER_TYPE_OPTIONS}
+                      placeholder="Select Customer Type"
+                      otherPlaceholder="Specify Customer Type (e.g. Wholesaler, Boutique)"
+                      formatCustom={autoCapitalizeWords}
+                      onChange={(val) => setFormData({ ...formData, type: val, customType: val === 'Other' ? (formData.customType || '') : '' })}
+                      onCustomChange={(val) => setFormData((prev) => ({ ...prev, customType: val }))}
+                    />
                   </div>
                   <div className="col-md-6">
                     <label className="form-label fw-semibold small text-muted">Phone Number (10 digits)</label>
@@ -588,34 +588,18 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
                     </div>
                     <div className="col-md-6">
                       <label className="form-label fw-semibold small text-muted">Customer Type *</label>
-                      <select
-                        className="form-select"
-                        required
-                        disabled={!isModalEditMode}
-                        style={{ backgroundColor: isModalEditMode ? '#ffffff' : '#f8fafc' }}
+                      <ManageableSelect
                         value={formData.type || ''}
-                        onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                      >
-                        <option value="">Select Customer Type</option>
-                        {CUSTOMER_TYPES.map((t) => (
-                          <option key={t} value={t}>{t}</option>
-                        ))}
-                      </select>
-                      {formData.type === 'Other' && (
-                        <div className="mt-2">
-                          <input
-                            type="text"
-                            className="form-control"
-                            placeholder="Specify Customer Type (e.g. Wholesaler, Boutique)"
-                            required
-                            disabled={!isModalEditMode}
-                            style={{ backgroundColor: isModalEditMode ? '#ffffff' : '#f8fafc' }}
-                            value={formData.customType || ''}
-                            onChange={(e) => setFormData({ ...formData, customType: autoCapitalizeWords(e.target.value) })}
-                            autoFocus={isModalEditMode}
-                          />
-                        </div>
-                      )}
+                        customValue={formData.customType || ''}
+                        storageKey={CUSTOMER_TYPE_STORAGE_KEY}
+                        defaultOptions={DEFAULT_CUSTOMER_TYPE_OPTIONS}
+                        placeholder="Select Customer Type"
+                        otherPlaceholder="Specify Customer Type (e.g. Wholesaler, Boutique)"
+                        formatCustom={autoCapitalizeWords}
+                        disabled={!isModalEditMode}
+                        onChange={(val) => setFormData({ ...formData, type: val, customType: val === 'Other' ? (formData.customType || '') : '' })}
+                        onCustomChange={(val) => setFormData((prev) => ({ ...prev, customType: val }))}
+                      />
                     </div>
 
                     <div className="col-md-4">

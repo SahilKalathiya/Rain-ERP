@@ -367,9 +367,19 @@ export default function ArticleMasterView({ isInline = false, onSaveInline, onCl
     }, 120);
   };
 
+  const getNextUniqueArticleId = (list) => {
+    let num = (list?.length || 0) + 1;
+    let candidate = '';
+    do {
+      candidate = `ART-${String(num).padStart(3, '0')}`;
+      num += 1;
+    } while ((list || []).some((a) => a.id === candidate));
+    return candidate;
+  };
+
   // Form State (Section 4.1)
-  const [formData, setFormData] = useState({
-    id: isInline ? `ART-${String(articles.length + 1).padStart(3, '0')}` : '',
+  const [formData, setFormData] = useState(() => ({
+    id: isInline ? getNextUniqueArticleId(articles) : '',
     name: '',
     articleType: '',
     icon: '',
@@ -382,10 +392,10 @@ export default function ArticleMasterView({ isInline = false, onSaveInline, onCl
     lastModifiedBy: 'Saksham Garg',
     lastModifiedDate: new Date().toISOString(),
     activityLog: []
-  });
+  }));
 
   const handleOpenAddModal = () => {
-    const nextSeq = `ART-${String(articles.length + 1).padStart(3, '0')}`;
+    const nextSeq = getNextUniqueArticleId(articles);
     setFormData({
       id: nextSeq,
       name: '',
@@ -462,8 +472,8 @@ export default function ArticleMasterView({ isInline = false, onSaveInline, onCl
       (formData.articleType ? ARTICLE_TYPES.find((t) => t.id === formData.articleType)?.icon : '') ||
       '👕';
     const capitalizedName = autoCapitalizeWords(formData.name.trim());
-    const nextId = formData.id || `ART-${String(articles.length + 1).padStart(3, '0')}`;
-    const exists = articles.some((a) => a.id === nextId);
+    let nextId = isEditingExisting ? formData.id : getNextUniqueArticleId(articles);
+    const exists = isEditingExisting && articles.some((a) => a.id === nextId);
 
     const articleData = {
       ...formData,

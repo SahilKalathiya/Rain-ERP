@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { calculateFifoPoAllocations, getPoEffectiveOrderedMeters } from '../../utils/procurementUtils';
+import { calculateFifoPoAllocations, getPoEffectiveOrderedMeters, getPoMinBufferMeters } from '../../utils/procurementUtils';
 
 /**
  * GRNDetailView - Step 3: GRN Details
@@ -152,16 +152,17 @@ export default function GRNDetailView({
       return sortedPos.map((po, index) => {
         const pId = String(po.id).trim();
         const ordered = getPoEffectiveOrderedMeters(po);
+        const minToComplete = getPoMinBufferMeters(po);
         const bufPct = po.bufferAllowed && Number(po.bufferPercent) > 0 ? Number(po.bufferPercent) : 0;
         const allocatedInThisGrn = Number(grn.poAllocations[pId]) || 0;
         const totalRecdPo = Number(po.receivedQty) || 0;
         const prevReceived = Math.max(0, totalRecdPo - allocatedInThisGrn);
         const pendingBeforeGrn = Math.max(0, ordered - prevReceived);
-        const remainingBalance = Math.max(0, pendingBeforeGrn - allocatedInThisGrn);
         const totalReceivedToDate = prevReceived + allocatedInThisGrn;
-        const isComplete = ordered > 0 && totalReceivedToDate >= ordered;
+        const isComplete = ordered > 0 && totalReceivedToDate >= minToComplete;
         const isPartial = totalReceivedToDate > 0 && !isComplete;
-        const fulfillmentPercent = ordered > 0 ? Math.min(100, Math.round((totalReceivedToDate / ordered) * 100)) : 0;
+        const remainingBalance = isComplete ? 0 : Math.max(0, pendingBeforeGrn - allocatedInThisGrn);
+        const fulfillmentPercent = isComplete ? 100 : (ordered > 0 ? Math.min(100, Math.round((totalReceivedToDate / ordered) * 100)) : 0);
 
         return {
           poId: pId,
@@ -1169,7 +1170,7 @@ export default function GRNDetailView({
                       {alloc.ordered.toLocaleString()} m
                       {alloc.bufferPercent > 0 && (
                         <span className="badge bg-info-subtle text-info border border-info border-opacity-25 ms-1 px-1.5 py-0.5 fs-10 rounded-pill">
-                          +{alloc.bufferPercent}%
+                          ±{alloc.bufferPercent}%
                         </span>
                       )}
                     </td>

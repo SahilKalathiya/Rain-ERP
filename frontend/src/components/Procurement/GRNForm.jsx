@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TransporterMasterView from './TransporterMasterView';
-import { calculatePoFabricFulfillment, isPieceOrBaleMatchForItem, calculateFifoPoAllocations, getPoEffectiveOrderedMeters, getPoItemEffectiveQty } from '../../utils/procurementUtils';
+import { calculatePoFabricFulfillment, isPieceOrBaleMatchForItem, calculateFifoPoAllocations, getPoEffectiveOrderedMeters, getPoItemEffectiveQty, getPoMaxBufferMeters } from '../../utils/procurementUtils';
 
 /**
  * GRNForm - Goods Receipt Note (GRN) Module
@@ -87,9 +87,7 @@ export default function GRNForm({
     const grnEntered = Number(grn?.totalMetersEntered) || liveBaleMeters;
 
     let defaultDeclared = '';
-    if (grnEntered > 0 && (Number(grn?.declaredTotalMeters) === 2000 || !grn?.declaredTotalMeters)) {
-      defaultDeclared = String(grnEntered);
-    } else if (grn?.declaredTotalMeters && Number(grn.declaredTotalMeters) > 0) {
+    if (grn?.declaredTotalMeters && Number(grn.declaredTotalMeters) > 0) {
       defaultDeclared = String(grn.declaredTotalMeters);
     } else if (grn?.totalQty && Number(grn.totalQty) > 0) {
       defaultDeclared = String(grn.totalQty);
@@ -295,7 +293,7 @@ const cleanDate = (d) => {
         }, 0);
         const grnEntered = Number(grn.totalMetersEntered) || liveBaleM;
         let resolvedMeters = Number(grn.declaredTotalMeters) || Number(grn.totalQty) || 0;
-        if (grnEntered > 0 && (resolvedMeters === 2000 || resolvedMeters === 0)) {
+        if (grnEntered > 0 && resolvedMeters === 0) {
           resolvedMeters = grnEntered;
         }
 
@@ -457,10 +455,13 @@ const cleanDate = (d) => {
     (isLinkedFromPO ? purchaseOrders.find((p) => p.id === grn?.poId || (grn?.linkedPOs && grn.linkedPOs.includes(p.id))) : null) ||
     null;
 
-  // Ordered meters across ALL linked POs (Buffer % incorporated if allowed on PO)
+  // Ordered meters across ALL linked POs (actual ordered qty) & max allowed with buffer
   const poOrderedMeters = linkedPOObjects.length > 0
     ? linkedPOObjects.reduce((sum, po) => sum + getPoEffectiveOrderedMeters(po), 0)
     : (currentPO ? getPoEffectiveOrderedMeters(currentPO) : Number(grn?.poOrderedMeters || 0));
+  const poMaxAllowedMeters = linkedPOObjects.length > 0
+    ? linkedPOObjects.reduce((sum, po) => sum + getPoMaxBufferMeters(po), 0)
+    : (currentPO ? getPoMaxBufferMeters(currentPO) : poOrderedMeters);
   const totalLinkedOrderedMeters = poOrderedMeters;
 
   // Existing previous GRNs for these POs (excluding current GRN being edited)
@@ -1328,7 +1329,16 @@ const cleanDate = (d) => {
     ) / 100;
 
     let finalDeclaredTotal = declaredTotal;
-    if (liveTotalMeters > 0 && (finalDeclaredTotal === 2000 || finalDeclaredTotal === 0)) {
+    const poMaxPendingAllowed = Math.max(0, poMaxAllowedMeters - alreadyReceivedMeters);
+    if (poMaxPendingAllowed > 0 && liveTotalMeters > poMaxPendingAllowed) {
+      showToast(
+        `Total bale meters (${liveTotalMeters.toLocaleString()}m) cannot exceed max allowed PO balance (${poMaxPendingAllowed.toLocaleString()}m)! Please correct the piece entries.`,
+        'danger'
+      );
+      return;
+    }
+
+    if (liveTotalMeters > 0 && finalDeclaredTotal === 0) {
       finalDeclaredTotal = liveTotalMeters;
     }
 
@@ -1396,9 +1406,10 @@ const cleanDate = (d) => {
     }
 
     const curDeclared = Number(formData.declaredTotalMeters || formData.totalQty || 0);
-    if (poPendingMeters > 0 && curDeclared > poPendingMeters) {
+    const poMaxPendingAllowed = Math.max(0, poMaxAllowedMeters - alreadyReceivedMeters);
+    if (poMaxPendingAllowed > 0 && curDeclared > poMaxPendingAllowed) {
       showToast(
-        `Declared Total quantity (${curDeclared.toLocaleString()}m) cannot exceed total pending balance across linked POs (${poPendingMeters.toLocaleString()}m)!`,
+        `Declared Total quantity (${curDeclared.toLocaleString()}m) cannot exceed max allowed balance including buffer (${poMaxPendingAllowed.toLocaleString()}m)!`,
         'danger'
       );
       return;
@@ -1465,8 +1476,8 @@ const cleanDate = (d) => {
       pannaWidth: widthVal,
       fold: foldVal,
       fabricFolding: foldVal,
-      declaredTotalMeters: (totalMetersEntered > 0 && (declaredTotal === 2000 || declaredTotal === 0)) ? totalMetersEntered : (declaredTotal > 0 ? declaredTotal : totalMetersEntered),
-      totalQty: (totalMetersEntered > 0 && (declaredTotal === 2000 || declaredTotal === 0)) ? String(totalMetersEntered) : (declaredTotal > 0 ? String(declaredTotal) : (totalMetersEntered > 0 ? String(totalMetersEntered) : (formData.totalQty || ''))),
+      declaredTotalMeters: declaredTotal > 0 ? declaredTotal : totalMetersEntered,
+      totalQty: declaredTotal > 0 ? String(declaredTotal) : (totalMetersEntered > 0 ? String(totalMetersEntered) : (formData.totalQty || '')),
       lrNumber: formData.lrNo || formData.lrNumber || '',
       lrNo: formData.lrNo || formData.lrNumber || '',
       totalBales: count > 0 ? String(count) : (formData.totalBales || ''),
@@ -1578,7 +1589,16 @@ const cleanDate = (d) => {
     ) / 100;
 
     let finalDeclaredTotal = declaredTotal;
-    if (liveTotalMeters > 0 && (finalDeclaredTotal === 2000 || finalDeclaredTotal === 0)) {
+    const poMaxPendingAllowed = Math.max(0, poMaxAllowedMeters - alreadyReceivedMeters);
+    if (poMaxPendingAllowed > 0 && liveTotalMeters > poMaxPendingAllowed) {
+      showToast(
+        `Total bale meters (${liveTotalMeters.toLocaleString()}m) cannot exceed max allowed PO balance (${poMaxPendingAllowed.toLocaleString()}m)! Please correct the piece entries.`,
+        'danger'
+      );
+      return;
+    }
+
+    if (liveTotalMeters > 0 && finalDeclaredTotal === 0) {
       finalDeclaredTotal = liveTotalMeters;
     }
 
@@ -1980,9 +2000,7 @@ const cleanDate = (d) => {
                 {(() => {
                   const bCount = formData.totalBales || (formData.bales ? formData.bales.length : 0);
                   const dec = Number(formData.declaredTotalMeters) || Number(formData.totalQty) || 0;
-                  const finalM = (totalMetersEntered > 0 && (dec === 2000 || dec === 0))
-                    ? totalMetersEntered
-                    : (dec > 0 ? dec : (totalMetersEntered > 0 ? totalMetersEntered : 0));
+                  const finalM = dec > 0 ? dec : (totalMetersEntered > 0 ? totalMetersEntered : 0);
                   return `${Number(finalM).toLocaleString()}m / ${bCount}`;
                 })()}</div>
             </div>
@@ -2272,7 +2290,7 @@ const cleanDate = (d) => {
                         </span>
                         {currentPO?.bufferAllowed && Number(currentPO?.bufferPercent) > 0 && (
                           <span className="badge bg-info-subtle text-info border border-info border-opacity-25 px-2 py-0.5 rounded-pill fs-11 fw-semibold">
-                            +{currentPO.bufferPercent}% Buffer Active
+                            ±{currentPO.bufferPercent}% Buffer Active (Max {poMaxAllowedMeters.toLocaleString()}m)
                           </span>
                         )}
                       </div>
@@ -2295,7 +2313,7 @@ const cleanDate = (d) => {
                       <div className="col-4">
                         <div className="p-2 rounded bg-white border">
                           <div className="text-muted fs-11">
-                            Total Ordered {currentPO?.bufferAllowed && Number(currentPO?.bufferPercent) > 0 ? `(+${currentPO.bufferPercent}% buf)` : ''}
+                            Total Ordered
                           </div>
                           <div className="fw-bold text-dark fs-13">{poOrderedMeters.toLocaleString()} m</div>
                         </div>
@@ -2627,7 +2645,9 @@ const cleanDate = (d) => {
 
               <div style={{ flex: '1 1 180px', minWidth: '160px', maxWidth: '240px' }}>
                 <label className="form-label fs-13 fw-semibold text-secondary mb-1">
-                  Total qty {currentPO?.bufferAllowed && Number(currentPO?.bufferPercent) > 0 ? `(+${currentPO.bufferPercent}% Buffer) ` : ''}{poPendingMeters > 0 && alreadyReceivedMeters > 0 ? `(${poPendingMeters}m pending)` : (poOrderedMeters > 0 ? `(${poOrderedMeters}m)` : '(m)')} <span className="text-danger">*</span>
+                  Total qty {currentPO?.bufferAllowed && Number(currentPO?.bufferPercent) > 0
+                    ? `(±${currentPO.bufferPercent}% Buffer: Max ${Math.max(0, poMaxAllowedMeters - alreadyReceivedMeters).toLocaleString()}m)`
+                    : (poPendingMeters > 0 && alreadyReceivedMeters > 0 ? `(${poPendingMeters}m pending)` : (poOrderedMeters > 0 ? `(${poOrderedMeters}m)` : '(m)'))} <span className="text-danger">*</span>
                 </label>
                 <input
                   type="number"

@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api';
+import ManageableSelect, { addManageableOption } from '../Common/ManageableSelect';
+
+const FABRIC_TYPE_STORAGE_KEY = 'raindrop_fabric_types_v1';
+const DEFAULT_FABRIC_TYPE_OPTIONS = [
+  'Greige / Undyed', 'Cotton', 'Rayon', 'Modal', 'Silk', 'Georgette', 'Linen', 'Polyester', 'Viscose', 'Blended'
+];
 
 /**
  * FabricMasterView - 3.2 Fabric Master
@@ -498,77 +504,29 @@ export default function FabricMasterView({
                 <div className="row g-2">
                   <div className="col-6">
                     <label className="form-label fs-12 fw-semibold mb-1">Fabric Type *</label>
-                    {isCustomFabricType ? (
-                      <div className="input-group input-group-sm">
-                        <input
-                          type="text"
-                          className={`form-control form-control-sm bg-white ${formErrors.fabricType ? 'is-invalid' : ''}`}
-                          placeholder="Type custom fabric type..."
-                          autoFocus
-                          value={formData.fabricType || ''}
-                          onChange={(e) => {
-                            const newType = capitalizeWords(e.target.value);
-                            setFormData({
-                              ...formData,
-                              fabricType: newType,
-                              isCustomType: true
-                            });
-                            if (formErrors.fabricType) setFormErrors((prev) => ({ ...prev, fabricType: null }));
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-outline-secondary"
-                          onClick={() => {
-                            setIsCustomFabricType(false);
-                            setFormData({ ...formData, fabricType: '', isCustomType: false });
-                          }}
-                          title="Switch back to dropdown list"
-                        >
-                          <i className="ti ti-chevron-down"></i>
-                        </button>
-                      </div>
-                    ) : (
-                      <select
-                        className={`form-select form-select-sm bg-white ${formErrors.fabricType ? 'is-invalid' : ''}`}
-                        value={formData.fabricType}
-                        onChange={(e) => {
-                          const newType = e.target.value;
-                          if (newType === 'Other') {
-                            setIsCustomFabricType(true);
-                            setFormData({
-                              ...formData,
-                              fabricType: '',
-                              isCustomType: true
-                            });
-                            return;
-                          }
-                          setIsCustomFabricType(false);
-                          setFormData({
-                            ...formData,
-                            fabricType: newType,
-                            isCustomType: false
-                          });
-                          if (formErrors.fabricType) setFormErrors((prev) => ({ ...prev, fabricType: null }));
-                        }}
-                      >
-                        <option value="">Select fabric type...</option>
-                        <option value="Greige / Undyed">Greige / Undyed (Grey Fabric)</option>
-                        <option value="Cotton">Cotton</option>
-                        {formData.fabricType === 'Cotton (Processed)' && (
-                          <option value="Cotton (Processed)">Cotton (Processed)</option>
-                        )}
-                        <option value="Rayon">Rayon</option>
-                        <option value="Modal">Modal</option>
-                        <option value="Silk">Silk</option>
-                        <option value="Georgette">Georgette</option>
-                        <option value="Linen">Linen</option>
-                        <option value="Polyester">Polyester</option>
-                        <option value="Viscose">Viscose</option>
-                        <option value="Blended">Blended</option>
-                        <option value="Other">Other (Custom type...)</option>
-                      </select>
-                    )}
+                    <ManageableSelect
+                            value={formData.fabricType || ''}
+                            customValue={formData.customFabricType || ''}
+                            storageKey={FABRIC_TYPE_STORAGE_KEY}
+                            defaultOptions={DEFAULT_FABRIC_TYPE_OPTIONS}
+                            placeholder="Select fabric type..."
+                            otherPlaceholder="Type custom fabric type (e.g. Chanderi, Velvet)"
+                            formatCustom={capitalizeWords}
+                            
+                            isInvalid={Boolean(formErrors.fabricType)}
+                            style={{ minHeight: '31px', fontSize: '0.875rem', paddingTop: '0.25rem', paddingBottom: '0.25rem' }}
+                            onChange={(newType) => {
+                              setIsCustomFabricType(newType === 'Other');
+                              setFormData({
+                                ...formData,
+                                fabricType: newType,
+                                customFabricType: newType === 'Other' ? (formData.customFabricType || '') : '',
+                                isCustomType: newType === 'Other'
+                              });
+                              if (formErrors.fabricType) setFormErrors((prev) => ({ ...prev, fabricType: null }));
+                            }}
+                            onCustomChange={(val) => setFormData((prev) => ({ ...prev, customFabricType: val }))}
+                          />
                     {formErrors.fabricType && <div className="invalid-feedback fs-11">{formErrors.fabricType}</div>}
                   </div>
 
@@ -956,87 +914,29 @@ export default function FabricMasterView({
                       <div className="row g-2">
                         <div className="col-6">
                           <label className="form-label fs-12 fw-semibold mb-1">Fabric Type *</label>
-                          {isCustomFabricType ? (
-                            <div className="input-group input-group-sm">
-                              <input
-                                type="text"
-                                disabled={!isEditing}
-                                className={`form-control form-control-sm  ${formErrors.fabricType ? 'is-invalid' : ''}`}
-                                style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
-                                placeholder="Type custom fabric type..."
-                                autoFocus={isEditing}
-                                value={formData.fabricType || ''}
-                                onChange={(e) => {
-                                  const newType = capitalizeWords(e.target.value);
-                                  setFormData({
-                                    ...formData,
-                                    fabricType: newType,
-                                    isCustomType: true
-                                  });
-                                  if (formErrors.fabricType) setFormErrors((prev) => ({ ...prev, fabricType: null }));
-                                }}
-                              />
-                              {isEditing && (
-                                <button
-                                  type="button"
-                                  className="btn btn-outline-secondary"
-                                  onClick={() => {
-                                    setIsCustomFabricType(false);
-                                    setFormData({ ...formData, fabricType: '', isCustomType: false });
-                                  }}
-                                  title="Switch back to dropdown list"
-                                >
-                                  <i className="ti ti-chevron-down"></i>
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <select
-                              className={`form-select form-select-sm ${
-                                formErrors.fabricType ? 'is-invalid' : ''
-                              }`}
-                              disabled={!isEditing}
-                              style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
-                              value={formData.fabricType}
-                              onChange={(e) => {
-                                const newType = capitalizeWords(e.target.value);
-                                if (newType === 'Other') {
-                                  setIsCustomFabricType(true);
-                                  setFormData({
-                                    ...formData,
-                                    fabricType: '',
-                                    isCustomType: true
-                                  });
-                                  return;
-                                }
-                                setIsCustomFabricType(false);
-                                setFormData({
-                                  ...formData,
-                                  fabricType: newType,
-                                  isCustomType: false
-                                });
-                                if (formErrors.fabricType) {
-                                  setFormErrors((prev) => ({ ...prev, fabricType: null }));
-                                }
-                              }}
-                            >
-                              <option value="">Select fabric type...</option>
-                              <option value="Greige / Undyed">Greige / Undyed (Grey Fabric)</option>
-                              <option value="Cotton">Cotton</option>
-                              {formData.fabricType === 'Cotton (Processed)' && (
-                                <option value="Cotton (Processed)">Cotton (Processed)</option>
-                              )}
-                              <option value="Rayon">Rayon</option>
-                              <option value="Modal">Modal</option>
-                              <option value="Silk">Silk</option>
-                              <option value="Georgette">Georgette</option>
-                              <option value="Linen">Linen</option>
-                              <option value="Polyester">Polyester</option>
-                              <option value="Viscose">Viscose</option>
-                              <option value="Blended">Blended</option>
-                              <option value="Other">Other (Custom type...)</option>
-                            </select>
-                          )}
+                          <ManageableSelect
+                            value={formData.fabricType || ''}
+                            customValue={formData.customFabricType || ''}
+                            storageKey={FABRIC_TYPE_STORAGE_KEY}
+                            defaultOptions={DEFAULT_FABRIC_TYPE_OPTIONS}
+                            placeholder="Select fabric type..."
+                            otherPlaceholder="Type custom fabric type (e.g. Chanderi, Velvet)"
+                            formatCustom={capitalizeWords}
+                            disabled={!isEditing}
+                            isInvalid={Boolean(formErrors.fabricType)}
+                            style={{ minHeight: '31px', fontSize: '0.875rem', paddingTop: '0.25rem', paddingBottom: '0.25rem' }}
+                            onChange={(newType) => {
+                              setIsCustomFabricType(newType === 'Other');
+                              setFormData({
+                                ...formData,
+                                fabricType: newType,
+                                customFabricType: newType === 'Other' ? (formData.customFabricType || '') : '',
+                                isCustomType: newType === 'Other'
+                              });
+                              if (formErrors.fabricType) setFormErrors((prev) => ({ ...prev, fabricType: null }));
+                            }}
+                            onCustomChange={(val) => setFormData((prev) => ({ ...prev, customFabricType: val }))}
+                          />
                           {formErrors.fabricType && (
                             <div className="invalid-feedback fs-11">{formErrors.fabricType}</div>
                           )}

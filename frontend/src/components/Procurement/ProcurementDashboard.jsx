@@ -20,7 +20,7 @@ import ColorMasterView from './ColorMasterView';
 import TransporterMasterView from './TransporterMasterView';
 import ThreadMasterView from './ThreadMasterView';
 import ActivityHistoryModal from './ActivityHistoryModal';
-import { getMetersForPoFromGrn, calculateFifoPoAllocations, getPoEffectiveOrderedMeters } from '../../utils/procurementUtils';
+import { getMetersForPoFromGrn, calculateFifoPoAllocations, getPoEffectiveOrderedMeters, getPoMinBufferMeters } from '../../utils/procurementUtils';
 
 // Seed Data
 import {
@@ -770,7 +770,13 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
         const targetPo = purchaseOrders.find((p) => p.id === linkedPoId);
         if (targetPo) {
           const poOrderedMeters = getPoEffectiveOrderedMeters(targetPo);
-          const allGrnsForPo = updated.filter((g) => g && (
+          const poMinCompleteMeters = getPoMinBufferMeters(targetPo);
+          const isSubmittedGrn = (g) =>
+            g &&
+            g.status !== 'Draft' &&
+            g.status !== 'Header Saved' &&
+            g.status !== 'Bale Entry in Progress';
+          const allGrnsForPo = updated.filter((g) => isSubmittedGrn(g) && (
             (g.linkedPOs && g.linkedPOs.includes(linkedPoId)) ||
             g.poId === linkedPoId
           ));
@@ -781,7 +787,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
           });
 
           let newPoStatus = targetPo.status;
-          if (totalReceivedForPo >= poOrderedMeters && poOrderedMeters > 0) {
+          if (totalReceivedForPo >= poMinCompleteMeters && poOrderedMeters > 0) {
             newPoStatus = 'Completed';
           } else if (totalReceivedForPo > 0) {
             newPoStatus = 'Partially Received';
@@ -791,7 +797,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
             ...targetPo,
             status: newPoStatus,
             receivedQty: totalReceivedForPo,
-            pendingQty: Math.max(0, poOrderedMeters - totalReceivedForPo),
+            pendingQty: newPoStatus === 'Completed' ? 0 : Math.max(0, poOrderedMeters - totalReceivedForPo),
             isSystemSync: true
           };
           updatedPoMap[linkedPoId] = updatedPo;

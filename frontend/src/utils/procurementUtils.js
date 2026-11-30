@@ -15,26 +15,43 @@
  */
 
 /**
- * Helper to compute effective ordered meters for a PO, incorporating buffer tolerance (+%) if allowed.
- * e.g. 1,000m ordered with 5% buffer -> 1,050m.
- * Without buffer or if buffer is 0% -> exactly 1,000m.
+ * Helper to compute ordered meters for a PO (always the actual ordered quantity, e.g. 2,000m).
+ * Buffer tolerance (±%) expands the acceptable GRN range without inflating the displayed Ordered Qty.
  */
 export function getPoEffectiveOrderedMeters(po) {
   if (!po) return 0;
-  const base = (po.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+  return (po.items || []).reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+}
+
+/**
+ * Helper to compute ordered quantity for an individual PO line item.
+ */
+export function getPoItemEffectiveQty(item) {
+  if (!item) return 0;
+  return Number(item.quantity) || 0;
+}
+
+/**
+ * Minimum meters required to mark a PO Completed (Ordered - buffer%).
+ * e.g. 2,000m ordered with ±2% buffer -> 1,960m completes the PO.
+ */
+export function getPoMinBufferMeters(po) {
+  if (!po) return 0;
+  const base = getPoEffectiveOrderedMeters(po);
   if (po.bufferAllowed && Number(po.bufferPercent) > 0) {
-    return Math.round(base * (1 + Number(po.bufferPercent) / 100) * 100) / 100;
+    return Math.max(0, Math.round(base * (1 - Number(po.bufferPercent) / 100) * 100) / 100);
   }
   return base;
 }
 
 /**
- * Helper to compute effective ordered quantity for an individual PO line item.
+ * Maximum meters allowed during GRN inward (Ordered + buffer%).
+ * e.g. 2,000m ordered with ±2% buffer -> up to 2,040m can be entered in GRN.
  */
-export function getPoItemEffectiveQty(item, po) {
-  if (!item) return 0;
-  const base = Number(item.quantity) || 0;
-  if (po && po.bufferAllowed && Number(po.bufferPercent) > 0) {
+export function getPoMaxBufferMeters(po) {
+  if (!po) return 0;
+  const base = getPoEffectiveOrderedMeters(po);
+  if (po.bufferAllowed && Number(po.bufferPercent) > 0) {
     return Math.round(base * (1 + Number(po.bufferPercent) / 100) * 100) / 100;
   }
   return base;
@@ -122,13 +139,14 @@ export function calculateFifoPoAllocations(linkedPos = [], totalGrnMeters = 0, p
       remainingGrnMeters = 0;
     }
 
+    const minToComplete = getPoMinBufferMeters(po);
     allocatedInThisGrn = Math.round(allocatedInThisGrn * 100) / 100;
-    const remainingBalance = Math.max(0, Math.round((pendingBeforeGrn - allocatedInThisGrn) * 100) / 100);
     const totalReceivedToDate = Math.round((prevReceived + allocatedInThisGrn) * 100) / 100;
 
-    const isComplete = ordered > 0 && totalReceivedToDate >= ordered;
+    const isComplete = ordered > 0 && totalReceivedToDate >= minToComplete;
     const isPartial = totalReceivedToDate > 0 && !isComplete;
-    const fulfillmentPercent = ordered > 0 ? Math.min(100, Math.round((totalReceivedToDate / ordered) * 100)) : 0;
+    const remainingBalance = isComplete ? 0 : Math.max(0, Math.round((pendingBeforeGrn - allocatedInThisGrn) * 100) / 100);
+    const fulfillmentPercent = isComplete ? 100 : (ordered > 0 ? Math.min(100, Math.round((totalReceivedToDate / ordered) * 100)) : 0);
 
     let statusText = 'Pending';
     if (isComplete) statusText = 'Completed';
@@ -351,8 +369,10 @@ export function getPoFulfillmentData(po, grns = [], allPurchaseOrders = []) {
     totalReceived = Number(po.receivedQty);
   }
 
-  const totalPending = Math.max(0, totalOrdered - totalReceived);
-  const fulfillmentPercent = totalOrdered > 0 ? Math.min(100, Math.round((totalReceived / totalOrdered) * 100)) : 0;
+  const minToComplete = getPoMinBufferMeters(po);
+  const isFulfilled = totalOrdered > 0 && totalReceived >= minToComplete;
+  const totalPending = isFulfilled ? 0 : Math.max(0, totalOrdered - totalReceived);
+  const fulfillmentPercent = isFulfilled ? 100 : (totalOrdered > 0 ? Math.min(100, Math.round((totalReceived / totalOrdered) * 100)) : 0);
 
   // Build detailed breakdown per linked GRN
   const grnBreakdowns = allPoGrns.map((g) => {
@@ -619,11 +639,14 @@ export function calculatePoFabricFulfillment(po, grns = []) {
       }
     }
 
-    const pending = Math.max(0, ordered - received);
+    const itemMinBuffer = (po.bufferAllowed && Number(po.bufferPercent) > 0)
+      ? Math.max(0, Math.round(ordered * (1 - Number(po.bufferPercent) / 100) * 100) / 100)
+      : ordered;
+    const isComplete = ordered > 0 && received >= itemMinBuffer;
+    const pending = isComplete ? 0 : Math.max(0, ordered - received);
     const excess = Math.max(0, received - ordered);
-    const isComplete = ordered > 0 && received >= ordered;
-    const isPartial = received > 0 && received < ordered;
-    const fulfillmentPercent = ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0;
+    const isPartial = received > 0 && !isComplete;
+    const fulfillmentPercent = isComplete ? 100 : (ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0);
 
     return {
       index: idx,

@@ -166,7 +166,39 @@ const STANDARD_WIDTHS = ['42"', '44"', '48"', '58"'];
 function TagInput({ label, tags = [], onChange, placeholder = 'Type a value, press Enter', suggestions = [], disabled = false }) {
   const [inputValue, setInputValue] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [dragIdx, setDragIdx] = useState(null);
+  const [dragOverIdx, setDragOverIdx] = useState(null);
   const inputRef = React.useRef(null);
+
+  const handleTagDragStart = (e, idx) => {
+    if (disabled) return;
+    setDragIdx(idx);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleTagDragOver = (e, idx) => {
+    if (disabled || dragIdx === null) return;
+    e.preventDefault();
+    if (dragOverIdx !== idx) setDragOverIdx(idx);
+  };
+
+  const handleTagDrop = (e, dropIdx) => {
+    if (disabled || dragIdx === null) return;
+    e.preventDefault();
+    if (dragIdx !== dropIdx) {
+      const reordered = [...tags];
+      const [moved] = reordered.splice(dragIdx, 1);
+      reordered.splice(dropIdx, 0, moved);
+      onChange(reordered);
+    }
+    setDragIdx(null);
+    setDragOverIdx(null);
+  };
+
+  const handleTagDragEnd = () => {
+    setDragIdx(null);
+    setDragOverIdx(null);
+  };
 
   const addTag = (val) => {
     if (disabled) return;
@@ -231,17 +263,26 @@ function TagInput({ label, tags = [], onChange, placeholder = 'Type a value, pre
       >
         {tags.map((tag, idx) => (
           <span
-            key={idx}
+            key={`${tag}-${idx}`}
+            draggable={!disabled}
+            onDragStart={(e) => handleTagDragStart(e, idx)}
+            onDragOver={(e) => handleTagDragOver(e, idx)}
+            onDrop={(e) => handleTagDrop(e, idx)}
+            onDragEnd={handleTagDragEnd}
             className="d-inline-flex align-items-center px-2.5 py-1 rounded-pill"
             style={{
-              backgroundColor: '#eef2ff',
-              border: '1px solid #c7d2fe',
+              backgroundColor: dragOverIdx === idx && dragIdx !== idx ? '#c7d2fe' : '#eef2ff',
+              border: dragOverIdx === idx && dragIdx !== idx ? '1.5px dashed #4f46e5' : '1px solid #c7d2fe',
               color: '#4338ca',
               fontSize: '12px',
               fontWeight: 600,
-              lineHeight: 1.2
+              lineHeight: 1.2,
+              cursor: disabled ? 'default' : 'grab',
+              opacity: dragIdx === idx ? 0.5 : 1,
+              userSelect: 'none'
             }}
           >
+            {!disabled && <i className="ti ti-grip-vertical me-1 opacity-75" style={{ fontSize: '11px' }}></i>}
             <span>{tag}</span>
             {!disabled && (
               <span
@@ -2191,16 +2232,21 @@ export default function AccessoriesMasterView({ isInline = false, onSaveInline, 
                           {/* Top Level: Required Size & Unit */}
                           <div className="row g-3 mb-3">
                             <div className="col-md-6">
-                              <label className="form-label fw-semibold text-dark small mb-1.5">
-                                Required size <span className="text-danger">*</span>
-                              </label>
-                              <input
-                                type="text"
-                                className="form-control"
-                                placeholder="e.g. 35 cm, 40 cm"
-                                value={formData.doriRequiredSize || formData.size || ''}
-                                onChange={(e) => setFormData({ ...formData, doriRequiredSize: e.target.value, size: e.target.value })}
-                                style={{ height: '42px', borderRadius: '8px' }}
+                              <TagInput
+                                label={<span>Required size <span className="text-danger">*</span></span>}
+                                tags={
+                                  Array.isArray(formData.doriRequiredSize)
+                                    ? formData.doriRequiredSize
+                                    : String(formData.doriRequiredSize || formData.size || '')
+                                        .split(',')
+                                        .map((s) => s.trim())
+                                        .filter(Boolean)
+                                }
+                                onChange={(newTags) => {
+                                  const joined = newTags.join(', ');
+                                  setFormData({ ...formData, doriRequiredSize: joined, size: joined });
+                                }}
+                                placeholder="Type a value, press Enter (e.g. 35 cm, 40 cm)"
                               />
                             </div>
                             <div className="col-md-6">
@@ -2368,40 +2414,94 @@ export default function AccessoriesMasterView({ isInline = false, onSaveInline, 
                                         Enter consumption in cm per dori
                                       </span> */}
                                       </div>
-                                      <div className="row g-2.5">
-                                        {selectedWidths.map((w) => (
-                                          <div key={w} className="col-12 col-sm-6">
-                                            <div className="input-group shadow-xs rounded-2 overflow-hidden border bg-white">
-                                              <span
-                                                className="input-group-text bg-white fw-bold font-monospace text-primary border-0 border-end px-3"
-                                                style={{ fontSize: '13px', minWidth: '52px', justifyContent: 'center' }}
-                                              >
-                                                {w}
-                                              </span>
-                                              <input
-                                                type="number"
-                                                step="any"
-                                                className="form-control border-0 text-center font-monospace fw-semibold px-2"
-                                                placeholder="e.g. 0.025"
-                                                value={fe.consumptions?.[w] ?? ''}
-                                                onChange={(e) => {
-                                                  const updated = [...doriEntries];
-                                                  const cons = { ...(fe.consumptions || {}) };
-                                                  cons[w] = e.target.value;
-                                                  updated[idx] = { ...updated[idx], consumptions: cons };
-                                                  setFormData({ ...formData, doriFabricEntries: updated });
-                                                }}
-                                                style={{ height: '38px', fontSize: '13px' }}
-                                              />
-                                              <span
-                                                className="input-group-text bg-light text-muted border-0 border-start px-3 fw-medium"
-                                                style={{ fontSize: '12px' }}
-                                              >
-                                                cm
-                                              </span>
+                                      <div className="d-flex flex-column gap-3">
+                                        {(() => {
+                                          const doriSizes = (
+                                            Array.isArray(formData.doriRequiredSize)
+                                              ? formData.doriRequiredSize
+                                              : String(formData.doriRequiredSize || formData.size || '')
+                                                  .split(',')
+                                                  .map((s) => s.trim())
+                                                  .filter(Boolean)
+                                          );
+                                          return selectedWidths.map((w) => (
+                                            <div key={w} className="p-2.5 rounded-2 bg-white border">
+                                              <div className="fw-bold font-monospace text-primary mb-2" style={{ fontSize: '12.5px' }}>
+                                                Width: {w}
+                                              </div>
+                                              {doriSizes.length > 0 ? (
+                                                <div className="row g-2">
+                                                  {doriSizes.map((sz) => {
+                                                    const consKey = `${w}__${sz}`;
+                                                    return (
+                                                      <div key={consKey} className="col-12 col-sm-6">
+                                                        <div className="input-group shadow-xs rounded-2 overflow-hidden border bg-white">
+                                                          <span
+                                                            className="input-group-text bg-light fw-bold font-monospace text-dark border-0 border-end px-2.5"
+                                                            style={{ fontSize: '12px', minWidth: '88px', justifyContent: 'center' }}
+                                                          >
+                                                            {w} · {sz}
+                                                          </span>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            className="form-control border-0 text-center font-monospace fw-semibold px-2"
+                                                            placeholder="e.g. 1"
+                                                            value={fe.consumptions?.[consKey] ?? ''}
+                                                            onChange={(e) => {
+                                                              const updated = [...doriEntries];
+                                                              const cons = { ...(fe.consumptions || {}) };
+                                                              cons[consKey] = e.target.value;
+                                                              updated[idx] = { ...updated[idx], consumptions: cons };
+                                                              setFormData({ ...formData, doriFabricEntries: updated });
+                                                            }}
+                                                            style={{ height: '36px', fontSize: '13px' }}
+                                                          />
+                                                          <span
+                                                            className="input-group-text bg-light text-muted border-0 border-start px-2.5 fw-medium"
+                                                            style={{ fontSize: '12px' }}
+                                                          >
+                                                            cm
+                                                          </span>
+                                                        </div>
+                                                      </div>
+                                                    );
+                                                  })}
+                                                </div>
+                                              ) : (
+                                                <div className="input-group shadow-xs rounded-2 overflow-hidden border bg-white" style={{ maxWidth: 260 }}>
+                                                  <span
+                                                    className="input-group-text bg-white fw-bold font-monospace text-primary border-0 border-end px-3"
+                                                    style={{ fontSize: '13px', minWidth: '52px', justifyContent: 'center' }}
+                                                  >
+                                                    {w}
+                                                  </span>
+                                                  <input
+                                                    type="number"
+                                                    step="any"
+                                                    className="form-control border-0 text-center font-monospace fw-semibold px-2"
+                                                    placeholder="e.g. 0.025"
+                                                    value={fe.consumptions?.[w] ?? ''}
+                                                    onChange={(e) => {
+                                                      const updated = [...doriEntries];
+                                                      const cons = { ...(fe.consumptions || {}) };
+                                                      cons[w] = e.target.value;
+                                                      updated[idx] = { ...updated[idx], consumptions: cons };
+                                                      setFormData({ ...formData, doriFabricEntries: updated });
+                                                    }}
+                                                    style={{ height: '38px', fontSize: '13px' }}
+                                                  />
+                                                  <span
+                                                    className="input-group-text bg-light text-muted border-0 border-start px-3 fw-medium"
+                                                    style={{ fontSize: '12px' }}
+                                                  >
+                                                    cm
+                                                  </span>
+                                                </div>
+                                              )}
                                             </div>
-                                          </div>
-                                        ))}
+                                          ));
+                                        })()}
                                       </div>
                                     </div>
                                   )}

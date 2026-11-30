@@ -465,6 +465,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       const newArticle = {
         id: `ART-${Date.now()}-${Math.floor(Math.random() * 100)}`,
         articleTypeId: type.id || `ART-${Date.now()}`,
+        articleTypeName: type.name || '',
+        articleIcon: type.icon || type.emoji || '',
         name: type.name,
         avgLength: '',
         fabrics: [
@@ -478,6 +480,13 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       setAddedArticles(prev => [...prev, newArticle]);
       // Do not auto-assign newly added article to existing customers; user manually chooses
     }
+  };
+
+  const isMetersArticle = (art) => {
+    const typeObj = articleTypes.find((t) => t.id && art?.articleTypeId && t.id === art.articleTypeId);
+    const typeIcon = (art?.articleIcon || typeObj?.icon || typeObj?.emoji || '').trim();
+    const typeName = (art?.articleTypeName || typeObj?.name || '').trim();
+    return typeIcon === '🧣' || /dupatta|stole|chunri|scarf/i.test(typeName) || /dupatta|stole|chunri|scarf/i.test((art?.name || '').trim());
   };
 
   const removeArticle = (artId) => {
@@ -2066,7 +2075,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
         // Default or parsed dyed length in meters
         let dyedPerPiece = '';
         const rawAvgLen = parseFloat(art.avgLength || fr.avgLength);
-        const isDupatta = /dupatta|stole|chunri|scarf/i.test((art.name || '').trim());
+        const isDupatta = isMetersArticle(art);
         const isBottom = /pant|bottom|salwar|trouser|plazo|palazzo|skirt/i.test((art.name || '').trim());
         if (!isNaN(rawAvgLen) && rawAvgLen > 0) {
           // If Dupatta, entered directly in meters (mts); else in inches, convert to meters (1 in = 0.0254 m)
@@ -2668,7 +2677,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                 </div>
 
                 {(() => {
-                  const isDupatta = /dupatta|stole|chunri|scarf/i.test((art.name || '').trim());
+                  const isDupatta = isMetersArticle(art);
                   return (
                     <div className="row g-3 mb-3 align-items-end">
                       <div className="col-12 col-md-6">
@@ -3272,9 +3281,9 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         }`}
                                       style={{ fontSize: '11px', backgroundColor: configMode.sameColor === false && configMode.sameSize === true && configMode.sameValue === true && configMode.connectionType === 'all' ? '#2e37a4' : '#fff' }}
                                       onClick={() => setCustomerConfigMode(ci, { sameColor: false, sameSize: true, sameValue: true, connectionType: 'all', connectedArticleIds: [...assignedArticleIds] })}
-                                      title="Different / Contrast Colors, Same Sizes, 1:1 Matching Quantities"
+                                      title="Different Colors, Same Sizes, 1:1 Matching Quantities"
                                     >
-                                      🎨 Contrast Set (Jodi)
+                                      🎨 Different Colors Set
                                     </button>
                                     {isThreePlus && (
                                       <button
@@ -3522,14 +3531,14 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                     </span>
                                     <div>
                                       <div className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
-                                        Do articles have the same colors?
+                                        Will all articles have the same color?
                                       </div>
                                       <small className="text-muted">
                                         {configMode.sameColor === true
-                                          ? '🎨 Same Colors — color palette selected below applies across all articles'
+                                          ? '🎨 Same Color — all pieces use the same color'
                                           : configMode.sameColor === false
-                                            ? '🎭 Contrast / Different Colors — select independent or contrast colors for each article (e.g. Yellow Kurta + Maroon Pant)'
-                                            : 'Choose whether articles share colors or have separate / contrast palettes'}
+                                            ? '🎨 Different Colors — pick a separate color for each piece (e.g. Yellow Kurta + Maroon Pant)'
+                                            : 'Select Yes if all pieces have the same color, or No if each piece has a different color'}
                                       </small>
                                     </div>
                                   </div>
@@ -3574,14 +3583,14 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                     </span>
                                     <div>
                                       <div className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
-                                        Are sizes identical across all articles?
+                                        Will all articles have the same sizes?
                                       </div>
                                       <small className="text-muted">
                                         {configMode.sameSize === true
-                                          ? '📏 Same Sizes — size series (e.g. S, M, L, XL) will be shared across all articles'
+                                          ? '📏 Same Sizes — all pieces use the same sizes (e.g. S, M, L, XL)'
                                           : configMode.sameSize === false
-                                            ? '📐 Different Sizes — configure different size scales for each article (e.g. Kurta S/M/L, Pant 28/30/32, Dupatta Free Size)'
-                                            : 'Choose whether articles share the same size series or have different sizes'}
+                                            ? '📐 Different Sizes — set separate sizes for each piece (e.g. Kurta S/M/L, Pant 28/30/32, Dupatta Free Size)'
+                                            : 'Select Yes if all pieces use the same sizes, or No if sizes are different for each piece'}
                                       </small>
                                     </div>
                                   </div>
@@ -3640,7 +3649,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                               if (isCompleteSet && configMode.sameColor === true && configMode.sameSize === true) {
                                 presetLabel = '⚡ Full Matching Set';
                               } else if (isCompleteSet && configMode.sameColor === false && configMode.sameSize === true) {
-                                presetLabel = '🎨 Contrast Set (Jodi)';
+                                presetLabel = '🎨 Different Colors Set';
                               } else if (isComboSet) {
                                 const comboNames = (configMode.connectedArticleIds || []).map(id => addedArticles.find(a => a.id === id)?.name).filter(Boolean).join(' + ');
                                 presetLabel = `✂️ Combo: ${comboNames || 'Combo Set'}`;
@@ -3681,7 +3690,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         <>
                                           {' '}&bull;{' '}
                                           <span className={configMode.sameColor ? 'text-primary' : 'text-purple'}>
-                                            {configMode.sameColor === true ? '🎨 Shared Colors' : '🎭 Contrast Colors'}
+                                            {configMode.sameColor === true ? '🎨 Same Color' : '🎨 Different Colors'}
                                           </span>
                                         </>
                                       )}

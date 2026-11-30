@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getMetersForPoFromGrn, getPoEffectiveOrderedMeters } from '../../utils/procurementUtils';
+import { getMetersForPoFromGrn, getPoEffectiveOrderedMeters, getPoMinBufferMeters } from '../../utils/procurementUtils';
 
 /**
  * PurchaseOrderList - 4.0 PO Management List
@@ -20,10 +20,52 @@ export default function PurchaseOrderList({
     id: '',
     date: '',
     vendor: '',
-    expected: '',
-    status: '',
-    amount: ''
+    fabric: '',
+    width: '',
+    color: '',
+    rate: '',
+    status: ''
   });
+  const [sortConfig, setSortConfig] = useState({ key: 'default', dir: 'desc' });
+
+  const toggleSort = (key, dir) => {
+    setSortConfig((prev) =>
+      prev.key === key && prev.dir === dir
+        ? { key: 'default', dir: 'desc' }
+        : { key, dir }
+    );
+  };
+
+  const hasActiveFilters =
+    Boolean(searchTerm.trim()) ||
+    Object.values(colFilters).some((v) => Boolean(String(v || '').trim())) ||
+    sortConfig.key !== 'default';
+
+  const clearAllFilters = () => {
+    setSearchTerm('');
+    setColFilters({
+      id: '',
+      date: '',
+      vendor: '',
+      fabric: '',
+      width: '',
+      color: '',
+      rate: '',
+      status: ''
+    });
+    setSortConfig({ key: 'default', dir: 'desc' });
+  };
+
+  const statusOptions = Array.from(
+    new Set([
+      'Pending',
+      'Sent',
+      'Partially Received',
+      'Completed',
+      'Cancelled',
+      ...(purchaseOrders || []).map((p) => p?.status).filter(Boolean)
+    ])
+  );
 
   const isPoGrnLocked = (po) => {
     if (!po) return false;
@@ -112,18 +154,56 @@ export default function PurchaseOrderList({
         String(it.rate || '').toLowerCase().includes(searchTerm.toLowerCase())
       );
 
+    const items = po.items || [];
+    const fabricFilter = (colFilters.fabric || '').trim().toLowerCase();
+    const widthFilter = (colFilters.width || '').trim().toLowerCase();
+    const colorFilter = (colFilters.color || '').trim().toLowerCase();
+    const rateFilter = (colFilters.rate || '').trim().toLowerCase();
+
+    const matchesFabric =
+      !fabricFilter ||
+      items.some((it) => String(it.fabricName || it.fabricQuality || '').toLowerCase().includes(fabricFilter));
+    const matchesWidth =
+      !widthFilter ||
+      items.some((it) => String(it.width || '').toLowerCase().includes(widthFilter));
+    const matchesColor =
+      !colorFilter ||
+      items.some((it) => String(it.colorName || it.color || '').toLowerCase().includes(colorFilter));
+    const matchesRate =
+      !rateFilter ||
+      String(po.rate || '').toLowerCase().includes(rateFilter) ||
+      items.some((it) => String(it.rate || '').toLowerCase().includes(rateFilter));
+
     const matchesCol =
-      poId.toLowerCase().includes((colFilters.id || '').toLowerCase()) &&
-      poDate.includes(colFilters.date || '') &&
-      (vName.toLowerCase().includes((colFilters.vendor || '').toLowerCase()) ||
-        vId.toLowerCase().includes((colFilters.vendor || '').toLowerCase())) &&
+      poId.toLowerCase().includes((colFilters.id || '').trim().toLowerCase()) &&
+      (!colFilters.date || poDate.includes(colFilters.date)) &&
+      (vName.toLowerCase().includes((colFilters.vendor || '').trim().toLowerCase()) ||
+        vId.toLowerCase().includes((colFilters.vendor || '').trim().toLowerCase())) &&
+      matchesFabric &&
+      matchesWidth &&
+      matchesColor &&
+      matchesRate &&
       (!colFilters.status || po.status === colFilters.status);
 
     return matchesSearch && matchesCol;
   });
 
   const sortedList = [...filtered].sort((a, b) => {
-    // 1. First priority: exact entry/update timestamp (newest entry / updated entry on top)
+    if (sortConfig.key === 'date') {
+      const timeA = parseDateForSort(a.date || a.createdDate, a.id);
+      const timeB = parseDateForSort(b.date || b.createdDate, b.id);
+      if (timeA !== timeB) return sortConfig.dir === 'asc' ? timeA - timeB : timeB - timeA;
+    } else if (sortConfig.key === 'vendor') {
+      const vA = getVendorName(a).toLowerCase();
+      const vB = getVendorName(b).toLowerCase();
+      const cmp = vA.localeCompare(vB);
+      if (cmp !== 0) return sortConfig.dir === 'asc' ? cmp : -cmp;
+    } else if (sortConfig.key === 'rate') {
+      const rA = Number(a.items?.[0]?.rate ?? a.rate ?? 0) || 0;
+      const rB = Number(b.items?.[0]?.rate ?? b.rate ?? 0) || 0;
+      if (rA !== rB) return sortConfig.dir === 'asc' ? rA - rB : rB - rA;
+    }
+
     const stampA = a.updatedAt || a.createdAt || a.timestamp || 0;
     const stampB = b.updatedAt || b.createdAt || b.timestamp || 0;
     if (stampA && stampB && stampA !== stampB) {
@@ -132,12 +212,10 @@ export default function PurchaseOrderList({
     if (stampB && !stampA) return 1;
     if (stampA && !stampB) return -1;
 
-    // 2. Second priority: PO date
     const timeA = parseDateForSort(a.date || a.createdDate);
     const timeB = parseDateForSort(b.date || b.createdDate);
     if (timeB && timeA && timeB !== timeA) return timeB - timeA;
 
-    // 3. Third priority: maintain natural entry / list insertion order (newest on top)
     return purchaseOrders.indexOf(a) - purchaseOrders.indexOf(b);
   });
 
@@ -196,9 +274,60 @@ export default function PurchaseOrderList({
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <span className="badge bg-light text-secondary border px-2 py-1 fs-12">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="btn btn-outline-danger btn-xs px-2.5 py-1 fw-semibold d-flex align-items-center gap-1"
+              >
+                <i className="ti ti-filter-off fs-13"></i>
+                <span>Clear Filters</span>
+              </button>
+            )}
+            <span className="badge bg-light text-secondary border px-2.5 py-1.5 fs-12">
               {filtered.length} Orders
             </span>
+          </div>
+        </div>
+
+        {/* Multi-Field Filter Bar */}
+        <div className="p-2.5 mb-3 rounded-3 border bg-light" style={{ borderColor: '#e2e8f0' }}>
+          <div className="row g-2 align-items-end">
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>PO No.</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder="e.g. 1-2026..." value={colFilters.id} onChange={(e) => setColFilters({ ...colFilters, id: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Date</label>
+              <input type="date" className="form-control form-control-sm bg-white" value={colFilters.date} onChange={(e) => setColFilters({ ...colFilters, date: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Vendor</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder="Vendor name..." value={colFilters.vendor} onChange={(e) => setColFilters({ ...colFilters, vendor: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Fabric Quality</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder="Grey, Cotton..." value={colFilters.fabric} onChange={(e) => setColFilters({ ...colFilters, fabric: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Width</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder='e.g. 52"' value={colFilters.width} onChange={(e) => setColFilters({ ...colFilters, width: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Color</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder="Black..." value={colFilters.color} onChange={(e) => setColFilters({ ...colFilters, color: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Rate (₹)</label>
+              <input type="text" className="form-control form-control-sm bg-white" placeholder="e.g. 10" value={colFilters.rate} onChange={(e) => setColFilters({ ...colFilters, rate: e.target.value })} />
+            </div>
+            <div className="col-6 col-md-3 col-xl">
+              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Status</label>
+              <select className="form-select form-select-sm bg-white fw-medium" value={colFilters.status} onChange={(e) => setColFilters({ ...colFilters, status: e.target.value })}>
+                <option value="">All Statuses</option>
+                {statusOptions.map((st) => (<option key={st} value={st}>{st}</option>))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -207,12 +336,36 @@ export default function PurchaseOrderList({
             <thead className="text-secondary" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
               <tr>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>PO No.</th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '9%' }}>Date</th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '13%' }}>Vendor</th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '18%' }}>Fabric Quality</th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>
+                  <div className="d-inline-flex align-items-center gap-1">
+                    <span>Date</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Date Ascending" onClick={() => toggleSort('date', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'date' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Date Descending" onClick={() => toggleSort('date', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'date' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '13%' }}>
+                  <div className="d-inline-flex align-items-center gap-1">
+                    <span>Vendor</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Vendor A-Z" onClick={() => toggleSort('vendor', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'vendor' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Vendor Z-A" onClick={() => toggleSort('vendor', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'vendor' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '17%' }}>Fabric Quality</th>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '9%' }}>Fabric Width</th>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '12%' }}>Fab Color</th>
-                <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>Rate</th>
+                <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>
+                  <div className="d-inline-flex align-items-center justify-content-end gap-1">
+                    <span>Rate</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Rate Low-High" onClick={() => toggleSort('rate', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'rate' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Rate High-Low" onClick={() => toggleSort('rate', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'rate' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '10%' }}>Status</th>
                 <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '9%' }}>Actions</th>
               </tr>
@@ -231,7 +384,8 @@ export default function PurchaseOrderList({
                   const poGrns = (grns || []).filter((g) => (g.linkedPOs && g.linkedPOs.includes(po.id)) || g.poId === po.id || g.poNumber === po.id || g.againstPo === po.id);
                   const hasExistingGrn = poGrns.length > 0 || (Number(po.receivedQty) > 0) || po.status === 'Partially Received' || po.status === 'Completed';
                   const receivedMeters = poGrns.reduce((sum, g) => sum + getMetersForPoFromGrn(g, po.id, po.items, purchaseOrders), 0) || Number(po.receivedQty) || 0;
-                  const pendingMeters = Math.max(0, totalOrdered - receivedMeters);
+                  const minToComplete = getPoMinBufferMeters(po);
+                  const pendingMeters = (totalOrdered > 0 && receivedMeters >= minToComplete) ? 0 : Math.max(0, totalOrdered - receivedMeters);
 
                   return (
                     <tr
