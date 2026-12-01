@@ -7,6 +7,7 @@ import { initialColors } from '../../data/procurementData';
 import { initialSalesOrders, getStoredData } from '../../data/salesOrderData';
 import { getMetersForPoFromGrn, getPoFulfillmentData, calculatePoFabricFulfillment } from '../../utils/procurementUtils';
 import { vendorMatchesType, getVendorTypes } from '../../utils/vendorUtils';
+import ManageableSelect from '../Common/ManageableSelect';
 
 /**
  * SearchableColorInput - Custom Theme-styled Color Dropdown / Searchable Combobox
@@ -892,10 +893,10 @@ export default function PurchaseOrderForm({
   const [isEditing, setIsEditing] = useState(!isExisting && !isPoLocked);
   const userToggledColorRef = useRef(false);
 
-  // Live computed check: show color column if at least one item is "Process"
+  // Live computed check: show color column if at least one item is not "Greige Fabric"
   const showColorColumn = useMemo(() => {
     return (formData.items || []).some(
-      (it) => (it.fabricType || 'Process') === 'Process'
+      (it) => (it.fabricType || 'Process') !== 'Greige Fabric'
     );
   }, [formData.items]);
 
@@ -1920,11 +1921,23 @@ export default function PurchaseOrderForm({
 
                 return (
                   <tr key={row.id} style={{ borderBottom: '1px solid #dee2e6' }}>
-                    {/* 1st Column: Fabric Type (Process / Greige Fabric) */}
-                    <td style={{ border: '1px solid #dee2e6', padding: '4px 6px', minWidth: '115px' }}>
+                    {/* 1st Column: Fabric Type */}
+                    <td style={{ border: '1px solid #dee2e6', padding: '4px 6px', minWidth: '130px' }}>
                       {isEditing && !isPoLocked ? (
-                        <select
-                          className="form-select form-select-sm bg-white text-start fw-medium"
+                        <ManageableSelect
+                          value={row.fabricType === 'Process' ? 'Dyed Fabric' : (row.fabricType ?? 'Dyed Fabric')}
+                          customValue={row.customFabricType || ''}
+                          storageKey="raindrop_po_fabric_types_v1"
+                          defaultOptions={['Dyed Fabric', 'Greige Fabric']}
+                          placeholder="Select type..."
+                          otherPlaceholder="New fabric type..."
+                          onChange={(val) =>
+                            handleItemChange(row.id, 'fabricType', val === 'Dyed Fabric' ? 'Process' : (val || ''))
+                          }
+                          onCustomChange={(val) => handleItemChange(row.id, 'customFabricType', val)}
+                          formatCustom={(v) => String(v || '').replace(/\b\w/g, (c) => c.toUpperCase())}
+                          usePortal={true}
+                          menuMinWidth={195}
                           style={{
                             borderColor: '#cbd5e1',
                             height: '32px',
@@ -1935,16 +1948,10 @@ export default function PurchaseOrderForm({
                             paddingBottom: '2px',
                             paddingLeft: '8px',
                             paddingRight: '22px',
-                            minWidth: '105px',
-                            width: '100%',
-                            cursor: 'pointer'
+                            minWidth: '115px',
+                            width: '100%'
                           }}
-                          value={row.fabricType || 'Process'}
-                          onChange={(e) => handleItemChange(row.id, 'fabricType', e.target.value)}
-                        >
-                          <option value="Process">Dyed Fabric</option>
-                          <option value="Greige Fabric">Greige Fabric</option>
-                        </select>
+                        />
                       ) : (
                         <span
                           className={`badge ${
@@ -1953,7 +1960,7 @@ export default function PurchaseOrderForm({
                               : 'bg-primary-subtle text-primary border'
                           } fs-11 fw-medium px-2 py-0.5`}
                         >
-                          {row.fabricType || 'Process'}
+                          {row.fabricType === 'Process' ? 'Dyed Fabric' : (row.fabricType || 'Dyed Fabric')}
                         </span>
                       )}
                     </td>

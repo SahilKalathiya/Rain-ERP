@@ -683,13 +683,22 @@ export default function AccessoriesMasterView({ isInline = false, onSaveInline, 
   const [formData, setFormData] = useState(() => getEmptyAccessoryForm(initialCategory || 'Buttons'));
   const [laceSizeInput, setLaceSizeInput] = useState('');
 
-  // Requirement 25: Duplicate names should not be allowed across Accessories
+  // Requirement 25: Duplicate names (including singular/plural forms) should not be allowed across Accessories
+  const normalizeAccessoryKey = (raw) => {
+    const clean = String(raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!clean) return '';
+    if (clean.length > 4 && clean.endsWith('ies')) return `${clean.slice(0, -3)}y`;
+    if (clean.length > 4 && /(s|x|z|ch|sh)es$/.test(clean)) return clean.slice(0, -2);
+    if (clean.length > 2 && clean.endsWith('s') && !clean.endsWith('ss')) return clean.slice(0, -1);
+    return clean;
+  };
+
   const isDuplicateAccessoryName = (name, excludeId = null) => {
     if (!name || typeof name !== 'string') return false;
-    const clean = name.trim().toLowerCase();
-    if (!clean) return false;
+    const targetKey = normalizeAccessoryKey(name);
+    if (!targetKey) return false;
     return accessories.some(
-      (a) => a && a.id !== excludeId && (a.name || '').trim().toLowerCase() === clean
+      (a) => a && a.id !== excludeId && normalizeAccessoryKey(a.name) === targetKey
     );
   };
 

@@ -2280,13 +2280,6 @@ export default function ProcessChallanForm({
                         <span>Auto-Fulfill ({balancePendingMeters.toFixed(1)}m)</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-light border btn-sm px-2.5 rounded-2 text-secondary"
-                      onClick={addManualStockRow}
-                    >
-                      <i className="ti ti-plus fs-14"></i> Manual Row
-                    </button>
                   </>
                 )}
               </div>

@@ -23,10 +23,10 @@ const DEFAULT_QUALITIES = [
 ];
 
 const DEFAULT_BOX_SIZES = [
-  { id: 'TBS-001', sizeName: 'Size 1', type: 'Box', noOfReels: 15, reelLengthMts: 400, totalThread: 6000 },
-  { id: 'TBS-002', sizeName: 'Size 2', type: 'Cone', noOfReels: 1, reelLengthMts: 5000, totalThread: 5000 },
-  { id: 'TBS-003', sizeName: 'Size 3', type: 'Cone', noOfReels: 1, reelLengthMts: 15, totalThread: 15 },
-  { id: 'TBS-004', sizeName: 'Size 4', type: 'Box', noOfReels: 10, reelLengthMts: 800, totalThread: 8000 },
+  { id: 'TBS-001', sizeName: '1', type: 'Box', noOfReels: 15, reelLengthMts: 400, totalThread: 6000 },
+  { id: 'TBS-002', sizeName: '2', type: 'Cone', noOfReels: 1, reelLengthMts: 5000, totalThread: 5000 },
+  { id: 'TBS-003', sizeName: '3', type: 'Cone', noOfReels: 1, reelLengthMts: 15, totalThread: 15 },
+  { id: 'TBS-004', sizeName: '4', type: 'Box', noOfReels: 10, reelLengthMts: 800, totalThread: 8000 },
 ];
 
 const DEFAULT_BRANDS = [
@@ -53,7 +53,7 @@ export function formatBoxSizeLabel(bs) {
 
   // "Box-10*800 = 8,000 mts" or "Cone-1*5000 = 5,000 mts"
   const calcBreakdown = `${typeLabel}-${reels}*${length.toLocaleString()} = ${total} mts`;
-  
+
   return {
     icon,
     sizeName: bs.sizeName,
@@ -115,7 +115,12 @@ export default function ThreadMasterView() {
   const [editingQualityName, setEditingQualityName] = useState('');
 
   // --- State: Thread Box Sizes ---
-  const [boxSizes, setBoxSizes] = useState(() => loadLS(LS_BOX_SIZES, DEFAULT_BOX_SIZES));
+  const [boxSizes, setBoxSizes] = useState(() =>
+    loadLS(LS_BOX_SIZES, DEFAULT_BOX_SIZES).map((bs) => ({
+      ...bs,
+      sizeName: String(bs.sizeName || '').replace(/^size\s+/i, '').trim()
+    }))
+  );
   const [bsForm, setBsForm] = useState({ sizeName: '', type: 'Box', noOfReels: '', reelLengthMts: '' });
   const [editingBsId, setEditingBsId] = useState(null);
 
@@ -141,7 +146,7 @@ export default function ThreadMasterView() {
           return parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   });
 
@@ -156,7 +161,7 @@ export default function ThreadMasterView() {
             setMasterVendors(parsed);
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     window.addEventListener('storage', handleVendorsSync);
@@ -170,7 +175,7 @@ export default function ThreadMasterView() {
             setMasterVendors(res.data);
           }
         }
-      } catch (err) {}
+      } catch (err) { }
     }
     loadApiVendors();
 
@@ -210,7 +215,7 @@ export default function ThreadMasterView() {
 
   // ===================== BOX SIZE HANDLERS =====================
   const handleBsChange = (field, value) => {
-    const val = field === 'sizeName' ? autoCapitalizeWords(value) : value;
+    const val = field === 'sizeName' ? String(value || '').replace(/[^0-9]/g, '') : value;
     setBsForm(prev => {
       const next = { ...prev, [field]: val };
       next.totalThread = calcTotal(
@@ -223,12 +228,13 @@ export default function ThreadMasterView() {
 
   const handleAddBoxSize = () => {
     const { sizeName, type, noOfReels, reelLengthMts } = bsForm;
-    if (!sizeName.trim() || !type || !noOfReels || !reelLengthMts) {
+    const cleanSize = String(sizeName || '').replace(/[^0-9]/g, '').trim();
+    if (!cleanSize || !type || !noOfReels || !reelLengthMts) {
       alert('Please fill all fields for Box Size.');
       return;
     }
     const totalThread = calcTotal(noOfReels, reelLengthMts);
-    const newBs = { id: genId('TBS', boxSizes), sizeName: autoCapitalizeWords(sizeName.trim()), type, noOfReels: Number(noOfReels), reelLengthMts: Number(reelLengthMts), totalThread };
+    const newBs = { id: genId('TBS', boxSizes), sizeName: cleanSize, type, noOfReels: Number(noOfReels), reelLengthMts: Number(reelLengthMts), totalThread };
     const updated = [...boxSizes, newBs];
     setBoxSizes(updated);
     saveLS(LS_BOX_SIZES, updated);
@@ -238,18 +244,19 @@ export default function ThreadMasterView() {
 
   const handleEditBs = (bs) => {
     setEditingBsId(bs.id);
-    setBsForm({ sizeName: bs.sizeName, type: bs.type, noOfReels: bs.noOfReels, reelLengthMts: bs.reelLengthMts, totalThread: bs.totalThread });
+    setBsForm({ sizeName: String(bs.sizeName || '').replace(/[^0-9]/g, ''), type: bs.type, noOfReels: bs.noOfReels, reelLengthMts: bs.reelLengthMts, totalThread: bs.totalThread });
   };
 
   const handleSaveBsEdit = () => {
     const { sizeName, type, noOfReels, reelLengthMts } = bsForm;
-    if (!sizeName.trim() || !type || !noOfReels || !reelLengthMts) {
+    const cleanSize = String(sizeName || '').replace(/[^0-9]/g, '').trim();
+    if (!cleanSize || !type || !noOfReels || !reelLengthMts) {
       alert('Please fill all fields for Box Size.');
       return;
     }
     const totalThread = calcTotal(noOfReels, reelLengthMts);
     const updated = boxSizes.map(bs => bs.id === editingBsId
-      ? { ...bs, sizeName: autoCapitalizeWords(sizeName.trim()), type, noOfReels: Number(noOfReels), reelLengthMts: Number(reelLengthMts), totalThread }
+      ? { ...bs, sizeName: cleanSize, type, noOfReels: Number(noOfReels), reelLengthMts: Number(reelLengthMts), totalThread }
       : bs
     );
     setBoxSizes(updated);
@@ -266,13 +273,35 @@ export default function ThreadMasterView() {
   };
 
   // ===================== BRAND MODAL HELPERS =====================
+  const buildBrandRatesGrid = (existingRates = []) => {
+    const qList = qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }];
+    const grid = [];
+    qList.forEach((q, qIdx) => {
+      boxSizes.forEach((bs) => {
+        const match = existingRates.find(
+          (r) =>
+            (r.qualityId ? r.qualityId === q.id : qIdx === 0) &&
+            r.boxSizeId === bs.id
+        );
+        grid.push({
+          qualityId: q.id,
+          qualityName: q.name,
+          boxSizeId: bs.id,
+          totalMts: bs.totalThread,
+          rate: match ? match.rate : ''
+        });
+      });
+    });
+    return grid;
+  };
+
   const openNewBrand = () => {
     setEditingBrand(null);
     setCustomVendorRows({});
     setBrandForm({
       brandName: '',
       vendors: [''],
-      rates: boxSizes.map(bs => ({ boxSizeId: bs.id, totalMts: bs.totalThread, rate: '' }))
+      rates: buildBrandRatesGrid([])
     });
     setBrandFormErr({});
     setShowBrandModal(true);
@@ -281,15 +310,10 @@ export default function ThreadMasterView() {
   const openEditBrand = (brand) => {
     setEditingBrand(brand);
     setCustomVendorRows({});
-    // Merge existing rates with current box sizes
-    const rates = boxSizes.map(bs => {
-      const existing = (brand.rates || []).find(r => r.boxSizeId === bs.id);
-      return { boxSizeId: bs.id, totalMts: bs.totalThread, rate: existing ? existing.rate : '' };
-    });
     setBrandForm({
       brandName: brand.brandName,
       vendors: brand.vendors && brand.vendors.length > 0 ? [...brand.vendors] : [''],
-      rates
+      rates: buildBrandRatesGrid(brand.rates || [])
     });
     setBrandFormErr({});
     setShowBrandModal(true);
@@ -314,10 +338,14 @@ export default function ThreadMasterView() {
     });
   };
 
-  const handleBrandRateChange = (boxSizeId, val) => {
+  const handleBrandRateChange = (qualityId, boxSizeId, val) => {
     setBrandForm(prev => ({
       ...prev,
-      rates: prev.rates.map(r => r.boxSizeId === boxSizeId ? { ...r, rate: val } : r)
+      rates: prev.rates.map(r =>
+        (r.qualityId || '') === (qualityId || '') && r.boxSizeId === boxSizeId
+          ? { ...r, rate: val }
+          : r
+      )
     }));
   };
 
@@ -569,7 +597,10 @@ export default function ThreadMasterView() {
                               <td style={{ padding: '6px 8px', border: '1px solid #dee2e6' }}>
                                 <input
                                   type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
                                   className="form-control form-control-sm fs-12"
+                                  placeholder="e.g. 5"
                                   value={bsForm.sizeName}
                                   onChange={e => handleBsChange('sizeName', e.target.value)}
                                   style={{ borderColor: '#6366f1', height: '30px' }}
@@ -580,7 +611,7 @@ export default function ThreadMasterView() {
                                   className="form-select form-select-sm fs-12"
                                   value={bsForm.type}
                                   onChange={e => handleBsChange('type', e.target.value)}
-                                  style={{ borderColor: '#6366f1', height: '30px' }}
+                                  style={{ borderColor: '#6366f1', height: '30px', minHeight: '30px', paddingTop: '2px', paddingBottom: '2px', lineHeight: '1.3', minWidth: '82px' }}
                                 >
                                   <option value="Box">Box</option>
                                   <option value="Cone">Cone</option>
@@ -660,8 +691,10 @@ export default function ThreadMasterView() {
                           <td style={{ padding: '6px 8px', border: '1px solid #dee2e6' }}>
                             <input
                               type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               className="form-control form-control-sm fs-12"
-                              placeholder="e.g. Size 5"
+                              placeholder="e.g. 5"
                               value={bsForm.sizeName}
                               onChange={e => handleBsChange('sizeName', e.target.value)}
                               style={{ borderColor: '#cbd5e1', height: '30px' }}
@@ -672,7 +705,7 @@ export default function ThreadMasterView() {
                               className="form-select form-select-sm fs-12"
                               value={bsForm.type}
                               onChange={e => handleBsChange('type', e.target.value)}
-                              style={{ borderColor: '#cbd5e1', height: '30px' }}
+                              style={{ borderColor: '#cbd5e1', height: '30px', minHeight: '30px', paddingTop: '2px', paddingBottom: '2px', lineHeight: '1.3', minWidth: '82px' }}
                             >
                               <option value="Box">Box</option>
                               <option value="Cone">Cone</option>
@@ -778,6 +811,7 @@ export default function ThreadMasterView() {
                         <tr style={{ color: '#475569', fontSize: '11.5px', fontWeight: 600 }}>
                           <th style={{ padding: '8px 10px', border: '1px solid #dee2e6', minWidth: '120px' }}>BRAND NAME</th>
                           <th style={{ padding: '8px 10px', border: '1px solid #dee2e6' }}>VENDOR(S)</th>
+                          <th style={{ padding: '8px 10px', border: '1px solid #dee2e6', minWidth: '130px', background: '#f1f5f9' }}>QUALITY</th>
                           {boxSizes.map(bs => {
                             const info = formatBoxSizeLabel(bs);
                             return (
@@ -793,47 +827,71 @@ export default function ThreadMasterView() {
                         </tr>
                       </thead>
                       <tbody>
-                        {brands.map(brand => (
-                          <tr key={brand.id} style={{ borderBottom: '1px solid #dee2e6' }}>
-                            <td style={{ padding: '10px 12px', border: '1px solid #dee2e6' }}>
-                              <div className="fw-bold text-dark fs-14">{brand.brandName}</div>
-                              <div className="text-muted fs-11 font-monospace">{brand.id}</div>
-                            </td>
-                            <td style={{ padding: '10px 12px', border: '1px solid #dee2e6' }}>
-                              {brand.vendors && brand.vendors.length > 0 ? (
-                                <div className="d-flex flex-wrap gap-1">
-                                  {brand.vendors.filter(Boolean).map((v, i) => (
-                                    <span key={i} className="badge bg-light text-secondary border fs-11 fw-normal px-2 py-1">{v}</span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-muted fs-12">— None —</span>
+                        {brands.map(brand => {
+                          const brandRates = brand.rates || [];
+                          const hasQualityRates = brandRates.some(r => r.qualityId);
+                          const displayQualities = qualities.length > 0
+                            ? (hasQualityRates
+                              ? qualities.filter(q => brandRates.some(r => r.qualityId === q.id && r.rate))
+                              : [qualities[0]])
+                            : [{ id: '', name: 'Standard' }];
+                          const qRows = displayQualities.length > 0 ? displayQualities : (qualities.length > 0 ? [qualities[0]] : [{ id: '', name: 'Standard' }]);
+
+                          return qRows.map((q, qIdx) => (
+                            <tr key={`${brand.id}_${q.id || qIdx}`} style={{ borderBottom: '1px solid #dee2e6' }}>
+                              {qIdx === 0 && (
+                                <>
+                                  <td rowSpan={qRows.length} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                                    <div className="fw-bold text-dark fs-14">{brand.brandName}</div>
+                                    <div className="text-muted fs-11 font-monospace">{brand.id}</div>
+                                  </td>
+                                  <td rowSpan={qRows.length} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                                    {brand.vendors && brand.vendors.length > 0 ? (
+                                      <div className="d-flex flex-wrap gap-1">
+                                        {brand.vendors.filter(Boolean).map((v, i) => (
+                                          <span key={i} className="badge bg-light text-secondary border fs-11 fw-normal px-2 py-1">{v}</span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="text-muted fs-12">— None —</span>
+                                    )}
+                                  </td>
+                                </>
                               )}
-                            </td>
-                            {boxSizes.map(bs => {
-                              const rateEntry = (brand.rates || []).find(r => r.boxSizeId === bs.id);
-                              return (
-                                <td key={bs.id} className="text-center" style={{ padding: '10px 8px', border: '1px solid #dee2e6', background: '#fffbeb' }}>
-                                  {rateEntry && rateEntry.rate ? (
-                                    <span className="fw-semibold text-dark fs-13">₹{rateEntry.rate}</span>
-                                  ) : (
-                                    <span className="badge bg-secondary-subtle text-secondary border fs-11 fw-normal px-2 py-1">—</span>
-                                  )}
+                              <td style={{ padding: '8px 10px', border: '1px solid #dee2e6', background: '#f8fafc' }}>
+                                <span className="fw-semibold text-dark fs-12">{q.name}</span>
+                              </td>
+                              {boxSizes.map(bs => {
+                                const rateEntry = brandRates.find(r =>
+                                  hasQualityRates
+                                    ? (r.qualityId === q.id && r.boxSizeId === bs.id)
+                                    : (r.boxSizeId === bs.id)
+                                );
+                                return (
+                                  <td key={bs.id} className="text-center" style={{ padding: '8px 8px', border: '1px solid #dee2e6', background: '#fffbeb' }}>
+                                    {rateEntry && rateEntry.rate ? (
+                                      <span className="fw-semibold text-dark fs-13">₹{rateEntry.rate}</span>
+                                    ) : (
+                                      <span className="badge bg-secondary-subtle text-secondary border fs-11 fw-normal px-2 py-1">—</span>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                              {qIdx === 0 && (
+                                <td rowSpan={qRows.length} style={{ padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                                  <div className="d-flex gap-1 justify-content-center">
+                                    <button className="btn btn-sm btn-light text-primary p-1 rounded-2" onClick={() => openEditBrand(brand)} title="Edit Brand">
+                                      <i className="ti ti-edit fs-13"></i>
+                                    </button>
+                                    <button className="btn btn-sm btn-light text-danger p-1 rounded-2" onClick={() => handleDeleteBrand(brand.id)} title="Delete Brand">
+                                      <i className="ti ti-trash fs-13"></i>
+                                    </button>
+                                  </div>
                                 </td>
-                              );
-                            })}
-                            <td style={{ padding: '8px 6px', border: '1px solid #dee2e6' }}>
-                              <div className="d-flex gap-1 justify-content-center">
-                                <button className="btn btn-sm btn-light text-primary p-1 rounded-2" onClick={() => openEditBrand(brand)} title="Edit Brand">
-                                  <i className="ti ti-edit fs-13"></i>
-                                </button>
-                                <button className="btn btn-sm btn-light text-danger p-1 rounded-2" onClick={() => handleDeleteBrand(brand.id)} title="Delete Brand">
-                                  <i className="ti ti-trash fs-13"></i>
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                              )}
+                            </tr>
+                          ));
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -969,10 +1027,10 @@ export default function ThreadMasterView() {
                   </div>
                 </div>
 
-                {/* Thread Rates */}
+                {/* Thread Rates (Per Quality × Box/Cone Size) */}
                 <div className="mb-3 p-3 bg-light rounded-3">
                   <label className="form-label fs-12 fw-bold text-uppercase text-secondary mb-2">
-                    THREAD RATES (OPTIONAL — PER BOX SIZE)
+                    THREAD RATES (OPTIONAL — PER QUALITY &amp; SIZE)
                   </label>
                   {boxSizes.length === 0 ? (
                     <div className="text-muted fs-12 py-2">
@@ -980,38 +1038,53 @@ export default function ThreadMasterView() {
                       No box sizes defined yet. Add box sizes in Section 2 first.
                     </div>
                   ) : (
-                    <div className="d-flex flex-column gap-2">
-                      {brandForm.rates.map(rateRow => {
-                        const bs = boxSizes.find(b => b.id === rateRow.boxSizeId);
-                        if (!bs) return null;
-                        const info = formatBoxSizeLabel(bs);
+                    <div className="d-flex flex-column gap-3">
+                      {(qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }]).map((q) => {
+                        const qRates = brandForm.rates.filter(r => (r.qualityId || '') === (q.id || ''));
                         return (
-                          <div key={rateRow.boxSizeId} className="row align-items-center g-2 py-1">
-                            <div className="col-12 col-sm-7">
-                              <div className="text-dark fs-13 fw-medium d-flex align-items-center gap-1.5 flex-wrap">
-                                <span>{info.icon}</span>
-                                <span className="fw-bold text-dark">{bs.sizeName}</span>
-                                <span className="text-muted fw-normal">—</span>
-                                <span
-                                  className="badge bg-white text-dark border px-2 py-1 font-monospace fw-semibold shadow-2xs"
-                                  style={{ borderColor: '#cbd5e1', fontSize: '11.5px' }}
-                                >
-                                  {info.calcBreakdown}
-                                </span>
-                              </div>
+                          <div key={q.id || 'std'} className="p-2.5 rounded-3 bg-white border">
+                            <div className="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
+                              <span className="fw-bold text-dark fs-13">
+                                <i className="ti ti-layers-intersect text-primary me-1.5"></i>
+                                Quality: {q.name}
+                              </span>
                             </div>
-                            <div className="col-12 col-sm-5">
-                              <div className="input-group input-group-sm">
-                                <span className="input-group-text bg-white fs-13 fw-semibold text-muted">₹</span>
-                                <input
-                                  type="number"
-                                  className="form-control form-control-sm bg-white fs-13 text-end no-spinner fw-semibold"
-                                  placeholder="Enter rate..."
-                                  value={rateRow.rate}
-                                  onChange={e => handleBrandRateChange(rateRow.boxSizeId, e.target.value)}
-                                  style={{ borderColor: '#cbd5e1' }}
-                                />
-                              </div>
+                            <div className="d-flex flex-column gap-2">
+                              {qRates.map(rateRow => {
+                                const bs = boxSizes.find(b => b.id === rateRow.boxSizeId);
+                                if (!bs) return null;
+                                const info = formatBoxSizeLabel(bs);
+                                return (
+                                  <div key={`${q.id}_${rateRow.boxSizeId}`} className="row align-items-center g-2 py-0.5">
+                                    <div className="col-12 col-sm-7">
+                                      <div className="text-dark fs-12 fw-medium d-flex align-items-center gap-1.5 flex-wrap">
+                                        <span>{info.icon}</span>
+                                        <span className="fw-bold text-dark">{bs.sizeName}</span>
+                                        <span className="text-muted fw-normal">—</span>
+                                        <span
+                                          className="badge bg-light text-dark border px-2 py-1 font-monospace fw-semibold"
+                                          style={{ borderColor: '#cbd5e1', fontSize: '11px' }}
+                                        >
+                                          {info.calcBreakdown}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="col-12 col-sm-5">
+                                      <div className="input-group input-group-sm">
+                                        <span className="input-group-text bg-white fs-13 fw-semibold text-muted">₹</span>
+                                        <input
+                                          type="number"
+                                          className="form-control form-control-sm bg-white fs-13 text-end no-spinner fw-semibold"
+                                          placeholder="Enter rate..."
+                                          value={rateRow.rate}
+                                          onChange={e => handleBrandRateChange(q.id, rateRow.boxSizeId, e.target.value)}
+                                          style={{ borderColor: '#cbd5e1' }}
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         );

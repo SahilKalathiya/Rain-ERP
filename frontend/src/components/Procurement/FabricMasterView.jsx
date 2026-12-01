@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api';
-import ManageableSelect, { addManageableOption } from '../Common/ManageableSelect';
+import ManageableSelect, { addManageableOption, loadManageableOptions } from '../Common/ManageableSelect';
 
-const FABRIC_TYPE_STORAGE_KEY = 'raindrop_fabric_types_v1';
+const FABRIC_TYPE_STORAGE_KEY = 'raindrop_po_fabric_types_v1';
 const DEFAULT_FABRIC_TYPE_OPTIONS = [
-  'Greige / Undyed', 'Cotton', 'Rayon', 'Modal', 'Silk', 'Georgette', 'Linen', 'Polyester', 'Viscose', 'Blended'
+  'Dyed Fabric', 'Greige Fabric'
 ];
 
 /**
@@ -15,7 +15,39 @@ const DEFAULT_FABRIC_TYPE_OPTIONS = [
 function WidthTagInput({ tags = [], onChange, isEditing = true, error }) {
   const [inputValue, setInputValue] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [dragIdx, setDragIdx] = useState(null);
+  const [dragOverIdx, setDragOverIdx] = useState(null);
   const inputRef = React.useRef(null);
+
+  const handleTagDragStart = (e, idx) => {
+    if (!isEditing) return;
+    setDragIdx(idx);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleTagDragOver = (e, idx) => {
+    if (!isEditing || dragIdx === null) return;
+    e.preventDefault();
+    if (dragOverIdx !== idx) setDragOverIdx(idx);
+  };
+
+  const handleTagDrop = (e, dropIdx) => {
+    if (!isEditing || dragIdx === null) return;
+    e.preventDefault();
+    if (dragIdx !== dropIdx) {
+      const reordered = [...tags];
+      const [moved] = reordered.splice(dragIdx, 1);
+      reordered.splice(dropIdx, 0, moved);
+      onChange(reordered);
+    }
+    setDragIdx(null);
+    setDragOverIdx(null);
+  };
+
+  const handleTagDragEnd = () => {
+    setDragIdx(null);
+    setDragOverIdx(null);
+  };
 
   const addTag = (val) => {
     const items = (val || '')
@@ -75,17 +107,26 @@ function WidthTagInput({ tags = [], onChange, isEditing = true, error }) {
       >
         {tags.map((tag, idx) => (
           <span
-            key={idx}
+            key={`${tag}-${idx}`}
+            draggable={isEditing}
+            onDragStart={(e) => handleTagDragStart(e, idx)}
+            onDragOver={(e) => handleTagDragOver(e, idx)}
+            onDrop={(e) => handleTagDrop(e, idx)}
+            onDragEnd={handleTagDragEnd}
             className="d-inline-flex align-items-center px-2.5 py-1 rounded-pill"
             style={{
-              backgroundColor: '#eef2ff',
-              border: '1px solid #c7d2fe',
+              backgroundColor: dragOverIdx === idx && dragIdx !== idx ? '#c7d2fe' : '#eef2ff',
+              border: dragOverIdx === idx && dragIdx !== idx ? '1.5px dashed #4f46e5' : '1px solid #c7d2fe',
               color: '#4338ca',
               fontSize: '12px',
               fontWeight: 600,
-              lineHeight: 1.2
+              lineHeight: 1.2,
+              cursor: isEditing ? 'grab' : 'default',
+              opacity: dragIdx === idx ? 0.5 : 1,
+              userSelect: 'none'
             }}
           >
+            {isEditing && <i className="ti ti-grip-vertical me-1 opacity-75" style={{ fontSize: '11px' }}></i>}
             <span>{tag}"</span>
             {isEditing && (
               <span
@@ -714,16 +755,14 @@ export default function FabricMasterView({
                 onChange={(e) => setColFilters({ ...colFilters, type: e.target.value })}
               >
                 <option value="">All Fabric Types</option>
-                <option value="Greige / Undyed">Greige / Undyed</option>
-                <option value="Cotton">Cotton</option>
-                <option value="Rayon">Rayon</option>
-                <option value="Modal">Modal</option>
-                <option value="Silk">Silk</option>
-                <option value="Georgette">Georgette</option>
-                <option value="Linen">Linen</option>
-                <option value="Polyester">Polyester</option>
-                <option value="Viscose">Viscose</option>
-                <option value="Blended">Blended</option>
+                {Array.from(
+                  new Set([
+                    ...loadManageableOptions(FABRIC_TYPE_STORAGE_KEY, DEFAULT_FABRIC_TYPE_OPTIONS),
+                    ...fabrics.map((f) => f.fabricType || f.fabric_type).filter(Boolean)
+                  ])
+                ).map((ft) => (
+                  <option key={ft} value={ft}>{ft}</option>
+                ))}
               </select>
 
               <select

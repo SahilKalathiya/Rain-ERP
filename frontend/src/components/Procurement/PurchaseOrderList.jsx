@@ -290,53 +290,51 @@ export default function PurchaseOrderList({
           </div>
         </div>
 
-        {/* Multi-Field Filter Bar */}
-        <div className="p-2.5 mb-3 rounded-3 border bg-light" style={{ borderColor: '#e2e8f0' }}>
-          <div className="row g-2 align-items-end">
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>PO No.</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder="e.g. 1-2026..." value={colFilters.id} onChange={(e) => setColFilters({ ...colFilters, id: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Date</label>
-              <input type="date" className="form-control form-control-sm bg-white" value={colFilters.date} onChange={(e) => setColFilters({ ...colFilters, date: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Vendor</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder="Vendor name..." value={colFilters.vendor} onChange={(e) => setColFilters({ ...colFilters, vendor: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Fabric Quality</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder="Grey, Cotton..." value={colFilters.fabric} onChange={(e) => setColFilters({ ...colFilters, fabric: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Width</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder='e.g. 52"' value={colFilters.width} onChange={(e) => setColFilters({ ...colFilters, width: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Color</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder="Black..." value={colFilters.color} onChange={(e) => setColFilters({ ...colFilters, color: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Rate (₹)</label>
-              <input type="text" className="form-control form-control-sm bg-white" placeholder="e.g. 10" value={colFilters.rate} onChange={(e) => setColFilters({ ...colFilters, rate: e.target.value })} />
-            </div>
-            <div className="col-6 col-md-3 col-xl">
-              <label className="form-label text-secondary fw-semibold mb-1" style={{ fontSize: '10.5px' }}>Status</label>
-              <select className="form-select form-select-sm bg-white fw-medium" value={colFilters.status} onChange={(e) => setColFilters({ ...colFilters, status: e.target.value })}>
-                <option value="">All Statuses</option>
-                {statusOptions.map((st) => (<option key={st} value={st}>{st}</option>))}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div className="table-responsive" style={{ overflowX: 'hidden' }}>
-          <table className="table table-hover align-middle mb-0" style={{ width: '100%', fontSize: '11px', tableLayout: 'auto' }}>
+        <div className="table-responsive" style={{ overflowX: 'auto' }}>
+          <table className="table table-hover align-middle mb-0" style={{ width: '100%', minWidth: '980px', fontSize: '11px', tableLayout: 'fixed' }}>
             <thead className="text-secondary" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+              {/* Aligned Multi-Field Filter Row (directly above each matching column) */}
+              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                <th style={{ padding: '8px 5px', width: '10%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>PO No.</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2" style={{ fontSize: '11px' }} placeholder="e.g. 1-2026..." value={colFilters.id} onChange={(e) => setColFilters({ ...colFilters, id: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '12%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Date</label>
+                  <input type="date" className="form-control form-control-sm bg-white px-1.5" style={{ fontSize: '11px' }} value={colFilters.date} onChange={(e) => setColFilters({ ...colFilters, date: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '13%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Vendor</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2" style={{ fontSize: '11px' }} placeholder="Vendor name..." value={colFilters.vendor} onChange={(e) => setColFilters({ ...colFilters, vendor: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '16%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Fabric Quality</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2" style={{ fontSize: '11px' }} placeholder="Grey, Cotton..." value={colFilters.fabric} onChange={(e) => setColFilters({ ...colFilters, fabric: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '9%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Width</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2" style={{ fontSize: '11px' }} placeholder='e.g. 52"' value={colFilters.width} onChange={(e) => setColFilters({ ...colFilters, width: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '11%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Color</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2" style={{ fontSize: '11px' }} placeholder="Black..." value={colFilters.color} onChange={(e) => setColFilters({ ...colFilters, color: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '10%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-end" style={{ fontSize: '10px' }}>Rate (₹)</label>
+                  <input type="text" className="form-control form-control-sm bg-white px-2 text-end" style={{ fontSize: '11px' }} placeholder="e.g. 10" value={colFilters.rate} onChange={(e) => setColFilters({ ...colFilters, rate: e.target.value })} />
+                </th>
+                <th style={{ padding: '8px 5px', width: '11%', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>Status</label>
+                  <select className="form-select form-select-sm bg-white fw-medium px-2" style={{ fontSize: '11px' }} value={colFilters.status} onChange={(e) => setColFilters({ ...colFilters, status: e.target.value })}>
+                    <option value="">All Statuses</option>
+                    {statusOptions.map((st) => (<option key={st} value={st}>{st}</option>))}
+                  </select>
+                </th>
+                <th style={{ padding: '8px 5px', width: '8%', fontWeight: 'normal' }}></th>
+              </tr>
               <tr>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>PO No.</th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '12%' }}>
                   <div className="d-inline-flex align-items-center gap-1">
                     <span>Date</span>
                     <span className="d-inline-flex align-items-center">
@@ -354,9 +352,9 @@ export default function PurchaseOrderList({
                     </span>
                   </div>
                 </th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '17%' }}>Fabric Quality</th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '16%' }}>Fabric Quality</th>
                 <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '9%' }}>Fabric Width</th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '12%' }}>Fab Color</th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '11%' }}>Fab Color</th>
                 <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap', width: '10%' }}>
                   <div className="d-inline-flex align-items-center justify-content-end gap-1">
                     <span>Rate</span>
@@ -366,8 +364,8 @@ export default function PurchaseOrderList({
                     </span>
                   </div>
                 </th>
-                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '10%' }}>Status</th>
-                <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '9%' }}>Actions</th>
+                <th style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '11%' }}>Status</th>
+                <th className="text-end" style={{ padding: '7px 6px', fontSize: '10.5px', textTransform: 'uppercase', letterSpacing: '0.03em', width: '8%' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
