@@ -121,7 +121,7 @@ export default function ThreadMasterView() {
       sizeName: String(bs.sizeName || '').replace(/^size\s+/i, '').trim()
     }))
   );
-  const [bsForm, setBsForm] = useState({ sizeName: '', type: 'Box', noOfReels: '', reelLengthMts: '' });
+  const [bsForm, setBsForm] = useState({ sizeName: null, type: 'Box', noOfReels: '', reelLengthMts: '' });
   const [editingBsId, setEditingBsId] = useState(null);
 
   // --- State: Thread Brands ---
@@ -226,9 +226,19 @@ export default function ThreadMasterView() {
     });
   };
 
+  const getNextBoxSizeNumber = (list = boxSizes) => {
+    const nums = (list || [])
+      .map((b) => parseInt(String(b.sizeName || '').replace(/[^0-9]/g, ''), 10))
+      .filter((n) => !isNaN(n));
+    return String((nums.length > 0 ? Math.max(...nums) : 0) + 1);
+  };
+
   const handleAddBoxSize = () => {
     const { sizeName, type, noOfReels, reelLengthMts } = bsForm;
-    const cleanSize = String(sizeName || '').replace(/[^0-9]/g, '').trim();
+    const rawSize = (sizeName === null || sizeName === undefined || String(sizeName).trim() === '')
+      ? getNextBoxSizeNumber(boxSizes)
+      : sizeName;
+    const cleanSize = String(rawSize || '').replace(/[^0-9]/g, '').trim();
     if (!cleanSize || !type || !noOfReels || !reelLengthMts) {
       alert('Please fill all fields for Box Size.');
       return;
@@ -238,7 +248,7 @@ export default function ThreadMasterView() {
     const updated = [...boxSizes, newBs];
     setBoxSizes(updated);
     saveLS(LS_BOX_SIZES, updated);
-    setBsForm({ sizeName: '', type: 'Box', noOfReels: '', reelLengthMts: '' });
+    setBsForm({ sizeName: null, type: 'Box', noOfReels: '', reelLengthMts: '' });
     setEditingBsId(null);
   };
 
@@ -693,9 +703,9 @@ export default function ThreadMasterView() {
                               type="text"
                               inputMode="numeric"
                               pattern="[0-9]*"
-                              className="form-control form-control-sm fs-12"
-                              placeholder="e.g. 5"
-                              value={bsForm.sizeName}
+                              className="form-control form-control-sm fs-12 fw-semibold"
+                              placeholder={`Auto: ${getNextBoxSizeNumber(boxSizes)}`}
+                              value={bsForm.sizeName === null || bsForm.sizeName === undefined ? getNextBoxSizeNumber(boxSizes) : bsForm.sizeName}
                               onChange={e => handleBsChange('sizeName', e.target.value)}
                               style={{ borderColor: '#cbd5e1', height: '30px' }}
                             />

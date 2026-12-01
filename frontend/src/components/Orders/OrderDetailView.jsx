@@ -1360,6 +1360,7 @@ export default function OrderDetailView({
       fabricConsumptions: consumptionRows,
       articles: updatedArticles,
       widthDyedRates,
+      customMarketRates,
       groupSelectedWidths,
       groupPoWidths,
       articleSourcing,
@@ -2464,6 +2465,7 @@ export default function OrderDetailView({
       fabricConsumptions: consumptionRows,
       articles: updatedArticles,
       widthDyedRates,
+      customMarketRates,
       groupSelectedWidths,
       groupPoWidths,
       accessories: addedAccessories,
@@ -2487,13 +2489,9 @@ export default function OrderDetailView({
     }
 
     setIsConsumptionEditing(false);
-    setIsOrderSummaryMode(true);
     setToastMessage('Fabric consumption details saved successfully!');
     setShowToast(true);
     setTimeout(() => setShowToast(false), 3000);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   };
 
   const handleCancelConsumption = () => {
@@ -2966,7 +2964,9 @@ export default function OrderDetailView({
   };
 
   const [showRateCalculation, setShowRateCalculation] = useState(false);
-  const [customMarketRates, setCustomMarketRates] = useState({});
+  const [customMarketRates, setCustomMarketRates] = useState(() => (
+    order?.customMarketRates && typeof order.customMarketRates === 'object' ? { ...order.customMarketRates } : {}
+  ));
 
   // Group consumption rows hierarchically by Article -> Fabric Quality/Role -> Color rows
   const articleSections = useMemo(() => {
@@ -3690,14 +3690,6 @@ export default function OrderDetailView({
               <h6 className="fw-bold text-dark mb-0">
                 <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
               </h6>
-              <button
-                type="button"
-                onClick={() => setIsOrderSummaryMode(false)}
-                className="btn btn-outline-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1"
-              >
-                <i className="ti ti-edit fs-13"></i>
-                <span>Edit</span>
-              </button>
             </div>
             <div className="table-responsive">
               <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
@@ -4609,35 +4601,40 @@ export default function OrderDetailView({
           <table
             className="table align-middle mb-0 excel-bom-table"
             style={{
-              fontSize: '12.5px',
+              fontSize: '12px',
               borderCollapse: 'collapse',
               width: '100%',
-              minWidth: '940px',
               border: '1px solid #cbd5e1'
             }}
           >
             <thead>
               <tr>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 10px', textAlign: 'left' }}>Article</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 10px', textAlign: 'left' }}>Fabric</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 10px', textAlign: 'left' }}>Colour</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>
-                  Width<br /><span style={{ fontSize: '10px', fontWeight: 500, color: '#64748b' }}>(in)</span>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Article</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Fabric</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Colour</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                  Width<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(in)</span>
                 </th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>
-                  Dyed<br /><span style={{ fontSize: '10px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                  Rate<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹/m)</span>
+                </th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                  Dyed<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
                 </th>
                 {showShrinkColumn && (
-                  <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>Shrink %</th>
+                  <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Shrink %</th>
                 )}
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>
-                  Greige<br /><span style={{ fontSize: '10px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                  Greige<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
                 </th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>Pcs</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>Total Dyed</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center' }}>Total Greige</th>
-                <th style={{ fontWeight: 600, fontSize: '11.5px', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.03em', padding: '8px 8px', textAlign: 'center', backgroundColor: '#f0fdf4' }}>
-                  Select for PO<br /><span style={{ fontSize: '10px', fontWeight: 500, color: '#15803d' }}>(Print / Process PO)</span>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Pcs</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Dyed</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Greige</th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                  Total Fabric<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹)</span>
+                </th>
+                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center', backgroundColor: '#f0fdf4' }}>
+                  Select for PO<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#15803d' }}>(Print / Process PO)</span>
                 </th>
               </tr>
             </thead>
@@ -4964,6 +4961,78 @@ export default function OrderDetailView({
                           );
                         })()}
 
+                        {/* 4b. RATE (₹/m) — grouped with Width (rowSpan) */}
+                        {isFirstRow && (
+                          <td
+                            rowSpan={group.rows.length}
+                            style={{
+                              verticalAlign: 'middle',
+                              textAlign: 'center',
+                              padding: '4px 3px',
+                              backgroundColor: '#ffffff'
+                            }}
+                          >
+                            <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                              {widthsToRender.map((w, wIdx) => {
+                                const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
+                                const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
+                                const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                                const parsedRate = parseFloat(rawRateVal);
+
+                                return isConsumptionEditing ? (
+                                  <input
+                                    key={w || `rate_${wIdx}`}
+                                    type="number"
+                                    step="0.5"
+                                    min="0"
+                                    className="form-control form-control-sm text-center font-monospace no-spinner"
+                                    style={{
+                                      width: '46px',
+                                      height: '25px',
+                                      border: '1.5px solid #2563eb',
+                                      backgroundColor: '#ffffff',
+                                      borderRadius: '2px',
+                                      fontSize: '11.5px',
+                                      fontWeight: 700,
+                                      color: '#0f172a',
+                                      padding: '1px 2px'
+                                    }}
+                                    placeholder="0"
+                                    value={rawRateVal}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setCustomMarketRates((prev) => ({
+                                        ...prev,
+                                        [mRateKey]: val,
+                                        [fallbackMRateKey]: val
+                                      }));
+                                    }}
+                                    title={w ? `Rate per meter for ${w} width` : 'Rate per meter'}
+                                  />
+                                ) : (
+                                  <div
+                                    key={w || `rate_${wIdx}`}
+                                    className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                    style={{
+                                      minWidth: '52px',
+                                      height: '26px',
+                                      padding: '1px 5px',
+                                      borderRadius: '2px',
+                                      backgroundColor: '#ffffff',
+                                      color: '#0f172a',
+                                      border: '1.5px solid #2563eb',
+                                      fontSize: '12px',
+                                      fontWeight: 700
+                                    }}
+                                  >
+                                    {!isNaN(parsedRate) && parsedRate > 0 ? `₹${parsedRate.toFixed(2)}` : '—'}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        )}
+
                         {/* 5. DYED (M/PC) */}
                         {isFirstRow && (
                           <td
@@ -4971,7 +5040,7 @@ export default function OrderDetailView({
                             style={{
                               verticalAlign: 'middle',
                               textAlign: 'center',
-                              padding: '4px 6px',
+                              padding: '4px 3px',
                               backgroundColor: '#ffffff'
                             }}
                           >
@@ -4993,15 +5062,15 @@ export default function OrderDetailView({
                                     min="0"
                                     className="form-control form-control-sm text-center font-monospace"
                                     style={{
-                                      width: '74px',
-                                      height: '26px',
+                                      width: '54px',
+                                      height: '25px',
                                       border: '1.5px solid #2563eb',
                                       backgroundColor: '#ffffff',
                                       borderRadius: '2px',
-                                      fontSize: '12.5px',
+                                      fontSize: '11.5px',
                                       fontWeight: 700,
                                       color: '#0f172a',
-                                      padding: '2px 4px'
+                                      padding: '1px 2px'
                                     }}
                                     placeholder="0.00"
                                     value={displayVal !== undefined && displayVal !== null ? displayVal : ''}
@@ -5056,14 +5125,14 @@ export default function OrderDetailView({
                                     <div
                                       className="d-inline-flex align-items-center justify-content-center font-monospace fw-semibold"
                                       style={{
-                                        minWidth: '54px',
-                                        height: '26px',
-                                        padding: '0 6px',
+                                        minWidth: '46px',
+                                        height: '25px',
+                                        padding: '0 4px',
                                         borderRadius: '2px',
                                         backgroundColor: '#f8fafc',
                                         color: '#334155',
                                         border: '1px solid #cbd5e1',
-                                        fontSize: '12px'
+                                        fontSize: '11.5px'
                                       }}
                                     >
                                       {group.shrinkPct ? `${group.shrinkPct}%` : '0%'}
@@ -5078,7 +5147,7 @@ export default function OrderDetailView({
                         {/* 7. GREIGE (M/PC) */}
                         <td
                           style={{
-                            padding: '4px 6px',
+                            padding: '4px 3px',
                             textAlign: 'center',
                             backgroundColor: '#ffffff'
                           }}
@@ -5098,14 +5167,14 @@ export default function OrderDetailView({
                                   key={w || `greige_${wIdx}`}
                                   className="d-inline-flex align-items-center justify-content-center font-monospace"
                                   style={{
-                                    minWidth: '66px',
-                                    height: '26px',
-                                    padding: '0 6px',
+                                    minWidth: '50px',
+                                    height: '25px',
+                                    padding: '0 4px',
                                     borderRadius: '2px',
                                     backgroundColor: '#ffffff',
                                     color: '#0f172a',
                                     border: '1.5px solid #2563eb',
-                                    fontSize: '12px',
+                                    fontSize: '11.5px',
                                     fontWeight: 700
                                   }}
                                   title={w ? `Greige per piece for ${w} width` : 'Greige per piece'}
@@ -5120,7 +5189,7 @@ export default function OrderDetailView({
                         {/* 8. PCS (Rendered per selected width) */}
                         <td
                           style={{
-                            padding: '4px 6px',
+                            padding: '4px 3px',
                             textAlign: 'center',
                             backgroundColor: '#ffffff'
                           }}
@@ -5131,14 +5200,14 @@ export default function OrderDetailView({
                                 <div
                                   className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
                                   style={{
-                                    minWidth: '58px',
-                                    height: '26px',
-                                    padding: '0 6px',
+                                    minWidth: '44px',
+                                    height: '25px',
+                                    padding: '0 4px',
                                     borderRadius: '2px',
                                     backgroundColor: '#ffffff',
                                     color: pcs > 0 ? '#0f172a' : '#94a3b8',
                                     border: '1px solid #cbd5e1',
-                                    fontSize: '12.5px',
+                                    fontSize: '11.5px',
                                     userSelect: 'none'
                                   }}
                                   title="Ordered pieces"
@@ -5153,7 +5222,7 @@ export default function OrderDetailView({
                         {/* 9. TOTAL DYED */}
                         <td
                           style={{
-                            padding: '4px 6px',
+                            padding: '4px 3px',
                             textAlign: 'center',
                             backgroundColor: '#ffffff'
                           }}
@@ -5173,14 +5242,14 @@ export default function OrderDetailView({
                                   key={w || `totdyed_${wIdx}`}
                                   className="d-inline-flex align-items-center justify-content-center font-monospace"
                                   style={{
-                                    minWidth: '72px',
-                                    height: '26px',
-                                    padding: '0 6px',
+                                    minWidth: '58px',
+                                    height: '25px',
+                                    padding: '0 4px',
                                     borderRadius: '2px',
                                     backgroundColor: '#ffffff',
                                     color: '#0f172a',
                                     border: '1.5px solid #2563eb',
-                                    fontSize: '12px',
+                                    fontSize: '11.5px',
                                     fontWeight: 700
                                   }}
                                   title={w ? `Total dyed for ${w} width` : 'Total dyed'}
@@ -5195,7 +5264,7 @@ export default function OrderDetailView({
                         {/* 10. TOTAL GREIGE */}
                         <td
                           style={{
-                            padding: '4px 6px',
+                            padding: '4px 3px',
                             textAlign: 'center',
                             backgroundColor: '#ffffff'
                           }}
@@ -5216,19 +5285,72 @@ export default function OrderDetailView({
                                   key={w || `totgreige_${wIdx}`}
                                   className="d-inline-flex align-items-center justify-content-center font-monospace"
                                   style={{
-                                    minWidth: '72px',
-                                    height: '26px',
-                                    padding: '0 6px',
+                                    minWidth: '58px',
+                                    height: '25px',
+                                    padding: '0 4px',
                                     borderRadius: '2px',
                                     backgroundColor: '#ffffff',
                                     color: '#0f172a',
                                     border: '1.5px solid #2563eb',
-                                    fontSize: '12px',
+                                    fontSize: '11.5px',
                                     fontWeight: 700
                                   }}
                                   title={w ? `Total greige for ${w} width` : 'Total greige'}
                                 >
                                   {wTotalGreige > 0 ? `${wTotalGreige.toFixed(2)}m` : '0.00m'}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        {/* 10c. TOTAL FABRIC AMOUNT (₹) */}
+                        <td
+                          style={{
+                            padding: '4px 3px',
+                            textAlign: 'center',
+                            backgroundColor: '#ffffff'
+                          }}
+                        >
+                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                            {widthsToRender.map((w, wIdx) => {
+                              const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                              const storedRate = widthDyedRates[rateKey];
+                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                ? parseFloat(storedRate)
+                                : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                              const wGreigePerPc = wDyedVal > 0 ? (isDyedSourced ? wDyedVal : wDyedVal * (1 + shrinkPct / 100)) : 0;
+                              const wTotalMtrs = (wGreigePerPc > 0 && pcs > 0) ? (wGreigePerPc * pcs) : 0;
+
+                              const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
+                              const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
+                              const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                              const parsedRate = parseFloat(rawRateVal);
+                              const totalFabricCost = (!isNaN(parsedRate) && parsedRate > 0 && wTotalMtrs > 0)
+                                ? (wTotalMtrs * parsedRate)
+                                : 0;
+
+                              return (
+                                <div
+                                  key={w || `totcost_${wIdx}`}
+                                  className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                  style={{
+                                    minWidth: '66px',
+                                    height: '25px',
+                                    padding: '0 4px',
+                                    borderRadius: '2px',
+                                    backgroundColor: totalFabricCost > 0 ? '#f0fdf4' : '#ffffff',
+                                    color: totalFabricCost > 0 ? '#166534' : '#64748b',
+                                    border: totalFabricCost > 0 ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                                    fontSize: '11.5px',
+                                    fontWeight: 700
+                                  }}
+                                  title={w ? `Total fabric cost for ${w} width` : 'Total fabric cost'}
+                                >
+                                  {totalFabricCost > 0
+                                    ? `₹${totalFabricCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                    : '₹0.00'}
                                 </div>
                               );
                             })}
@@ -5244,7 +5366,7 @@ export default function OrderDetailView({
                               style={{
                                 verticalAlign: 'middle',
                                 textAlign: 'center',
-                                padding: '4px 6px',
+                                padding: '4px 3px',
                                 backgroundColor: '#fcfdfd',
                                 borderLeft: '1px solid #e2e8f0'
                               }}
@@ -5266,14 +5388,14 @@ export default function OrderDetailView({
                                       tabIndex={isConsumptionEditing ? 0 : undefined}
                                       className="d-inline-flex align-items-center gap-1.5 font-monospace fw-semibold transition-all"
                                       style={{
-                                        minWidth: '94px',
-                                        height: '26px',
-                                        padding: '0 8px',
+                                        minWidth: '74px',
+                                        height: '25px',
+                                        padding: '0 5px',
                                         borderRadius: '4px',
                                         backgroundColor: isPoW ? '#dcfce7' : '#ffffff',
                                         border: isPoW ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
                                         color: isPoW ? '#15803d' : '#64748b',
-                                        fontSize: '11.5px',
+                                        fontSize: '10.5px',
                                         cursor: isConsumptionEditing ? 'pointer' : 'default',
                                         opacity: (!isConsumptionEditing && !isPoW) ? 0.65 : 1,
                                         userSelect: 'none'
@@ -5323,6 +5445,7 @@ export default function OrderDetailView({
                   >
                     <span>Total Garment Pieces</span>
                   </td>
+                  <td className="text-center text-muted small py-2">—</td>
                   <td className="text-center text-muted small py-2">—</td>
                   <td className="text-center text-muted small py-2">—</td>
                   <td className="text-center text-muted small py-2">—</td>
@@ -5403,6 +5526,30 @@ export default function OrderDetailView({
                         {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0) > 0
                           ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0).toFixed(2)}m`
                           : '0.00m'}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="text-center py-2">
+                    <div className="d-flex justify-content-center">
+                      <div
+                        className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                        style={{
+                          minWidth: '84px',
+                          height: '26px',
+                          padding: '0 6px',
+                          borderRadius: '2px',
+                          backgroundColor: '#f0fdf4',
+                          color: '#166534',
+                          border: '1.5px solid #16a34a',
+                          fontSize: '12px'
+                        }}
+                      >
+                        {(() => {
+                          const totalCostSum = (rateCalculations || []).filter((rc) => rc.isSelected).reduce((sum, rc) => sum + (rc.totalCost || 0), 0);
+                          return totalCostSum > 0
+                            ? `₹${totalCostSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : '₹0.00';
+                        })()}
                       </div>
                     </div>
                   </td>

@@ -22543,6 +22543,7 @@
         fabricConsumptions: consumptionRows,
         articles: updatedArticles,
         widthDyedRates,
+        customMarketRates,
         groupSelectedWidths,
         groupPoWidths,
         articleSourcing,
@@ -23359,6 +23360,7 @@
         fabricConsumptions: consumptionRows,
         articles: updatedArticles,
         widthDyedRates,
+        customMarketRates,
         groupSelectedWidths,
         groupPoWidths,
         accessories: addedAccessories,
@@ -23378,13 +23380,9 @@
         onUpdateOrder(updatedOrder);
       }
       setIsConsumptionEditing(false);
-      setIsOrderSummaryMode(true);
       setToastMessage("Fabric consumption details saved successfully!");
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3e3);
-      if (typeof window !== "undefined") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
     };
     const handleCancelConsumption = () => {
       if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
@@ -23787,7 +23785,7 @@
       }));
     };
     const [showRateCalculation, setShowRateCalculation] = (0, import_react7.useState)(false);
-    const [customMarketRates, setCustomMarketRates] = (0, import_react7.useState)({});
+    const [customMarketRates, setCustomMarketRates] = (0, import_react7.useState)(() => order?.customMarketRates && typeof order.customMarketRates === "object" ? { ...order.customMarketRates } : {});
     const articleSections = (0, import_react7.useMemo)(() => {
       const articleMap = /* @__PURE__ */ new Map();
       const orderArticles2 = Array.isArray(order?.articles) ? order.articles : [];
@@ -24320,16 +24318,7 @@
       const shrink = isDyed ? 0 : getFabricMasterShrinkage(r.fabricQuality);
       const greigeRate = isDyed ? dyedRate : shrink < 100 ? dyedRate * (1 + shrink / 100) : dyedRate;
       return s + (greigeRate > 0 ? greigeRate * pcs : parseFloat(r.totalGreige) || 0);
-    }, 0) || Number(order?.totalFabricGreige) || 0).toFixed(1), " m")))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 overflow-hidden bg-white" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")"), /* @__PURE__ */ import_react7.default.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setIsOrderSummaryMode(false),
-        className: "btn btn-outline-primary btn-sm px-3 fw-semibold d-flex align-items-center gap-1"
-      },
-      /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-edit fs-13" }),
-      /* @__PURE__ */ import_react7.default.createElement("span", null, "Edit")
-    )), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
+    }, 0) || Number(order?.totalFabricGreige) || 0).toFixed(1), " m")))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 overflow-hidden bg-white" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
       const extractCustomerBreakdown = (cust) => {
         const entries = [];
         const articlesArr = order?.articles || [];
@@ -24887,14 +24876,13 @@
           {
             className: "table align-middle mb-0 excel-bom-table",
             style: {
-              fontSize: "12.5px",
+              fontSize: "12px",
               borderCollapse: "collapse",
               width: "100%",
-              minWidth: "940px",
               border: "1px solid #cbd5e1"
             }
           },
-          /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 10px", textAlign: "left" } }, "Article"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 10px", textAlign: "left" } }, "Fabric"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 10px", textAlign: "left" } }, "Colour"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Width", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "10px", fontWeight: 500, color: "#64748b" } }, "(in)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Dyed", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "10px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Shrink %"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Greige", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "10px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Pcs"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Total Dyed"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center" } }, "Total Greige"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "11.5px", color: "#166534", textTransform: "uppercase", letterSpacing: "0.03em", padding: "8px 8px", textAlign: "center", backgroundColor: "#f0fdf4" } }, "Select for PO", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "10px", fontWeight: 500, color: "#15803d" } }, "(Print / Process PO)")))),
+          /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Article"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Fabric"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Colour"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Width", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(in)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Rate", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9/m)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Dyed", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Shrink %"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Greige", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Pcs"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Dyed"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Greige"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Fabric", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#166534", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center", backgroundColor: "#f0fdf4" } }, "Select for PO", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#15803d" } }, "(Print / Process PO)")))),
           /* @__PURE__ */ import_react7.default.createElement("tbody", null, articleSections.map((section) => {
             let isFirstRowOfArticle = true;
             return section.fabricGroups.map((group, gIdx) => {
@@ -25187,7 +25175,75 @@
                       style: {
                         verticalAlign: "middle",
                         textAlign: "center",
-                        padding: "4px 6px",
+                        padding: "4px 3px",
+                        backgroundColor: "#ffffff"
+                      }
+                    },
+                    /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
+                      const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
+                      const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
+                      const parsedRate = parseFloat(rawRateVal);
+                      return isConsumptionEditing ? /* @__PURE__ */ import_react7.default.createElement(
+                        "input",
+                        {
+                          key: w || `rate_${wIdx}`,
+                          type: "number",
+                          step: "0.5",
+                          min: "0",
+                          className: "form-control form-control-sm text-center font-monospace no-spinner",
+                          style: {
+                            width: "46px",
+                            height: "25px",
+                            border: "1.5px solid #2563eb",
+                            backgroundColor: "#ffffff",
+                            borderRadius: "2px",
+                            fontSize: "11.5px",
+                            fontWeight: 700,
+                            color: "#0f172a",
+                            padding: "1px 2px"
+                          },
+                          placeholder: "0",
+                          value: rawRateVal,
+                          onChange: (e) => {
+                            const val = e.target.value;
+                            setCustomMarketRates((prev) => ({
+                              ...prev,
+                              [mRateKey]: val,
+                              [fallbackMRateKey]: val
+                            }));
+                          },
+                          title: w ? `Rate per meter for ${w} width` : "Rate per meter"
+                        }
+                      ) : /* @__PURE__ */ import_react7.default.createElement(
+                        "div",
+                        {
+                          key: w || `rate_${wIdx}`,
+                          className: "d-inline-flex align-items-center justify-content-center font-monospace",
+                          style: {
+                            minWidth: "52px",
+                            height: "26px",
+                            padding: "1px 5px",
+                            borderRadius: "2px",
+                            backgroundColor: "#ffffff",
+                            color: "#0f172a",
+                            border: "1.5px solid #2563eb",
+                            fontSize: "12px",
+                            fontWeight: 700
+                          }
+                        },
+                        !isNaN(parsedRate) && parsedRate > 0 ? `\u20B9${parsedRate.toFixed(2)}` : "\u2014"
+                      );
+                    }))
+                  ),
+                  isFirstRow && /* @__PURE__ */ import_react7.default.createElement(
+                    "td",
+                    {
+                      rowSpan: group.rows.length,
+                      style: {
+                        verticalAlign: "middle",
+                        textAlign: "center",
+                        padding: "4px 3px",
                         backgroundColor: "#ffffff"
                       }
                     },
@@ -25204,15 +25260,15 @@
                           min: "0",
                           className: "form-control form-control-sm text-center font-monospace",
                           style: {
-                            width: "74px",
-                            height: "26px",
+                            width: "54px",
+                            height: "25px",
                             border: "1.5px solid #2563eb",
                             backgroundColor: "#ffffff",
                             borderRadius: "2px",
-                            fontSize: "12.5px",
+                            fontSize: "11.5px",
                             fontWeight: 700,
                             color: "#0f172a",
-                            padding: "2px 4px"
+                            padding: "1px 2px"
                           },
                           placeholder: "0.00",
                           value: displayVal !== void 0 && displayVal !== null ? displayVal : "",
@@ -25256,14 +25312,14 @@
                       {
                         className: "d-inline-flex align-items-center justify-content-center font-monospace fw-semibold",
                         style: {
-                          minWidth: "54px",
-                          height: "26px",
-                          padding: "0 6px",
+                          minWidth: "46px",
+                          height: "25px",
+                          padding: "0 4px",
                           borderRadius: "2px",
                           backgroundColor: "#f8fafc",
                           color: "#334155",
                           border: "1px solid #cbd5e1",
-                          fontSize: "12px"
+                          fontSize: "11.5px"
                         }
                       },
                       group.shrinkPct ? `${group.shrinkPct}%` : "0%"
@@ -25273,7 +25329,7 @@
                     "td",
                     {
                       style: {
-                        padding: "4px 6px",
+                        padding: "4px 3px",
                         textAlign: "center",
                         backgroundColor: "#ffffff"
                       }
@@ -25290,14 +25346,14 @@
                           key: w || `greige_${wIdx}`,
                           className: "d-inline-flex align-items-center justify-content-center font-monospace",
                           style: {
-                            minWidth: "66px",
-                            height: "26px",
-                            padding: "0 6px",
+                            minWidth: "50px",
+                            height: "25px",
+                            padding: "0 4px",
                             borderRadius: "2px",
                             backgroundColor: "#ffffff",
                             color: "#0f172a",
                             border: "1.5px solid #2563eb",
-                            fontSize: "12px",
+                            fontSize: "11.5px",
                             fontWeight: 700
                           },
                           title: w ? `Greige per piece for ${w} width` : "Greige per piece"
@@ -25310,7 +25366,7 @@
                     "td",
                     {
                       style: {
-                        padding: "4px 6px",
+                        padding: "4px 3px",
                         textAlign: "center",
                         backgroundColor: "#ffffff"
                       }
@@ -25320,14 +25376,14 @@
                       {
                         className: "d-inline-flex align-items-center justify-content-center font-monospace fw-bold",
                         style: {
-                          minWidth: "58px",
-                          height: "26px",
-                          padding: "0 6px",
+                          minWidth: "44px",
+                          height: "25px",
+                          padding: "0 4px",
                           borderRadius: "2px",
                           backgroundColor: "#ffffff",
                           color: pcs > 0 ? "#0f172a" : "#94a3b8",
                           border: "1px solid #cbd5e1",
-                          fontSize: "12.5px",
+                          fontSize: "11.5px",
                           userSelect: "none"
                         },
                         title: "Ordered pieces"
@@ -25339,7 +25395,7 @@
                     "td",
                     {
                       style: {
-                        padding: "4px 6px",
+                        padding: "4px 3px",
                         textAlign: "center",
                         backgroundColor: "#ffffff"
                       }
@@ -25356,14 +25412,14 @@
                           key: w || `totdyed_${wIdx}`,
                           className: "d-inline-flex align-items-center justify-content-center font-monospace",
                           style: {
-                            minWidth: "72px",
-                            height: "26px",
-                            padding: "0 6px",
+                            minWidth: "58px",
+                            height: "25px",
+                            padding: "0 4px",
                             borderRadius: "2px",
                             backgroundColor: "#ffffff",
                             color: "#0f172a",
                             border: "1.5px solid #2563eb",
-                            fontSize: "12px",
+                            fontSize: "11.5px",
                             fontWeight: 700
                           },
                           title: w ? `Total dyed for ${w} width` : "Total dyed"
@@ -25376,7 +25432,7 @@
                     "td",
                     {
                       style: {
-                        padding: "4px 6px",
+                        padding: "4px 3px",
                         textAlign: "center",
                         backgroundColor: "#ffffff"
                       }
@@ -25394,19 +25450,62 @@
                           key: w || `totgreige_${wIdx}`,
                           className: "d-inline-flex align-items-center justify-content-center font-monospace",
                           style: {
-                            minWidth: "72px",
-                            height: "26px",
-                            padding: "0 6px",
+                            minWidth: "58px",
+                            height: "25px",
+                            padding: "0 4px",
                             borderRadius: "2px",
                             backgroundColor: "#ffffff",
                             color: "#0f172a",
                             border: "1.5px solid #2563eb",
-                            fontSize: "12px",
+                            fontSize: "11.5px",
                             fontWeight: 700
                           },
                           title: w ? `Total greige for ${w} width` : "Total greige"
                         },
                         wTotalGreige > 0 ? `${wTotalGreige.toFixed(2)}m` : "0.00m"
+                      );
+                    }))
+                  ),
+                  /* @__PURE__ */ import_react7.default.createElement(
+                    "td",
+                    {
+                      style: {
+                        padding: "4px 3px",
+                        textAlign: "center",
+                        backgroundColor: "#ffffff"
+                      }
+                    },
+                    /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      const rateKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}___${w}`;
+                      const storedRate = widthDyedRates[rateKey];
+                      const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === w && group.dyedRate ? parseFloat(group.dyedRate) : w === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
+                      const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                      const wGreigePerPc = wDyedVal > 0 ? isDyedSourced ? wDyedVal : wDyedVal * (1 + shrinkPct / 100) : 0;
+                      const wTotalMtrs = wGreigePerPc > 0 && pcs > 0 ? wGreigePerPc * pcs : 0;
+                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
+                      const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
+                      const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
+                      const parsedRate = parseFloat(rawRateVal);
+                      const totalFabricCost = !isNaN(parsedRate) && parsedRate > 0 && wTotalMtrs > 0 ? wTotalMtrs * parsedRate : 0;
+                      return /* @__PURE__ */ import_react7.default.createElement(
+                        "div",
+                        {
+                          key: w || `totcost_${wIdx}`,
+                          className: "d-inline-flex align-items-center justify-content-center font-monospace",
+                          style: {
+                            minWidth: "66px",
+                            height: "25px",
+                            padding: "0 4px",
+                            borderRadius: "2px",
+                            backgroundColor: totalFabricCost > 0 ? "#f0fdf4" : "#ffffff",
+                            color: totalFabricCost > 0 ? "#166534" : "#64748b",
+                            border: totalFabricCost > 0 ? "1.5px solid #16a34a" : "1px solid #cbd5e1",
+                            fontSize: "11.5px",
+                            fontWeight: 700
+                          },
+                          title: w ? `Total fabric cost for ${w} width` : "Total fabric cost"
+                        },
+                        totalFabricCost > 0 ? `\u20B9${totalFabricCost.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00"
                       );
                     }))
                   ),
@@ -25419,7 +25518,7 @@
                         style: {
                           verticalAlign: "middle",
                           textAlign: "center",
-                          padding: "4px 6px",
+                          padding: "4px 3px",
                           backgroundColor: "#fcfdfd",
                           borderLeft: "1px solid #e2e8f0"
                         }
@@ -25437,14 +25536,14 @@
                             tabIndex: isConsumptionEditing ? 0 : void 0,
                             className: "d-inline-flex align-items-center gap-1.5 font-monospace fw-semibold transition-all",
                             style: {
-                              minWidth: "94px",
-                              height: "26px",
-                              padding: "0 8px",
+                              minWidth: "74px",
+                              height: "25px",
+                              padding: "0 5px",
                               borderRadius: "4px",
                               backgroundColor: isPoW ? "#dcfce7" : "#ffffff",
                               border: isPoW ? "1.5px solid #16a34a" : "1px solid #cbd5e1",
                               color: isPoW ? "#15803d" : "#64748b",
-                              fontSize: "11.5px",
+                              fontSize: "10.5px",
                               cursor: isConsumptionEditing ? "pointer" : "default",
                               opacity: !isConsumptionEditing && !isPoW ? 0.65 : 1,
                               userSelect: "none"
@@ -25489,6 +25588,7 @@
               },
               /* @__PURE__ */ import_react7.default.createElement("span", null, "Total Garment Pieces")
             ),
+            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
@@ -25562,6 +25662,26 @@
                 }
               },
               fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalGreige || 0 : 0), 0) > 0 ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalGreige || 0 : 0), 0).toFixed(2)}m` : "0.00m"
+            ))),
+            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center py-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex justify-content-center" }, /* @__PURE__ */ import_react7.default.createElement(
+              "div",
+              {
+                className: "d-inline-flex align-items-center justify-content-center font-monospace fw-bold",
+                style: {
+                  minWidth: "84px",
+                  height: "26px",
+                  padding: "0 6px",
+                  borderRadius: "2px",
+                  backgroundColor: "#f0fdf4",
+                  color: "#166534",
+                  border: "1.5px solid #16a34a",
+                  fontSize: "12px"
+                }
+              },
+              (() => {
+                const totalCostSum = (rateCalculations || []).filter((rc) => rc.isSelected).reduce((sum, rc) => sum + (rc.totalCost || 0), 0);
+                return totalCostSum > 0 ? `\u20B9${totalCostSum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00";
+              })()
             ))),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014")
           ))
@@ -47428,7 +47548,7 @@
         sizeName: String(bs.sizeName || "").replace(/^size\s+/i, "").trim()
       }))
     );
-    const [bsForm, setBsForm] = (0, import_react34.useState)({ sizeName: "", type: "Box", noOfReels: "", reelLengthMts: "" });
+    const [bsForm, setBsForm] = (0, import_react34.useState)({ sizeName: null, type: "Box", noOfReels: "", reelLengthMts: "" });
     const [editingBsId, setEditingBsId] = (0, import_react34.useState)(null);
     const [brands, setBrands] = (0, import_react34.useState)(() => loadLS(LS_BRANDS, DEFAULT_BRANDS));
     const [showBrandModal, setShowBrandModal] = (0, import_react34.useState)(false);
@@ -47520,9 +47640,14 @@
         return next;
       });
     };
+    const getNextBoxSizeNumber = (list = boxSizes) => {
+      const nums = (list || []).map((b) => parseInt(String(b.sizeName || "").replace(/[^0-9]/g, ""), 10)).filter((n) => !isNaN(n));
+      return String((nums.length > 0 ? Math.max(...nums) : 0) + 1);
+    };
     const handleAddBoxSize = () => {
       const { sizeName, type, noOfReels, reelLengthMts } = bsForm;
-      const cleanSize = String(sizeName || "").replace(/[^0-9]/g, "").trim();
+      const rawSize = sizeName === null || sizeName === void 0 || String(sizeName).trim() === "" ? getNextBoxSizeNumber(boxSizes) : sizeName;
+      const cleanSize = String(rawSize || "").replace(/[^0-9]/g, "").trim();
       if (!cleanSize || !type || !noOfReels || !reelLengthMts) {
         alert("Please fill all fields for Box Size.");
         return;
@@ -47532,7 +47657,7 @@
       const updated = [...boxSizes, newBs];
       setBoxSizes(updated);
       saveLS(LS_BOX_SIZES, updated);
-      setBsForm({ sizeName: "", type: "Box", noOfReels: "", reelLengthMts: "" });
+      setBsForm({ sizeName: null, type: "Box", noOfReels: "", reelLengthMts: "" });
       setEditingBsId(null);
     };
     const handleEditBs = (bs) => {
@@ -47813,9 +47938,9 @@
         type: "text",
         inputMode: "numeric",
         pattern: "[0-9]*",
-        className: "form-control form-control-sm fs-12",
-        placeholder: "e.g. 5",
-        value: bsForm.sizeName,
+        className: "form-control form-control-sm fs-12 fw-semibold",
+        placeholder: `Auto: ${getNextBoxSizeNumber(boxSizes)}`,
+        value: bsForm.sizeName === null || bsForm.sizeName === void 0 ? getNextBoxSizeNumber(boxSizes) : bsForm.sizeName,
         onChange: (e) => handleBsChange("sizeName", e.target.value),
         style: { borderColor: "#cbd5e1", height: "30px" }
       }
