@@ -370,7 +370,9 @@ export default function ProcessPOForm({
       } catch (e) { }
 
       if (Array.isArray(stored) && stored.length > 0) {
-        return stored.map(o => {
+        return stored
+          .filter(o => o && String(o.status || '').trim().toLowerCase() === 'confirmed')
+          .map(o => {
           const styles = Array.isArray(o.styles) && o.styles.length > 0
             ? o.styles
             : (o.styleName ? [o.styleName] : []);
@@ -619,13 +621,23 @@ export default function ProcessPOForm({
     return filtered;
   }, [vendorList, processType, showAllVendors, vendorName]);
 
-  // Order Linkage
-  const [isOrderLinked, setIsOrderLinked] = useState(
-    initialPO ? Boolean(initialPO.linked_sales_order_id) : false
-  );
+  // Order Linkage (defaults to Link Sales Order; toggle switches to Custom / Direct)
+  const [isOrderLinked, setIsOrderLinked] = useState(() => {
+    if (!initialPO) return true;
+    return Boolean(
+      initialPO.linked_sales_order_id ||
+      (Array.isArray(initialPO.linked_sales_order_ids) && initialPO.linked_sales_order_ids.length > 0)
+    );
+  });
   const [linkedOrderId, setLinkedOrderId] = useState(
     initialPO?.linked_sales_order_id || ''
   );
+  const [linkedOrderIds, setLinkedOrderIds] = useState(() => {
+    if (Array.isArray(initialPO?.linked_sales_order_ids) && initialPO.linked_sales_order_ids.length > 0) {
+      return initialPO.linked_sales_order_ids;
+    }
+    return initialPO?.linked_sales_order_id ? [initialPO.linked_sales_order_id] : [];
+  });
 
   // Style State
   const [styleCountOption, setStyleCountOption] = useState(() => {
@@ -892,12 +904,9 @@ export default function ProcessPOForm({
 
   const [multipleWidthsAlert, setMultipleWidthsAlert] = useState('');
 
-  // Check if any row/group in the Sales Order has no PO width selected (or >1 unresolved width) in "Select for PO"
-  const checkOrderWidthAlert = (orderId, ordObj = null) => {
-    if (!orderId) {
-      setMultipleWidthsAlert('');
-      return;
-    }
+  // Compute width alert message for any given Sales Order ID
+  const getOrderWidthAlert = (orderId) => {
+    if (!orderId) return '';
     const unresolvedWidths = new Set();
     let missingPoWidthSelection = false;
 
@@ -921,7 +930,6 @@ export default function ProcessPOForm({
         );
 
         Object.entries(selectedWidthsMap).forEach(([k, arr]) => {
-          // Ignore stale keys in groupSelectedWidths that are no longer in fabricConsumptions
           if (activeGroupKeys.size > 0 && !activeGroupKeys.has(k)) return;
           const matchingFc = fcList.find(fc => `${fc.articleName}___${fc.fabricQuality || ''}___${fc.role || ''}` === k);
           const hasPoWidth = Boolean(
@@ -956,21 +964,24 @@ export default function ProcessPOForm({
 
     const distinctUnresolved = Array.from(unresolvedWidths);
     if (distinctUnresolved.length > 1) {
-      const msg = `Multiple widths (${distinctUnresolved.join(', ')}) are selected in Order #${orderId}. Please first select a PO width in the Order ("Select for PO") before creating a Process PO.`;
-      setMultipleWidthsAlert(msg);
-      window.alert(`⚠️ ${msg}`);
-    } else if (missingPoWidthSelection) {
-      const msg = `PO width is not selected in Order #${orderId}. Please first select a width in the Order ("Select for PO") before creating a Process PO.`;
-      setMultipleWidthsAlert(msg);
-      window.alert(`⚠️ ${msg}`);
-    } else {
-      setMultipleWidthsAlert('');
+      return `Multiple widths (${distinctUnresolved.join(', ')}) are selected in Order #${orderId}. Please first select a PO width in the Order ("Select for PO") before creating a Process PO.`;
     }
+    if (missingPoWidthSelection) {
+      return `PO width is not selected in Order #${orderId}. Please first select a width in the Order ("Select for PO") before creating a Process PO.`;
+    }
+    return '';
   };
 
-  // Order selection handler
+  // Check if any row/group in the Sales Order has no PO width selected (or >1 unresolved width) in "Select for PO"
+  const checkOrderWidthAlert = (orderId) => {
+    const msg = getOrderWidthAlert(orderId);
+    setMultipleWidthsAlert(msg);
+  };
+
+  // Order selection handler (supports multiple Sales Orders)
   const handleSelectOrder = (orderId) => {
-    if (isLocked) return;
+    if (isLocked || !orderId) return;
+    setLinkedOrderIds((prev) => (prev.includes(orderId) ? prev : [...prev, orderId]));
     setLinkedOrderId(orderId);
     setOrderItemRates({});
     setSelectedRequirementIds([]);
@@ -984,6 +995,22 @@ export default function ProcessPOForm({
       }
     }
     checkOrderWidthAlert(orderId, ord);
+  };
+
+  const handleRemoveLinkedOrder = (orderIdToRemove) => {
+    if (isLocked) return;
+    setLinkedOrderIds((prev) => {
+      const next = prev.filter((id) => id !== orderIdToRemove);
+      if (linkedOrderId === orderIdToRemove) {
+        const nextPrimary = next[0] || '';
+        setLinkedOrderId(nextPrimary);
+        if (nextPrimary) {
+          const ord = availableSalesOrders.find((o) => o.id === nextPrimary);
+          checkOrderWidthAlert(nextPrimary, ord);
+        }
+      }
+      return next;
+    });
   };
 
   // Section editable helper
@@ -1215,6 +1242,21 @@ export default function ProcessPOForm({
     setItems(remaining.length > 0 ? remaining : [createBlankRow()]);
   };
 
+  const getOrderRequirementProgress = (ordIt) => {
+    const req = parseFloat(ordIt?.requiredMeters || ordIt?.reqMeters || 0) || 0;
+    const proc = parseFloat(ordIt?.processedMeters || 0) || 0;
+    const pend = ordIt?.pendingMeters !== undefined
+      ? (parseFloat(ordIt.pendingMeters) || 0)
+      : Math.max(0, req - proc);
+    return {
+      required: req,
+      processed: proc,
+      pending: pend,
+      balance: pend,
+      isCompleted: req > 0 && pend <= 0.01
+    };
+  };
+
   const isOrderRequirementSelected = (ordIt) => {
     if (!ordIt) return false;
     if (selectedRequirementIds.includes(ordIt.id)) return true;
@@ -1352,7 +1394,8 @@ export default function ProcessPOForm({
       issue_date: issueDate,
       vendor_id: vendorId,
       vendor_name: vendorName,
-      linked_sales_order_id: isOrderLinked ? linkedOrderId : null,
+      linked_sales_order_id: isOrderLinked ? (linkedOrderId || linkedOrderIds[0] || null) : null,
+      linked_sales_order_ids: isOrderLinked ? linkedOrderIds : [],
       customer_brand_name: customerBrandName,
       delivery_date: deliveryDate,
       style_names: selectedStyles.filter(Boolean),
@@ -1615,18 +1658,22 @@ export default function ProcessPOForm({
                         role="switch"
                         id="linkOrderSwitch"
                         style={{ width: '34px', height: '18px', cursor: 'pointer' }}
-                        checked={isOrderLinked}
+                        checked={!isOrderLinked}
                         disabled={!isSectionEditable('header')}
                         onChange={(e) => {
-                          setIsOrderLinked(e.target.checked);
-                          if (!e.target.checked) setLinkedOrderId('');
+                          const useCustom = e.target.checked;
+                          setIsOrderLinked(!useCustom);
+                          if (useCustom) {
+                            setLinkedOrderId('');
+                            setLinkedOrderIds([]);
+                          }
                         }}
                       />
                       <label
                         className="form-check-label fs-11 fw-semibold text-secondary cursor-pointer"
                         htmlFor="linkOrderSwitch"
                       >
-                        {isOrderLinked ? 'Linked to Order' : 'Direct (No Order)'}
+                        {!isOrderLinked ? 'Custom (No Order)' : 'Link PO (Multiple)'}
                       </label>
                     </div>
                   </div>
@@ -1636,28 +1683,65 @@ export default function ProcessPOForm({
                       <select
                         className="form-select form-select-sm bg-white fs-13"
                         style={{ borderColor: '#cbd5e1', height: '38px', borderRadius: '8px' }}
-                        value={linkedOrderId}
+                        value=""
                         disabled={!isSectionEditable('header')}
                         onChange={(e) => handleSelectOrder(e.target.value)}
                       >
-                        <option value="">-- Select Sales Order to Link --</option>
+                        <option value="">
+                          {linkedOrderIds.length > 0
+                            ? '+ Add Another Sales Order...'
+                            : '-- Select Sales Order(s) to Link --'}
+                        </option>
                         {availableSalesOrders.length === 0 ? (
                           <option value="" disabled>No active sales orders found</option>
                         ) : (
                           availableSalesOrders.map(ord => (
-                            <option key={ord.id} value={ord.id}>
-                              {ord.id}{ord.customer ? ` — ${ord.customer}` : ''}{ord.styleName ? ` • ${ord.styleName}` : ''}
+                            <option key={ord.id} value={ord.id} disabled={linkedOrderIds.includes(ord.id)}>
+                              {ord.id}{ord.customer ? ` — ${ord.customer}` : ''}{ord.styleName ? ` • ${ord.styleName}` : ''}{linkedOrderIds.includes(ord.id) ? ' ✓' : ''}
                             </option>
                           ))
                         )}
                       </select>
+                      {linkedOrderIds.length > 0 && (
+                        <div className="d-flex flex-wrap gap-1.5 mt-2">
+                          {linkedOrderIds.map((oid) => {
+                            const ord = availableSalesOrders.find((o) => o.id === oid);
+                            const isActive = linkedOrderId === oid;
+                            return (
+                              <span
+                                key={oid}
+                                onClick={() => setLinkedOrderId(oid)}
+                                className={`badge d-inline-flex align-items-center gap-1 px-2.5 py-1.5 rounded-pill fs-11 ${
+                                  isActive
+                                    ? 'bg-primary text-white'
+                                    : 'bg-white text-dark border border-primary-subtle'
+                                }`}
+                                style={{ cursor: 'pointer' }}
+                                title="Click to view requirements for this order"
+                              >
+                                <span>{oid}{ord?.customer ? ` (${ord.customer})` : ''}</span>
+                                {isSectionEditable('header') && (
+                                  <i
+                                    className="ti ti-x ms-1"
+                                    style={{ cursor: 'pointer' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveLinkedOrder(oid);
+                                    }}
+                                  ></i>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div>
                       <input
                         type="text"
                         className="form-control form-control-sm bg-white fs-13"
-                        placeholder="Enter brand or customer reference (e.g. Zara, FabIndia)..."
+                        placeholder="Enter custom brand or customer reference (e.g. Zara, FabIndia)..."
                         style={{ borderColor: '#cbd5e1', height: '38px', borderRadius: '8px' }}
                         value={customerBrandName}
                         disabled={!isSectionEditable('header')}
@@ -1671,8 +1755,8 @@ export default function ProcessPOForm({
                   <i className="ti ti-info-circle fs-13 text-secondary"></i>
                   <span>
                     {isOrderLinked
-                      ? 'Automatically synchronizes required vs received meterage'
-                      : 'Optional manual customer / brand tag for independent tracking'}
+                      ? 'Select one or multiple Sales Orders, or toggle to Custom for manual entry'
+                      : 'Custom brand / customer reference (toggle off to link Sales Orders)'}
                   </span>
                 </div>
               </div>
@@ -1746,816 +1830,175 @@ export default function ProcessPOForm({
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* SECTION: STYLE PARAMETERS & SELECTION NARROWING (PDF SECTION 3.2)         */}
-      {/* ========================================================================= */}
-      <div className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
-        <div className="p-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ background: '#fafbfc' }}>
-          <div className="d-flex align-items-center gap-2.5">
-            <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: '32px', height: '32px', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981' }}>
-              <i className="ti ti-hanger fs-16"></i>
-            </div>
-            <div>
-              <h6 className="mb-0 fw-bold text-dark fs-14">Style Parameters &amp; Selection Narrowing</h6>
-              <p className="text-muted fs-11 mb-0">PDF Section 3.2: User is asked how many styles this PO covers, opening corresponding style boxes</p>
-            </div>
-          </div>
+      {/* Linked Sales Order Item Selection Matrix — Renders one box per selected Sales Order */}
+      {isOrderLinked && (linkedOrderIds.length > 0 ? linkedOrderIds : (linkedOrderId ? [linkedOrderId] : [])).map((oid, ordIdx) => {
+        const ordObj = availableSalesOrders.find((o) => o.id === oid);
+        if (!ordObj) return null;
+        const ordAlert = getOrderWidthAlert(oid);
+        const ordItems = isStyleCombined(ordIdx)
+          ? (ordObj.items || [])
+          : (ordObj.separateItems || ordObj.items || []);
+        const selectedCount = ordItems.filter((ordIt) => isOrderRequirementSelected(ordIt)).length;
 
-          <div className="d-flex align-items-center gap-2">
-            {!isLocked && isReadOnly && editingSection !== 'styles' && (
-              <button
-                type="button"
-                className="btn btn-light btn-sm border text-dark px-2.5 py-1 rounded fs-12 fw-semibold"
-                onClick={() => setEditingSection('styles')}
-              >
-                <i className="ti ti-edit me-1"></i> Edit Styles
-              </button>
-            )}
-            {!isLocked && isReadOnly && editingSection === 'styles' && (
-              <button
-                type="button"
-                className="btn btn-success btn-sm px-2.5 py-1 rounded fs-12 fw-semibold"
-                onClick={() => setEditingSection(null)}
-              >
-                <i className="ti ti-check me-1"></i> Done
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="p-4">
-          {/* Question directly from PDF Section 3.2:
-              "The user is asked how many styles this PO covers (one, or more); that count determines how many Style input boxes open" */}
-          <div className="p-3 mb-3 border rounded-3 bg-light d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ borderColor: '#e2e8f0' }}>
-            <div className="d-flex align-items-center gap-2.5">
-              <span className="badge rounded-circle bg-primary text-white p-1 d-flex align-items-center justify-content-center fs-12 fw-bold" style={{ width: '24px', height: '24px' }}>
-                ?
-              </span>
-              <div>
-                <span className="fw-bold text-dark fs-13 d-block">
-                  How many styles does this PO cover?
-                </span>
-                <span className="text-muted fs-11">
-                  (PDF Section 3.2: Determines how many Style input boxes open)
-                </span>
-              </div>
-            </div>
-
-            <div className="btn-group btn-group-sm p-1 bg-white border rounded-2" style={{ borderColor: '#cbd5e1' }}>
-              <button
-                type="button"
-                disabled={!isSectionEditable('styles')}
-                className={`btn btn-sm px-3 rounded-1 d-flex align-items-center gap-1.5 ${styleCountOption === '1' ? 'btn-primary text-white shadow-xs fw-semibold' : 'btn-light text-secondary border-0'}`}
-                onClick={() => handleStyleCountChange('1')}
-              >
-                <i className="ti ti-shirt fs-13"></i>
-                <span>One Style</span>
-              </button>
-              <button
-                type="button"
-                disabled={!isSectionEditable('styles')}
-                className={`btn btn-sm px-3 rounded-1 d-flex align-items-center gap-1.5 ${styleCountOption === '2+' ? 'btn-primary text-white shadow-xs fw-semibold' : 'btn-light text-secondary border-0'}`}
-                onClick={() => handleStyleCountChange('2+')}
-              >
-                <i className="ti ti-layers-subtract fs-13"></i>
-                <span>More than One (2+ Styles)</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Dynamic Style Inputs */}
-          {styleCountOption === '1' ? (
-            /* Single Style Layout */
-            <div className="p-3 border rounded-3 bg-white" style={{ borderColor: '#e2e8f0' }}>
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <label className="form-label fs-12 fw-semibold text-secondary mb-0 d-flex align-items-center gap-1.5">
-                  <i className="ti ti-shirt text-primary fs-15"></i>
-                  <span>Style Name</span>
-                  <span className="text-danger">*</span>
-                </label>
-                <span className="badge bg-indigo-subtle text-primary border border-indigo-200 fs-11">
-                  Single Style Mode
-                </span>
-              </div>
-              <div className="row g-2 align-items-center">
-                <div className="col-12 col-md-6">
-                  <select
-                    className="form-select form-select-sm bg-white fs-13"
-                    style={{ borderColor: '#cbd5e1', height: '38px', borderRadius: '8px' }}
-                    value={selectedStyles[0] || ''}
-                    disabled={!isSectionEditable('styles')}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      handleUpdateStyleAt(0, val);
-                    }}
-                  >
-                    <option value="">-- Choose Style from Order / Masters --</option>
-                    {masterStyleOptions.length === 0 ? (
-                      <option value="" disabled>No styles found — Type custom name and click Add</option>
-                    ) : (
-                      masterStyleOptions.map(st => (
-                        <option key={st} value={st}>{st}</option>
-                      ))
-                    )}
-                  </select>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="input-group input-group-sm">
-                    <input
-                      type="text"
-                      className="form-control form-control-sm bg-white fs-13"
-                      placeholder="Type custom style name (e.g. Kurta)..."
-                      style={{ borderColor: '#cbd5e1', height: '38px', borderTopLeftRadius: '8px', borderBottomLeftRadius: '8px' }}
-                      value={customStyleInput}
-                      disabled={!isSectionEditable('styles')}
-                      onChange={(e) => setCustomStyleInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddCustomStyle();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm px-3 d-flex align-items-center gap-1"
-                      style={{ height: '38px', borderTopRightRadius: '8px', borderBottomRightRadius: '8px' }}
-                      disabled={!isSectionEditable('styles') || !customStyleInput.trim()}
-                      onClick={handleAddCustomStyle}
-                    >
-                      <i className="ti ti-plus fs-13"></i>
-                      <span>Add Style</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {selectedStyles[0] && (
-                <div className="mt-2.5 pt-2 border-top d-flex align-items-center justify-content-between fs-12">
+        return (
+          <div key={`linked-ord-card-${oid}`} className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
+            <div className="p-4">
+              {ordAlert ? (
+                <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0 py-2.5 px-3 fs-12 fw-semibold" role="alert">
                   <div className="d-flex align-items-center gap-2">
-                    <span className="text-muted">Active Style:</span>
-                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 fs-12 fw-semibold">
-                      {selectedStyles[0]}
-                    </span>
+                    <i className="ti ti-alert-triangle fs-16"></i>
+                    <span>{ordAlert}</span>
                   </div>
-                  {isSectionEditable('styles') && (
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm text-danger p-0 text-decoration-none fs-11"
-                      onClick={() => handleUpdateStyleAt(0, '')}
-                    >
-                      Clear Selection
-                    </button>
-                  )}
+                  <span className="badge bg-white text-danger border border-danger-subtle fs-11">{oid}</span>
+                </div>
+              ) : (
+                <div className="p-3 border rounded-3 bg-light" style={{ borderColor: '#e2e8f0' }}>
+                  <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                    <div className="d-flex align-items-center gap-2">
+                      <span className="fs-12 fw-bold text-dark d-flex align-items-center gap-1.5">
+                        <i className="ti ti-clipboard-list text-primary"></i>
+                        Fabric Requirements for {ordObj.id} ({ordObj.customer})
+                      </span>
+                      {selectedCount > 0 && (
+                        <span className="badge bg-success-subtle text-success border border-success-subtle fs-11">
+                          ✓ {selectedCount} Selected &amp; Added
+                        </span>
+                      )}
+                    </div>
+                    <div className="d-flex align-items-center gap-2 flex-wrap">
+                      <div className="btn-group btn-group-xs p-0.5 bg-white border rounded-2" style={{ borderColor: '#cbd5e1' }} title="Combine articles with same Fabric, Color & Width">
+                        <button
+                          type="button"
+                          className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${isStyleCombined(ordIdx) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
+                          onClick={() => setStyleCombined(ordIdx, true)}
+                        >
+                          Combine Same
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${!isStyleCombined(ordIdx) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
+                          onClick={() => setStyleCombined(ordIdx, false)}
+                        >
+                          Keep Separate
+                        </button>
+                      </div>
+                      {selectedCount > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-outline-secondary py-0.5 px-2 fs-11 rounded d-flex align-items-center gap-1 shadow-xs"
+                          onClick={() => setHideSelectedRequirements(prev => !prev)}
+                        >
+                          <i className={`ti ${hideSelectedRequirements ? 'ti-eye' : 'ti-eye-off'} fs-12`}></i>
+                          <span>{hideSelectedRequirements ? `Show Hidden (${selectedCount})` : 'Hide Selected'}</span>
+                        </button>
+                      )}
+                      <span className="badge bg-white text-secondary border fs-11">
+                        Required vs Received Balance
+                      </span>
+                    </div>
+                  </div>
+                  <div className="table-responsive bg-white rounded-2 border" style={{ borderColor: '#cbd5e1' }}>
+                    <table className="table table-sm table-hover align-middle mb-0 fs-12">
+                      <thead style={{ background: '#f8fafc', fontSize: '11px' }}>
+                        <tr className="text-muted text-uppercase">
+                          <th className="py-2 px-3">Style / Article</th>
+                          <th className="py-2 px-3">Fabric Quality</th>
+                          <th className="py-2 px-3">Color</th>
+                          <th className="py-2 px-3 text-center">Width</th>
+                          <th className="py-2 px-3 text-center">Req. Meters</th>
+                          <th className="py-2 px-3 text-center">Processed</th>
+                          <th className="py-2 px-3 text-center">Pending</th>
+                          <th className="py-2 px-3 text-center">Status</th>
+                          <th className="py-2 px-3 text-end">Select for PO</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ordItems.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="text-center py-3 text-muted fs-12">
+                              No fabric requirements found in Order {ordObj.id}.
+                            </td>
+                          </tr>
+                        ) : (hideSelectedRequirements && selectedCount === ordItems.length) ? (
+                          <tr>
+                            <td colSpan={9} className="text-center py-4 bg-success bg-opacity-10">
+                              <div className="d-flex flex-column align-items-center gap-1">
+                                <i className="ti ti-circle-check text-success fs-24"></i>
+                                <span className="fw-semibold text-dark fs-13">All fabric requirements for {ordObj.id} have been selected!</span>
+                                <span className="text-muted fs-11">Selected items have been added to the Fabric &amp; Processing Line Items table below.</span>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          ordItems.map((ordIt, iIdx) => {
+                            const isSelected = isOrderRequirementSelected(ordIt);
+                            if (hideSelectedRequirements && isSelected) return null;
+
+                            const progress = getOrderRequirementProgress(ordIt);
+                            const reqM = progress.required || parseFloat(ordIt.reqMeters) || 0;
+                            const procM = progress.processed || 0;
+                            const pendM = progress.pending;
+                            const isDone = progress.isCompleted;
+
+                            return (
+                              <tr key={`${oid}-req-${iIdx}`} className={isSelected ? 'table-primary bg-opacity-10' : isDone ? 'table-light text-muted' : ''}>
+                                <td className="px-3 py-2 fw-medium text-dark">
+                                  {ordIt.style && (
+                                    <span className="badge bg-light text-secondary border me-1.5 fs-10">{ordIt.style}</span>
+                                  )}
+                                  {ordIt.article}
+                                </td>
+                                <td className="px-3 py-2">{ordIt.fabric}</td>
+                                <td className="px-3 py-2">{ordIt.color}</td>
+                                <td className="px-3 py-2 text-center">{ordIt.width ? `${ordIt.width}"` : '—'}</td>
+                                <td className="px-3 py-2 text-center fw-semibold">{reqM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 text-center text-success fw-medium">{procM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 text-center fw-bold text-primary">{pendM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 text-center">
+                                  {isDone ? (
+                                    <span className="badge bg-success-subtle text-success fs-11">Completed</span>
+                                  ) : procM > 0 ? (
+                                    <span className="badge bg-warning-subtle text-warning fs-11">Partial</span>
+                                  ) : (
+                                    <span className="badge bg-secondary-subtle text-secondary fs-11">Pending</span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-end">
+                                  {isDone ? (
+                                    <span className="text-success fs-11 fw-semibold">✓ Done</span>
+                                  ) : isSelected ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-success py-0 px-2 fs-11 fw-semibold shadow-xs"
+                                      onClick={() => handleDeselectOrderItem(ordIt)}
+                                      title="Click to remove from PO items below"
+                                    >
+                                      <i className="ti ti-check me-1"></i> Selected
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
+                                      onClick={() => handleSelectOrderItem(ordIt)}
+                                      title="Select this requirement and add to PO items below"
+                                    >
+                                      <i className="ti ti-plus me-1"></i> Select
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
-          ) : (
-            /* Multi-Style Layout (PDF: "user sets which style displays on top or bottom") */
-            <div>
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <span className="fs-12 fw-semibold text-secondary">
-                  Style Components (PDF: User sets which style displays on top or bottom)
-                </span>
-                {isSectionEditable('styles') && (
-                  <button
-                    type="button"
-                    className="btn btn-outline-primary btn-sm px-2.5 py-1 rounded fs-12 d-flex align-items-center gap-1"
-                    onClick={handleAddStyleSlot}
-                  >
-                    <i className="ti ti-plus fs-13"></i>
-                    <span>Add Another Style</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="d-flex flex-column gap-2.5">
-                {selectedStyles.map((styleVal, sIdx) => {
-                  const positionLabel = sIdx === 0 ? 'Top Style' : (sIdx === 1 ? 'Bottom Style' : `Style #${sIdx + 1}`);
-                  const isDragging = draggedStyleIdx === sIdx;
-                  const isOver = dragOverStyleIdx === sIdx && !isDragging;
-
-                  return (
-                    <div
-                      key={sIdx}
-                      draggable={isSectionEditable('styles')}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', String(sIdx));
-                        e.dataTransfer.effectAllowed = 'move';
-                        setDraggedStyleIdx(sIdx);
-                      }}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dragOverStyleIdx !== sIdx) {
-                          setDragOverStyleIdx(sIdx);
-                        }
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverStyleIdx === sIdx) {
-                          setDragOverStyleIdx(null);
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const fromIndex = parseInt(e.dataTransfer.getData('text/plain'), 10);
-                        if (!isNaN(fromIndex) && fromIndex !== sIdx) {
-                          handleReorderStyle(fromIndex, sIdx);
-                        }
-                        setDraggedStyleIdx(null);
-                        setDragOverStyleIdx(null);
-                      }}
-                      onDragEnd={() => {
-                        setDraggedStyleIdx(null);
-                        setDragOverStyleIdx(null);
-                      }}
-                      className={`p-3 border rounded-3 bg-white d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-2xs ${isDragging ? 'opacity-50' : ''
-                        } ${isOver ? 'border-primary border-2 bg-primary-subtle' : ''
-                        }`}
-                      style={{
-                        borderColor: isOver ? '#3b82f6' : '#e2e8f0',
-                        cursor: isSectionEditable('styles') ? 'grab' : 'default',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <div className="d-flex align-items-center gap-2.5" style={{ minWidth: '180px' }}>
-                        {isSectionEditable('styles') && (
-                          <div
-                            className="text-secondary d-flex align-items-center"
-                            style={{ cursor: 'grab', userSelect: 'none' }}
-                            title="Drag & Drop to reorder style position"
-                          >
-                            <i className="ti ti-grip-vertical fs-18"></i>
-                          </div>
-                        )}
-                        <span className="badge bg-primary text-white px-2.5 py-1.5 fs-11 font-monospace rounded-pill">
-                          #{sIdx + 1}
-                        </span>
-                        <div>
-                          <span className="fw-semibold text-dark fs-13 d-block">{positionLabel}</span>
-                          <small className="text-muted fs-11">Display Priority {sIdx + 1}</small>
-                        </div>
-                      </div>
-
-                      <div
-                        className="d-flex align-items-center gap-2 flex-grow-1"
-                        style={{ minWidth: '300px' }}
-                        draggable={false}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onDragStart={(e) => e.stopPropagation()}
-                      >
-                        <select
-                          className="form-select form-select-sm bg-white fs-13 flex-grow-1"
-                          style={{ borderColor: '#cbd5e1', height: '38px', borderRadius: '6px' }}
-                          value={styleVal}
-                          disabled={!isSectionEditable('styles')}
-                          onChange={(e) => handleUpdateStyleAt(sIdx, e.target.value)}
-                        >
-                          <option value="">-- Choose from Master / Order --</option>
-                          {masterStyleOptions.map(st => (
-                            <option key={st} value={st}>{st}</option>
-                          ))}
-                        </select>
-
-                        <input
-                          type="text"
-                          className="form-control form-control-sm bg-white fs-13 flex-grow-1"
-                          placeholder="Or type custom style..."
-                          style={{ borderColor: '#cbd5e1', height: '38px', borderRadius: '6px' }}
-                          value={styleVal}
-                          disabled={!isSectionEditable('styles')}
-                          onChange={(e) => handleUpdateStyleAt(sIdx, e.target.value)}
-                        />
-                      </div>
-
-                      {/* Right Action: Delete Button only (Top/Bottom buttons removed, drag & drop enabled) */}
-                      {isSectionEditable('styles') && selectedStyles.length > 1 && (
-                        <div className="d-flex align-items-center">
-                          <button
-                            type="button"
-                            className="btn btn-light btn-sm border text-danger px-2.5 py-1.5 rounded"
-                            title="Remove this style slot"
-                            onClick={() => handleRemoveStyleSlot(sIdx)}
-                          >
-                            <i className="ti ti-trash fs-14"></i>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Linked Sales Order Item Selection Matrix (PDF Section 3.2: Multi-Style display in turn) */}
-          {isOrderLinked && currentSelectedOrder && (
-            <>
-              {multipleWidthsAlert ? (
-                <div className="alert alert-danger d-flex align-items-center gap-2 mt-3 mb-0 py-2.5 px-3 fs-12 fw-semibold" role="alert">
-                  <i className="ti ti-alert-triangle fs-16"></i>
-                  <span>{multipleWidthsAlert}</span>
-                </div>
-              ) : (styleCountOption === '2+' || selectedStyles.length > 1) ? (
-                    selectedStyles.map((styleVal, sIdx) => {
-                      const positionLabel = sIdx === 0
-                        ? 'Top Style'
-                        : sIdx === 1
-                          ? 'Bottom Style'
-                          : `Style Component #${sIdx + 1}`;
-
-                      const styleItems = getRequirementsForStyle(styleVal, sIdx, isStyleCombined(sIdx));
-                      const isStyleSet = Boolean(styleVal && styleVal.trim());
-
-                      if (!isStyleSet) {
-                        return (
-                          <div key={`pending-style-${sIdx}`} className="mt-4 p-3 border rounded-3 bg-white shadow-xs" style={{ borderColor: '#cbd5e1', borderStyle: 'dashed' }}>
-                            <div className="d-flex align-items-center justify-content-between mb-2">
-                              <div className="d-flex align-items-center gap-2">
-                                <span className="badge bg-secondary text-white px-2.5 py-1 fs-11 font-monospace rounded-pill">
-                                  #{sIdx + 1}
-                                </span>
-                                <span className="fs-13 fw-bold text-dark">{positionLabel} (Pending Selection)</span>
-                              </div>
-                              <span className="badge bg-light text-muted border fs-11">Display Priority {sIdx + 1}</span>
-                            </div>
-
-                            <div className="p-3 bg-light-subtle rounded-2 text-center">
-                              <i className="ti ti-hand-click fs-22 text-primary mb-1 d-block opacity-75"></i>
-                              <span className="fw-semibold text-dark fs-13 d-block">
-                                Choose or Type Style #{sIdx + 1} ({positionLabel}) in the slot above
-                              </span>
-                              <span className="text-muted fs-12 mb-2 d-block">
-                                Its fabric qualities, colors, articles and required meters will automatically open in this box (PDF Section 3.2).
-                              </span>
-
-                              {/* Quick-Pick suggestions from available styles/articles */}
-                              <div className="d-flex align-items-center justify-content-center gap-1.5 flex-wrap mt-2">
-                                <span className="text-muted fs-11 me-1">Quick Select:</span>
-                                {masterStyleOptions.slice(0, 6).map(st => (
-                                  <button
-                                    key={st}
-                                    type="button"
-                                    className="btn btn-xs btn-outline-primary py-0.5 px-2 rounded fs-11 shadow-xs"
-                                    onClick={() => handleUpdateStyleAt(sIdx, st)}
-                                  >
-                                    + {st}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      const totalReqCount = styleItems.length;
-                      const selectedCount = styleItems.filter(ordIt => isOrderRequirementSelected(ordIt)).length;
-
-                      const visibleItems = styleItems.filter(ordIt => {
-                        const isSelected = isOrderRequirementSelected(ordIt);
-                        if (hideSelectedRequirements && isSelected) {
-                          return false;
-                        }
-                        return true;
-                      });
-
-                      return (
-                        <div key={`style-box-${sIdx}-${styleVal}`} className="mt-4 p-3 border rounded-3 bg-light shadow-xs" style={{ borderColor: '#e2e8f0' }}>
-                          <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                            <div className="d-flex align-items-center gap-2">
-                              <span className="badge bg-primary text-white px-2.5 py-1 fs-11 font-monospace rounded-pill">
-                                #{sIdx + 1}
-                              </span>
-                                      <span className="fs-13 fw-bold text-dark d-flex align-items-center gap-1.5">
-                                        <i className="ti ti-clipboard-list text-primary"></i>
-                                        Fabric Requirements for #{sIdx + 1} {positionLabel}: <span className="text-primary ms-1">{styleVal}</span>
-                                      </span>
-                                      {selectedCount > 0 && (
-                                        <span className="badge bg-success-subtle text-success border border-success-subtle fs-11">
-                                          ✓ {selectedCount} Selected &amp; Added
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    <div className="d-flex align-items-center gap-2 flex-wrap">
-                                      <div className="btn-group btn-group-xs p-0.5 bg-white border rounded-2" style={{ borderColor: '#cbd5e1' }} title="Combine articles with same Fabric, Color & Width for this style">
-                                        <button
-                                          type="button"
-                                          className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${isStyleCombined(sIdx) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
-                                          onClick={() => setStyleCombined(sIdx, true)}
-                                        >
-                                          Combine Same
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${!isStyleCombined(sIdx) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
-                                          onClick={() => setStyleCombined(sIdx, false)}
-                                        >
-                                          Keep Separate
-                                        </button>
-                                      </div>
-                                      {selectedCount > 0 && (
-                                        <button
-                                          type="button"
-                                          className="btn btn-xs btn-outline-secondary py-0.5 px-2 fs-11 rounded d-flex align-items-center gap-1 shadow-xs"
-                                          onClick={() => setHideSelectedRequirements(prev => !prev)}
-                                        >
-                                          <i className={`ti ${hideSelectedRequirements ? 'ti-eye' : 'ti-eye-off'} fs-12`}></i>
-                                          <span>{hideSelectedRequirements ? `Show Hidden (${selectedCount})` : 'Hide Selected'}</span>
-                                        </button>
-                                      )}
-                                      <span className="badge bg-white text-secondary border fs-11">
-                                        {positionLabel} (Priority {sIdx + 1})
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="table-responsive">
-                                      <table className="table table-sm table-bordered bg-white align-middle mb-0" style={{ fontSize: '12px' }}>
-                                        <thead className="table-light">
-                                          <tr>
-                                            <th>Style</th>
-                                            <th>Fabric Quality</th>
-                                            <th>Color</th>
-                                            <th>Article</th>
-                                            <th>Width</th>
-                                            <th className="text-end" style={{ width: '115px' }}>Rate (₹)</th>
-                                            <th className="text-end">Required (m)</th>
-                                            <th className="text-end">Already Received (m)</th>
-                                            <th className="text-end">Pending (m)</th>
-                                            <th className="text-center">Status</th>
-                                            <th className="text-center" style={{ width: '90px' }}>Action</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {visibleItems.length === 0 ? (
-                                            <tr>
-                                              <td colSpan={11} className="text-center py-4 text-muted bg-white">
-                                                <div className="d-flex flex-column align-items-center gap-1.5 py-2">
-                                                  <i className="ti ti-circle-check text-success fs-28 mb-1"></i>
-                                                  <span className="fw-semibold text-dark fs-13">All fabric requirements for {styleVal} have been selected!</span>
-                                                  <span className="text-muted fs-11">Selected items have been added to the Fabric &amp; Processing Line Items table below.</span>
-                                                  {selectedRequirementIds.length > 0 && (
-                                                    <button
-                                                      type="button"
-                                                      className="btn btn-outline-primary btn-xs mt-1 py-1 px-2.5 rounded fs-11 shadow-xs"
-                                                      onClick={() => setHideSelectedRequirements(false)}
-                                                    >
-                                                      <i className="ti ti-eye me-1"></i> View / Edit Selected Items
-                                                    </button>
-                                                  )}
-                                                </div>
-                                              </td>
-                                            </tr>
-                                          ) : (
-                                            visibleItems.map((ordIt) => {
-                                              const isAlreadySelected = isOrderRequirementSelected(ordIt);
-                                              const isFullyOrdered = ordIt.requiredMeters > 0
-                                                ? (ordIt.orderedMeters >= ordIt.requiredMeters || ordIt.status === 'Already Ordered')
-                                                : (ordIt.status === 'Already Ordered' && ordIt.orderedMeters > 0);
-
-                                              return (
-                                                <tr key={ordIt.id} className={isAlreadySelected ? 'table-success-subtle' : isFullyOrdered ? 'table-light text-muted' : ''}>
-                                                  <td className="fw-medium">{ordIt.style || styleVal}</td>
-                                                  <td>{ordIt.fabric}</td>
-                                                  <td>
-                                                    <span className="d-inline-flex align-items-center gap-1">
-                                                      <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: ordIt.colorHex, border: '1px solid #999' }} />
-                                                      {ordIt.color}
-                                                    </span>
-                                                  </td>
-                                                  <td>
-                                                    {ordIt.articlesList && ordIt.articlesList.length > 1 ? (
-                                                      <div className="d-flex align-items-center gap-1.5 flex-wrap">
-                                                        <span className="fw-semibold text-primary" title={ordIt.article}>
-                                                          {ordIt.article}
-                                                        </span>
-                                                        <span className="badge bg-light text-dark border fs-11" title="Sum of pieces across all combined articles">
-                                                          {ordIt.pcs} pcs
-                                                        </span>
-                                                      </div>
-                                                    ) : (
-                                                      <div className="d-flex align-items-center gap-1.5">
-                                                        <span>{ordIt.article}</span>
-                                                        {ordIt.pcs > 0 && (
-                                                          <span className="badge bg-light text-muted border fs-11">
-                                                            {ordIt.pcs} pcs
-                                                          </span>
-                                                        )}
-                                                      </div>
-                                                    )}
-                                                  </td>
-                                                  <td>{ordIt.width}"</td>
-
-                                                  {/* Editable Rate Box */}
-                                                  <td className="text-end" style={{ width: '115px' }}>
-                                                    <div className="input-group input-group-sm" style={{ width: '105px', marginLeft: 'auto' }}>
-                                                      <span className="input-group-text px-1 text-muted bg-light" style={{ fontSize: '11px' }}>₹</span>
-                                                      <input
-                                                        type="text"
-                                                        inputMode="decimal"
-                                                        className="form-control form-control-sm text-end px-1.5 py-0.5 fw-semibold bg-white"
-                                                        style={{ fontSize: '12px', borderColor: '#cbd5e1', height: '28px' }}
-                                                        value={orderItemRates[ordIt.id] !== undefined ? orderItemRates[ordIt.id] : ''}
-                                                        placeholder="0.00"
-                                                        disabled={isLocked || isFullyOrdered || isAlreadySelected}
-                                                        onChange={(e) => {
-                                                          const val = e.target.value;
-                                                          setOrderItemRates(prev => ({
-                                                            ...prev,
-                                                            [ordIt.id]: val
-                                                          }));
-                                                        }}
-                                                        title="Enter or modify fabric purchase rate per metre"
-                                                      />
-                                                    </div>
-                                                  </td>
-
-                                                  <td className="text-end fw-semibold">{ordIt.requiredMeters.toFixed(2)}</td>
-                                                  <td className="text-end text-success">{ordIt.alreadyReceivedMeters.toFixed(2)}</td>
-                                                  <td className="text-end fw-bold text-dark">{ordIt.pendingMeters.toFixed(2)}</td>
-                                                  <td className="text-center">
-                                                    {isAlreadySelected ? (
-                                                      <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
-                                                        ✓ Added to PO
-                                                      </span>
-                                                    ) : isFullyOrdered ? (
-                                                      <span className="badge bg-secondary-subtle text-secondary border fs-10">
-                                                        🔒 Already Ordered
-                                                      </span>
-                                                    ) : ordIt.orderedMeters > 0 ? (
-                                                      <span className="badge bg-warning-subtle text-warning border fs-10">
-                                                        Partially Ordered
-                                                      </span>
-                                                    ) : (
-                                                      <span className="badge bg-light text-secondary border fs-10">
-                                                        Not Ordered
-                                                      </span>
-                                                    )}
-                                                  </td>
-
-                                                  {/* Action Column */}
-                                                  <td className="text-center">
-                                                    {isAlreadySelected ? (
-                                                      <span className="text-success fs-11 fw-bold d-inline-flex align-items-center gap-1">
-                                                        <i className="ti ti-check fs-13"></i> Selected
-                                                      </span>
-                                                    ) : isFullyOrdered ? (
-                                                      <button type="button" className="btn btn-sm btn-light border py-0 px-2 fs-11 text-muted" disabled>
-                                                        Locked
-                                                      </button>
-                                                    ) : (
-                                                      <button
-                                                        type="button"
-                                                        disabled={isLocked}
-                                                        className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
-                                                        onClick={() => handleSelectOrderItem({ ...ordIt, style: ordIt.style || styleVal })}
-                                                        title="Select this requirement and add to PO items below"
-                                                      >
-                                                        <i className="ti ti-plus me-1"></i> Select
-                                                      </button>
-                                                    )}
-                                                  </td>
-                                                </tr>
-                                              );
-                                            })
-                                          )}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  </div>
-                                  );
-              })
-            ) : (
-              /* Single Style Display */
-              <div className="mt-4 p-3 border rounded-3 bg-light" style={{ borderColor: '#e2e8f0' }}>
-                {(() => {
-                  const singleItems = isStyleCombined(0)
-                    ? (currentSelectedOrder.items || [])
-                    : (currentSelectedOrder.separateItems || currentSelectedOrder.items || []);
-                  const selectedCount = singleItems.filter(ordIt => isOrderRequirementSelected(ordIt)).length;
-                  return (
-                    <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                      <div className="d-flex align-items-center gap-2">
-                        <span className="fs-12 fw-bold text-dark d-flex align-items-center gap-1.5">
-                          <i className="ti ti-clipboard-list text-primary"></i>
-                          Fabric Requirements for {currentSelectedOrder.id} ({currentSelectedOrder.customer})
-                        </span>
-                        {selectedCount > 0 && (
-                          <span className="badge bg-success-subtle text-success border border-success-subtle fs-11">
-                            ✓ {selectedCount} Selected &amp; Added
-                          </span>
-                        )}
-                      </div>
-                      <div className="d-flex align-items-center gap-2 flex-wrap">
-                        <div className="btn-group btn-group-xs p-0.5 bg-white border rounded-2" style={{ borderColor: '#cbd5e1' }} title="Combine articles with same Fabric, Color & Width">
-                          <button
-                            type="button"
-                            className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${isStyleCombined(0) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
-                            onClick={() => setStyleCombined(0, true)}
-                          >
-                            Combine Same
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-xs px-2 py-0.5 fs-11 rounded-1 ${!isStyleCombined(0) ? 'btn-primary text-white fw-semibold' : 'btn-light text-secondary border-0'}`}
-                            onClick={() => setStyleCombined(0, false)}
-                          >
-                            Keep Separate
-                          </button>
-                        </div>
-                        {selectedCount > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-outline-secondary py-0.5 px-2 fs-11 rounded d-flex align-items-center gap-1 shadow-xs"
-                            onClick={() => setHideSelectedRequirements(prev => !prev)}
-                          >
-                            <i className={`ti ${hideSelectedRequirements ? 'ti-eye' : 'ti-eye-off'} fs-12`}></i>
-                            <span>{hideSelectedRequirements ? `Show Hidden (${selectedCount})` : 'Hide Selected'}</span>
-                          </button>
-                        )}
-                        <span className="badge bg-white text-secondary border fs-11">
-                          Required vs Received Balance
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="table-responsive">
-                  <table className="table table-sm table-bordered bg-white align-middle mb-0" style={{ fontSize: '12px' }}>
-                    <thead className="table-light">
-                      <tr>
-                        <th>Style</th>
-                        <th>Fabric Quality</th>
-                        <th>Color</th>
-                        <th>Article</th>
-                        <th>Width</th>
-                        <th className="text-end" style={{ width: '115px' }}>Rate (₹)</th>
-                        <th className="text-end">Required (m)</th>
-                        <th className="text-end">Already Received (m)</th>
-                        <th className="text-end">Pending (m)</th>
-                        <th className="text-center">Status</th>
-                        <th className="text-center" style={{ width: '90px' }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(() => {
-                        const baseItems = isStyleCombined(0)
-                          ? (currentSelectedOrder.items || [])
-                          : (currentSelectedOrder.separateItems || currentSelectedOrder.items || []);
-                        const visibleItems = baseItems.filter(ordIt => {
-                          const isSelected = isOrderRequirementSelected(ordIt);
-                          if (hideSelectedRequirements && isSelected) {
-                            return false;
-                          }
-                          return true;
-                        });
-
-                        if (visibleItems.length === 0) {
-                          return (
-                            <tr>
-                              <td colSpan={11} className="text-center py-4 text-muted bg-white">
-                                <div className="d-flex flex-column align-items-center gap-1.5 py-2">
-                                  <i className="ti ti-circle-check text-success fs-28 mb-1"></i>
-                                  <span className="fw-semibold text-dark fs-13">All fabric requirements have been selected!</span>
-                                  <span className="text-muted fs-11">Selected items have been added to the Fabric &amp; Processing Line Items table below.</span>
-                                  {selectedRequirementIds.length > 0 && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-outline-primary btn-xs mt-1 py-1 px-2.5 rounded fs-11 shadow-xs"
-                                      onClick={() => setHideSelectedRequirements(false)}
-                                    >
-                                      <i className="ti ti-eye me-1"></i> View / Edit Selected Items ({selectedRequirementIds.length})
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }
-
-                        return visibleItems.map((ordIt) => {
-                          const isAlreadySelected = isOrderRequirementSelected(ordIt);
-                          const isFullyOrdered = ordIt.requiredMeters > 0
-                            ? (ordIt.orderedMeters >= ordIt.requiredMeters || ordIt.status === 'Already Ordered')
-                            : (ordIt.status === 'Already Ordered' && ordIt.orderedMeters > 0);
-
-                          return (
-                            <tr key={ordIt.id} className={isAlreadySelected ? 'table-success-subtle' : isFullyOrdered ? 'table-light text-muted' : ''}>
-                              <td className="fw-medium">{ordIt.style}</td>
-                              <td>{ordIt.fabric}</td>
-                              <td>
-                                <span className="d-inline-flex align-items-center gap-1">
-                                  <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: ordIt.colorHex, border: '1px solid #999' }} />
-                                  {ordIt.color}
-                                </span>
-                              </td>
-                              <td>
-                                {ordIt.articlesList && ordIt.articlesList.length > 1 ? (
-                                  <div className="d-flex align-items-center gap-1.5 flex-wrap">
-                                    <span className="fw-semibold text-primary" title={ordIt.article}>
-                                      {ordIt.article}
-                                    </span>
-                                    <span className="badge bg-light text-dark border fs-11" title="Sum of pieces across all combined articles">
-                                      {ordIt.pcs} pcs
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <div className="d-flex align-items-center gap-1.5">
-                                    <span>{ordIt.article}</span>
-                                    {ordIt.pcs > 0 && (
-                                      <span className="badge bg-light text-muted border fs-11">
-                                        {ordIt.pcs} pcs
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-                              <td>{ordIt.width}"</td>
-
-                              {/* Editable Rate Box */}
-                              <td className="text-end" style={{ width: '115px' }}>
-                                <div className="input-group input-group-sm" style={{ width: '105px', marginLeft: 'auto' }}>
-                                  <span className="input-group-text px-1 text-muted bg-light" style={{ fontSize: '11px' }}>₹</span>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    className="form-control form-control-sm text-end px-1.5 py-0.5 fw-semibold bg-white"
-                                    style={{ fontSize: '12px', borderColor: '#cbd5e1', height: '28px' }}
-                                    value={orderItemRates[ordIt.id] !== undefined ? orderItemRates[ordIt.id] : ''}
-                                    placeholder="0.00"
-                                    disabled={isLocked || isFullyOrdered || isAlreadySelected}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setOrderItemRates(prev => ({
-                                        ...prev,
-                                        [ordIt.id]: val
-                                      }));
-                                    }}
-                                    title="Enter or modify fabric purchase rate per metre"
-                                  />
-                                </div>
-                              </td>
-
-                              <td className="text-end fw-semibold">{ordIt.requiredMeters.toFixed(2)}</td>
-                              <td className="text-end text-success">{ordIt.alreadyReceivedMeters.toFixed(2)}</td>
-                              <td className="text-end fw-bold text-dark">{ordIt.pendingMeters.toFixed(2)}</td>
-                              <td className="text-center">
-                                {isAlreadySelected ? (
-                                  <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
-                                    ✓ Added to PO
-                                  </span>
-                                ) : isFullyOrdered ? (
-                                  <span className="badge bg-secondary-subtle text-secondary border fs-10">
-                                    🔒 Already Ordered
-                                  </span>
-                                ) : ordIt.orderedMeters > 0 ? (
-                                  <span className="badge bg-warning-subtle text-warning border fs-10">
-                                    Partially Ordered
-                                  </span>
-                                ) : (
-                                  <span className="badge bg-light text-secondary border fs-10">
-                                    Not Ordered
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* Action Column: When selected, button goes away / hides */}
-                              <td className="text-center">
-                                {isAlreadySelected ? (
-                                  <span className="text-success fs-11 fw-bold d-inline-flex align-items-center gap-1">
-                                    <i className="ti ti-check fs-13"></i> Selected
-                                  </span>
-                                ) : isFullyOrdered ? (
-                                  <button type="button" className="btn btn-sm btn-light border py-0 px-2 fs-11 text-muted" disabled>
-                                    Locked
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={isLocked}
-                                    className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
-                                    onClick={() => handleSelectOrderItem(ordIt)}
-                                    title="Select this requirement and add to PO items below"
-                                  >
-                                    <i className="ti ti-plus me-1"></i> Select
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        });
-                      })()}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )
-            }
-            </>
-          )}
-        </div>
-      </div>
+          </div>
+        );
+      })}
 
       {/* ========================================================================= */}
       {/* SECTION: FABRIC & PROCESSING LINE ITEMS (SQUISH-PROOF MIN-WIDTH 1440PX)   */}

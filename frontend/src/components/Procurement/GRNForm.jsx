@@ -80,7 +80,7 @@ export default function GRNForm({
     const resolvedVendorId = defaultPO ? defaultPO.vendorId : (grn?.vendorId || '');
     const resolvedVendorName = grn?.vendorName || (defaultPO ? getPoVendorName(defaultPO) : '');
 
-        const liveBaleMeters = (grn?.bales || []).reduce((sum, b) => {
+    const liveBaleMeters = (grn?.bales || []).reduce((sum, b) => {
       const pLen = (b.pieces || []).reduce((ps, p) => ps + (Number(p.length) || 0), 0);
       return sum + (pLen > 0 ? pLen : (Number(b.totalLength) || 0));
     }, 0);
@@ -95,7 +95,7 @@ export default function GRNForm({
       defaultDeclared = String(grnEntered);
     }
 
-const cleanDate = (d) => {
+    const cleanDate = (d) => {
       if (!d) return new Date().toISOString().split('T')[0];
       return typeof d === 'string' && d.includes('T') ? d.split('T')[0] : String(d);
     };
@@ -142,6 +142,7 @@ const cleanDate = (d) => {
           fabricItemLabel: isMixed ? 'MIXED_FABRIC' : (b.fabricItemLabel || b.fabric || b.fabricName || ''),
           fabricName: isMixed ? 'Mixed Fabric' : (b.fabricName || b.fabricItemLabel || ''),
           isMixedFabric: isMixed,
+          declaredBaleMeters: b.declaredBaleMeters !== undefined && b.declaredBaleMeters !== null ? String(b.declaredBaleMeters) : '',
           piecesCount,
           totalLength,
           pieces: normPieces
@@ -157,6 +158,7 @@ const cleanDate = (d) => {
           hasCustomBaleNo: false,
           itemIdx: 0,
           fabricItemLabel: '',
+          declaredBaleMeters: '',
           piecesCount: '',
           pieces: [],
           totalLength: 0
@@ -265,6 +267,7 @@ const cleanDate = (d) => {
               hasCustomBaleNo: hasCustom,
               itemIdx: b.itemIdx !== undefined ? Number(b.itemIdx) : 0,
               fabricItemLabel: b.fabricItemLabel || b.fabric || b.fabricName || '',
+              declaredBaleMeters: b.declaredBaleMeters !== undefined && b.declaredBaleMeters !== null ? String(b.declaredBaleMeters) : '',
               piecesCount,
               totalLength,
               pieces: normPieces
@@ -280,6 +283,7 @@ const cleanDate = (d) => {
               hasCustomBaleNo: false,
               itemIdx: 0,
               fabricItemLabel: '',
+              declaredBaleMeters: '',
               piecesCount: '',
               pieces: [],
               totalLength: 0
@@ -1524,6 +1528,21 @@ const cleanDate = (d) => {
       return;
     }
 
+    if (specificBaleIdx !== null && specificBaleIdx !== undefined) {
+      const targetBale = (formData.bales || [])[specificBaleIdx];
+      if (targetBale) {
+        const decBale = parseFloat(targetBale.declaredBaleMeters) || 0;
+        const actBale = (targetBale.pieces || []).reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+        if (decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
+          showToast(
+            `Container #${specificBaleIdx + 1}: Piece total (${actBale}m) does not match Declared Bale Qty (${decBale}m)!`,
+            'danger'
+          );
+          return;
+        }
+      }
+    }
+
     // Over-inwarding allowed as per user workflow
 
     const resolvedPoId = formData.poId || (formData.linkedPOs && formData.linkedPOs[0]) || grn?.poId || (grn?.linkedPOs && grn.linkedPOs[0]) || currentPO?.id || 'PO-DIRECT';
@@ -1804,11 +1823,10 @@ const cleanDate = (d) => {
                 {isExisting ? `Goods Receipt Note: ${formData.id}` : 'Goods Received Note'}
               </h3>
               <span
-                className={`badge px-2.5 py-1 fs-12 rounded-pill ${
-                  formData.status === 'Completed'
-                    ? 'bg-success-subtle text-success border border-success border-opacity-25'
-                    : 'bg-primary-subtle text-primary border border-primary border-opacity-25'
-                }`}
+                className={`badge px-2.5 py-1 fs-12 rounded-pill ${formData.status === 'Completed'
+                  ? 'bg-success-subtle text-success border border-success border-opacity-25'
+                  : 'bg-primary-subtle text-primary border border-primary border-opacity-25'
+                  }`}
               >
                 {formData.status}
               </span>
@@ -2294,13 +2312,12 @@ const cleanDate = (d) => {
                           </span>
                         )}
                       </div>
-                      <span className={`badge px-2.5 py-1 rounded-pill fs-11 fw-semibold ${
-                        isPoAlreadyCompleted
-                          ? 'bg-success text-white'
-                          : alreadyReceivedMeters > 0
-                            ? 'bg-primary text-white'
-                            : 'bg-secondary text-white'
-                      }`}>
+                      <span className={`badge px-2.5 py-1 rounded-pill fs-11 fw-semibold ${isPoAlreadyCompleted
+                        ? 'bg-success text-white'
+                        : alreadyReceivedMeters > 0
+                          ? 'bg-primary text-white'
+                          : 'bg-secondary text-white'
+                        }`}>
                         {isPoAlreadyCompleted
                           ? '100% Fulfilled (Complete)'
                           : alreadyReceivedMeters > 0
@@ -2690,9 +2707,8 @@ const cleanDate = (d) => {
 
               <button
                 type="button"
-                className={`btn d-inline-flex align-items-center justify-content-center gap-2 px-3 fw-semibold fs-13 shadow-sm ${
-                  isSectionSaved ? 'btn-success text-white' : 'btn-primary text-white'
-                }`}
+                className={`btn d-inline-flex align-items-center justify-content-center gap-2 px-3 fw-semibold fs-13 shadow-sm ${isSectionSaved ? 'btn-success text-white' : 'btn-primary text-white'
+                  }`}
                 style={{
                   height: '40px',
                   backgroundColor: (isQcActioned || isPoAlreadyCompleted) ? '#94a3b8' : (isSectionSaved ? '#10b981' : '#5b47fb'),
@@ -2809,11 +2825,10 @@ const cleanDate = (d) => {
                         </span>
                       ) : (
                         <span
-                          className={`badge px-3 py-1.5 fs-11 rounded-pill fw-medium ${
-                            isQcActioned
-                              ? 'bg-secondary-subtle text-secondary border'
-                              : 'bg-primary-subtle text-primary border border-primary border-opacity-25'
-                          }`}
+                          className={`badge px-3 py-1.5 fs-11 rounded-pill fw-medium ${isQcActioned
+                            ? 'bg-secondary-subtle text-secondary border'
+                            : 'bg-primary-subtle text-primary border border-primary border-opacity-25'
+                            }`}
                           style={{ display: 'inline-flex', alignItems: 'center' }}
                         >
                           {isQcActioned ? 'Locked (QC Actioned)' : 'Editing'}
@@ -2821,7 +2836,39 @@ const cleanDate = (d) => {
                       )}
                     </div>
 
-                    <div className="d-flex align-items-center" style={{ gap: '8px' }}>
+                    <div className="d-flex align-items-center flex-wrap" style={{ gap: '10px' }}>
+                      {/* Declared Bale Qty (Meters) inside Container Header */}
+                      {!isBaleSaved ? (
+                        <div className="d-flex align-items-center gap-2">
+                          <label className="form-label fs-12 fw-semibold text-secondary mb-0 text-nowrap">
+                            Bale Qty (m):
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="e.g. 100"
+                            className="form-control bg-white text-center fs-13 fw-semibold"
+                            style={{ width: '110px', height: '34px', borderColor: '#cbd5e1', borderRadius: '8px' }}
+                            value={bale.declaredBaleMeters || ''}
+                            disabled={isQcActioned || isPoAlreadyCompleted}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFormData((prev) => ({
+                                ...prev,
+                                bales: (prev.bales || []).map((b, idx) =>
+                                  idx === bIdx ? { ...b, declaredBaleMeters: val } : b
+                                )
+                              }));
+                            }}
+                          />
+                        </div>
+                      ) : (parseFloat(bale.declaredBaleMeters) || 0) > 0 ? (
+                        <span className="badge bg-white text-dark border px-2.5 py-1.5 fs-11 rounded-pill fw-semibold">
+                          Bale Qty: {Number(bale.declaredBaleMeters)}m
+                        </span>
+                      ) : null}
+
                       {isBaleSaved && !isQcActioned && !isPoAlreadyCompleted && (
                         <button
                           type="button"
@@ -2908,12 +2955,25 @@ const cleanDate = (d) => {
                         </div>
 
                         {/* 5. BALE TOTAL */}
-                        <div className="col-6 col-sm-4 col-md-2" style={{ minWidth: '120px' }}>
+                        <div className="col-6 col-sm-4 col-md-2" style={{ minWidth: '140px' }}>
                           <div className="text-secondary fs-11 text-uppercase fw-semibold mb-1" style={{ letterSpacing: '0.04em' }}>
                             BALE TOTAL
                           </div>
-                          <div className="fw-bold text-dark fs-14 font-monospace">
-                            {(Number(bale.totalLength) || 0) > 0 ? `${Number(bale.totalLength).toLocaleString()}m` : '—'}
+                          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                            <span className="fw-bold text-dark fs-14 font-monospace">
+                              {(Number(bale.totalLength) || 0) > 0 ? `${Number(bale.totalLength).toLocaleString()}m` : '—'}
+                            </span>
+                            {(parseFloat(bale.declaredBaleMeters) || 0) > 0 && (
+                              Math.abs((Number(bale.totalLength) || 0) - parseFloat(bale.declaredBaleMeters)) <= 0.01 ? (
+                                <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
+                                  ✓ {Number(bale.declaredBaleMeters)}m
+                                </span>
+                              ) : (
+                                <span className="badge bg-danger-subtle text-danger border border-danger-subtle fs-10">
+                                  vs {Number(bale.declaredBaleMeters)}m
+                                </span>
+                              )
+                            )}
                           </div>
                         </div>
                       </div>
@@ -2921,242 +2981,261 @@ const cleanDate = (d) => {
                   ) : (
                     /* EDITING FORM INPUTS (Image 1) */
                     <div className="px-4 px-md-4 py-3.5">
-                    {/* Bale Fields: Bale No, Fabric Item, No. of pieces */}
-                    <div className="row g-3 gx-4 align-items-start mb-3">
-                      {/* Bale No */}
-                      <div className="col-12 col-sm-3 col-md-2" style={{ minWidth: '110px' }}>
-                        <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
-                          Bale No.
-                        </label>
-                        <input
-                          type="text"
-                          placeholder={`e.g. ${bIdx + 1}`}
-                          className="form-control bg-white text-center fs-13 fw-semibold"
-                          style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                          value={
-                            bale.hasCustomBaleNo
-                              ? (bale.baleNo || '')
-                              : (bale.baleNo && bale.baleNo !== String(bIdx + 1) ? bale.baleNo : '')
-                          }
-                          disabled={isQcActioned}
-                          onChange={(e) => handleBaleNoChange(bIdx, e.target.value)}
-                        />
-                      </div>
-
-                      {/* Fabric Item - Supports single fabric or Point 27: Mixed Fabric Bale */}
-                      <div className="col-12 col-sm-6 col-md-7 flex-grow-1">
-                        <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
-                          Fabric Item / Quality <span className="text-danger">*</span>
-                        </label>
-                        <select
-                          className="form-select bg-white fs-13 px-3"
-                          style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                          value={isBaleMixed(bale) ? 'MIXED_FABRIC' : (bale.fabricItemLabel || poItemLabels[0] || defaultFabricLabel)}
-                          disabled={isQcActioned}
-                          onChange={(e) => handleBaleFabricChange(bIdx, e.target.value)}
-                        >
-                          <option value="MIXED_FABRIC" className="fw-bold text-primary">
-                            🔀 Mixed Bale (Multiple Fabric Qualities)
-                          </option>
-                          {poItemLabels.length > 0 ? (
-                            poItemLabels.map((lbl, oIdx) => (
-                              <option key={`po-${oIdx}`} value={lbl}>
-                                {lbl}
-                              </option>
-                            ))
-                          ) : (
-                            masterFabricLabels.map((lbl, fIdx) => (
-                              <option key={`mf-${fIdx}`} value={lbl}>
-                                {lbl}
-                              </option>
-                            ))
-                          )}
-                        </select>
-                      </div>
-
-                      {/* No. of pieces */}
-                      <div className="col-12 col-sm-3 col-md-3" style={{ minWidth: '120px', maxWidth: '170px' }}>
-                        <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
-                          No. of Pieces
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          placeholder="e.g. 1"
-                          className="form-control bg-white text-center fs-13 fw-semibold"
-                          style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                          value={
-                            (bale.piecesCount && bale.piecesCount !== '0' && bale.piecesCount !== 0)
-                              ? bale.piecesCount
-                              : (bale.pieces && bale.pieces.length > 0 ? bale.pieces.length : '')
-                          }
-                          disabled={isQcActioned}
-                          onChange={(e) => handleSetPieceCount(bIdx, e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Pieces Inward Entry Grid */}
-                    <div
-                      className="rounded-3 p-3.5 my-3"
-                      style={{ backgroundColor: '#f8fafc', border: '1px solid #eef2f6' }}
-                    >
-                      <div className="d-flex align-items-center justify-content-between mb-2.5">
-                        <span className="fs-12 fw-semibold text-dark text-uppercase" style={{ letterSpacing: '0.04em' }}>
-                          Piece-Wise Length (Meters)
-                        </span>
-                        <span className="fs-11 text-muted fw-medium">
-                          {(bale.pieces || []).length > 0
-                            ? `${(bale.pieces || []).length} Piece${(bale.pieces || []).length !== 1 ? 's' : ''} configured ${isBaleMixed(bale) ? '(Mixed Qualities Enabled)' : ''}`
-                            : ''}
-                        </span>
-                      </div>
-
-                      {!bale.pieces || bale.pieces.length === 0 ? (
-                        <div className="py-3 px-3 text-center text-muted fs-12 bg-white rounded-2 border border-dashed">
-                          <i className="ti ti-info-circle me-1.5 text-primary"></i>
-                          Enter number of pieces above to generate piece length inputs.
+                      {/* Bale Fields: Bale No, Fabric Item, No. of pieces */}
+                      <div className="row g-3 align-items-start mb-3">
+                        {/* Bale No */}
+                        <div className="col-6 col-sm-2" style={{ minWidth: '100px' }}>
+                          <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
+                            Bale No.
+                          </label>
+                          <input
+                            type="text"
+                            placeholder={`e.g. ${bIdx + 1}`}
+                            className="form-control bg-white text-center fs-13 fw-semibold"
+                            style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
+                            value={
+                              bale.hasCustomBaleNo
+                                ? (bale.baleNo || '')
+                                : (bale.baleNo && bale.baleNo !== String(bIdx + 1) ? bale.baleNo : '')
+                            }
+                            disabled={isQcActioned}
+                            onChange={(e) => handleBaleNoChange(bIdx, e.target.value)}
+                          />
                         </div>
-                      ) : (
-                        <div className="d-flex flex-wrap align-items-end gap-3 pt-1">
-                          {bale.pieces.map((piece, pIdx) => {
-                            const len = piece.length !== undefined ? piece.length : piece;
-                            const pFabric = piece.fabricQuality || poItemLabels[0] || masterFabricLabels[0] || defaultFabricLabel;
-                            return (
-                              <div
-                                key={pIdx}
-                                className="bg-white p-2.5 rounded-2 border shadow-none"
-                                style={{ width: isBaleMixed(bale) ? '280px' : '115px', minWidth: isBaleMixed(bale) ? '260px' : '115px', borderColor: '#e2e8f0' }}
-                              >
-                                <div className="d-flex align-items-center justify-content-between mb-1">
-                                  <label className="d-block fs-11 fw-semibold text-secondary text-center mb-0">
-                                    Pc {pIdx + 1} (m)
-                                  </label>
-                                  {isBaleMixed(bale) && (
-                                    <span className="badge bg-purple-subtle text-purple border px-1.5 py-0.5 fs-10 rounded fw-semibold">
-                                      Quality
-                                    </span>
-                                  )}
-                                </div>
-                                {isBaleMixed(bale) && (
-                                  <select
-                                    className="form-select bg-white fs-12 px-2 py-1 mb-1.5"
-                                    style={{
-                                      minHeight: '36px',
-                                      height: '36px',
-                                      borderColor: '#cbd5e1',
-                                      borderRadius: '6px',
-                                      lineHeight: '1.4'
-                                    }}
-                                    value={pFabric}
-                                    disabled={isQcActioned}
-                                    onChange={(e) => handlePieceFabricChange(bIdx, pIdx, e.target.value)}
-                                  >
-                                    {poItemLabels.length > 0 ? (
-                                      poItemLabels.map((lbl, oIdx) => (
-                                        <option key={`p-po-${oIdx}`} value={lbl} title={lbl}>
-                                          {lbl}
-                                        </option>
-                                      ))
-                                    ) : (
-                                      masterFabricLabels.map((lbl, fIdx) => (
-                                        <option key={`p-mf-${fIdx}`} value={lbl} title={lbl}>{lbl}</option>
-                                      ))
-                                    )}
-                                  </select>
-                                )}
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  placeholder="0.00"
-                                  className="form-control bg-white text-center fw-semibold fs-13 px-1"
-                                  style={{
-                                    height: '36px',
-                                    borderColor: '#cbd5e1',
-                                    backgroundColor: '#ffffff',
-                                    borderRadius: '6px'
-                                  }}
-                                  value={len === 0 ? '0' : (len || '')}
-                                  disabled={isQcActioned}
-                                  onChange={(e) => handlePieceMeterChange(bIdx, pIdx, e.target.value)}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
 
-                    {/* Bale Summary Footer */}
-                    <div className="d-flex flex-wrap align-items-center justify-content-between pt-3 mt-3 border-top text-secondary fs-12 gap-2">
-                      <div className="d-flex flex-wrap align-items-center gap-2 text-truncate">
-                        {(bale.pieces || []).length > 0 && (
-                          <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                            {(bale.pieces || []).length} Piece{(bale.pieces || []).length !== 1 ? 's' : ''}
+                        {/* Fabric Item - Supports single fabric or Point 27: Mixed Fabric Bale */}
+                        <div className="col-12 col-sm-7 flex-grow-1">
+                          <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
+                            Fabric Item / Quality <span className="text-danger">*</span>
+                          </label>
+                          <select
+                            className="form-select bg-white fs-13 px-3"
+                            style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
+                            value={isBaleMixed(bale) ? 'MIXED_FABRIC' : (bale.fabricItemLabel || poItemLabels[0] || defaultFabricLabel)}
+                            disabled={isQcActioned}
+                            onChange={(e) => handleBaleFabricChange(bIdx, e.target.value)}
+                          >
+                            {((formData.linkedPOs && formData.linkedPOs.length > 1) || poItemLabels.length > 1 || isBaleMixed(bale)) && (
+                              <option value="MIXED_FABRIC" className="fw-bold text-primary">
+                                🔀 Mixed Bale (Multiple Fabric Qualities)
+                              </option>
+                            )}
+                            {poItemLabels.length > 0 ? (
+                              poItemLabels.map((lbl, oIdx) => (
+                                <option key={`po-${oIdx}`} value={lbl}>
+                                  {lbl}
+                                </option>
+                              ))
+                            ) : (
+                              masterFabricLabels.map((lbl, fIdx) => (
+                                <option key={`mf-${fIdx}`} value={lbl}>
+                                  {lbl}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+
+                        {/* No. of pieces */}
+                        <div className="col-6 col-sm-2" style={{ minWidth: '110px', maxWidth: '150px' }}>
+                          <label className="form-label fs-12 fw-semibold text-secondary mb-1.5">
+                            No. of Pieces
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="e.g. 1"
+                            className="form-control bg-white text-center fs-13 fw-semibold"
+                            style={{ height: '40px', borderColor: '#cbd5e1', borderRadius: '8px' }}
+                            value={
+                              (bale.piecesCount && bale.piecesCount !== '0' && bale.piecesCount !== 0)
+                                ? bale.piecesCount
+                                : (bale.pieces && bale.pieces.length > 0 ? bale.pieces.length : '')
+                            }
+                            disabled={isQcActioned}
+                            onChange={(e) => handleSetPieceCount(bIdx, e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Pieces Inward Entry Grid */}
+                      <div
+                        className="rounded-3 p-3.5 my-3"
+                        style={{ backgroundColor: '#f8fafc', border: '1px solid #eef2f6' }}
+                      >
+                        <div className="d-flex align-items-center justify-content-between mb-2.5">
+                          <span className="fs-12 fw-semibold text-dark text-uppercase" style={{ letterSpacing: '0.04em' }}>
+                            Piece-Wise Length (Meters)
                           </span>
-                        )}
-                        {isBaleMixed(bale) ? (
-                          <div className="d-flex flex-wrap align-items-center gap-1.5">
-                            <span className="badge bg-purple-subtle text-purple border px-2.5 py-1 rounded-pill fs-11 fw-semibold">
-                              🔀 Mixed Bale
-                            </span>
-                            {(() => {
-                              const bFabMap = {};
-                              (bale.pieces || []).forEach((p, pIdx) => {
-                                const q = p.fabricQuality || (poItemLabels[pIdx % (poItemLabels.length || 1)] || defaultFabricLabel);
-                                const len = Number(typeof p === 'object' ? p.length : p) || 0;
-                                if (!bFabMap[q]) bFabMap[q] = 0;
-                                bFabMap[q] += len;
-                              });
-                              return Object.entries(bFabMap).map(([fName, mtrs], mIdx) => (
-                                <span
-                                  key={mIdx}
-                                  className="badge bg-light text-dark border px-2 py-1 rounded-pill fs-11 shadow-xs"
-                                >
-                                  <span className="text-secondary">{fName}:</span>{' '}
-                                  <strong
-                                    className="text-primary"
-                                    style={{ fontFamily: 'monospace' }}
-                                  >
-                                    {Number(mtrs).toFixed(2).replace(/\.00$/, '')}m
-                                  </strong>
-                                </span>
-                              ));
-                            })()}
+                          <span className="fs-11 text-muted fw-medium">
+                            {(bale.pieces || []).length > 0
+                              ? `${(bale.pieces || []).length} Piece${(bale.pieces || []).length !== 1 ? 's' : ''} configured ${isBaleMixed(bale) ? '(Mixed Qualities Enabled)' : ''}`
+                              : ''}
+                          </span>
+                        </div>
+
+                        {!bale.pieces || bale.pieces.length === 0 ? (
+                          <div className="py-3 px-3 text-center text-muted fs-12 bg-white rounded-2 border border-dashed">
+                            <i className="ti ti-info-circle me-1.5 text-primary"></i>
+                            Enter number of pieces above to generate piece length inputs.
                           </div>
                         ) : (
-                          <span className="text-secondary text-truncate">
-                            Assigned: <strong className="text-dark">{bale.fabricItemLabel || currentFabricLabel}</strong>
-                          </span>
+                          <div className="d-flex flex-wrap align-items-end gap-3 pt-1">
+                            {bale.pieces.map((piece, pIdx) => {
+                              const len = piece.length !== undefined ? piece.length : piece;
+                              const pFabric = piece.fabricQuality || poItemLabels[0] || masterFabricLabels[0] || defaultFabricLabel;
+                              return (
+                                <div
+                                  key={pIdx}
+                                  className="bg-white p-2.5 rounded-2 border shadow-none"
+                                  style={{ width: isBaleMixed(bale) ? '280px' : '115px', minWidth: isBaleMixed(bale) ? '260px' : '115px', borderColor: '#e2e8f0' }}
+                                >
+                                  <div className="d-flex align-items-center justify-content-between mb-1">
+                                    <label className="d-block fs-11 fw-semibold text-secondary text-center mb-0">
+                                      Pc {pIdx + 1} (m)
+                                    </label>
+                                    {isBaleMixed(bale) && (
+                                      <span className="badge bg-purple-subtle text-purple border px-1.5 py-0.5 fs-10 rounded fw-semibold">
+                                        Quality
+                                      </span>
+                                    )}
+                                  </div>
+                                  {isBaleMixed(bale) && (
+                                    <select
+                                      className="form-select bg-white fs-12 px-2 py-1 mb-1.5"
+                                      style={{
+                                        minHeight: '36px',
+                                        height: '36px',
+                                        borderColor: '#cbd5e1',
+                                        borderRadius: '6px',
+                                        lineHeight: '1.4'
+                                      }}
+                                      value={pFabric}
+                                      disabled={isQcActioned}
+                                      onChange={(e) => handlePieceFabricChange(bIdx, pIdx, e.target.value)}
+                                    >
+                                      {poItemLabels.length > 0 ? (
+                                        poItemLabels.map((lbl, oIdx) => (
+                                          <option key={`p-po-${oIdx}`} value={lbl} title={lbl}>
+                                            {lbl}
+                                          </option>
+                                        ))
+                                      ) : (
+                                        masterFabricLabels.map((lbl, fIdx) => (
+                                          <option key={`p-mf-${fIdx}`} value={lbl} title={lbl}>{lbl}</option>
+                                        ))
+                                      )}
+                                    </select>
+                                  )}
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="0.00"
+                                    className="form-control bg-white text-center fw-semibold fs-13 px-1"
+                                    style={{
+                                      height: '36px',
+                                      borderColor: '#cbd5e1',
+                                      backgroundColor: '#ffffff',
+                                      borderRadius: '6px'
+                                    }}
+                                    value={len === 0 ? '0' : (len || '')}
+                                    disabled={isQcActioned}
+                                    onChange={(e) => handlePieceMeterChange(bIdx, pIdx, e.target.value)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                      <div className="d-flex align-items-center gap-2">
-                        <span className="text-secondary fs-12 fw-medium">Bale Total:</span>
-                        <span className="fs-14 fw-bold text-dark font-monospace px-2.5 py-0.5 rounded bg-light border">
-                          {(Number(bale.totalLength) || 0) > 0 ? `${(Number(bale.totalLength) || 0).toFixed(2).replace(/\.00$/, '')} m` : '—'}
-                        </span>
-                        {/* Save button moved to bale footer */}
-                        {!isQcActioned && !isPoAlreadyCompleted && (
-                          <button
-                            type="button"
-                            className="btn btn-sm text-white rounded-2 px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
-                            style={{
-                              backgroundColor: '#7c3aed',
-                              borderColor: '#7c3aed',
-                              fontSize: '12.5px',
-                              transition: 'all 0.2s ease-in-out'
-                            }}
-                            onClick={() => handleSaveSingleBale(bIdx)}
-                            title={bale.baleNo ? `Save Bale ${bale.baleNo}` : `Save Container #${bIdx + 1}`}
-                          >
-                            <i className="ti ti-device-floppy" style={{ fontSize: '15px' }}></i>
-                            <span>Save</span>
-                          </button>
-                        )}
+
+                      {/* Bale Summary Footer */}
+                      <div className="d-flex flex-wrap align-items-center justify-content-between pt-3 mt-3 border-top text-secondary fs-12 gap-2">
+                        <div className="d-flex flex-wrap align-items-center gap-2 text-truncate">
+                          {(bale.pieces || []).length > 0 && (
+                            <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
+                              {(bale.pieces || []).length} Piece{(bale.pieces || []).length !== 1 ? 's' : ''}
+                            </span>
+                          )}
+                          {isBaleMixed(bale) ? (
+                            <div className="d-flex flex-wrap align-items-center gap-1.5">
+                              <span className="badge bg-purple-subtle text-purple border px-2.5 py-1 rounded-pill fs-11 fw-semibold">
+                                🔀 Mixed Bale
+                              </span>
+                              {(() => {
+                                const bFabMap = {};
+                                (bale.pieces || []).forEach((p, pIdx) => {
+                                  const q = p.fabricQuality || (poItemLabels[pIdx % (poItemLabels.length || 1)] || defaultFabricLabel);
+                                  const len = Number(typeof p === 'object' ? p.length : p) || 0;
+                                  if (!bFabMap[q]) bFabMap[q] = 0;
+                                  bFabMap[q] += len;
+                                });
+                                return Object.entries(bFabMap).map(([fName, mtrs], mIdx) => (
+                                  <span
+                                    key={mIdx}
+                                    className="badge bg-light text-dark border px-2 py-1 rounded-pill fs-11 shadow-xs"
+                                  >
+                                    <span className="text-secondary">{fName}:</span>{' '}
+                                    <strong
+                                      className="text-primary"
+                                      style={{ fontFamily: 'monospace' }}
+                                    >
+                                      {Number(mtrs).toFixed(2).replace(/\.00$/, '')}m
+                                    </strong>
+                                  </span>
+                                ));
+                              })()}
+                            </div>
+                          ) : (
+                            <span className="text-secondary text-truncate">
+                              Assigned: <strong className="text-dark">{bale.fabricItemLabel || currentFabricLabel}</strong>
+                            </span>
+                          )}
+                        </div>
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          {(() => {
+                            const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+                            const actBale = Number(bale.totalLength) || 0;
+                            if (decBale <= 0) return null;
+                            const diff = actBale - decBale;
+                            return Math.abs(diff) <= 0.01 ? (
+                              <span className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fs-11 fw-semibold">
+                                <i className="ti ti-circle-check me-1"></i>
+                                Tallied ({decBale}m)
+                              </span>
+                            ) : (
+                              <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 fs-11 fw-semibold">
+                                <i className="ti ti-alert-triangle me-1"></i>
+                                Mismatch: {actBale}m vs {decBale}m ({diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2)}m)
+                              </span>
+                            );
+                          })()}
+                          <span className="text-secondary fs-12 fw-medium">Bale Total:</span>
+                          <span className="fs-14 fw-bold text-dark font-monospace px-2.5 py-0.5 rounded bg-light border">
+                            {(Number(bale.totalLength) || 0) > 0 ? `${(Number(bale.totalLength) || 0).toFixed(2).replace(/\.00$/, '')} m` : '—'}
+                          </span>
+                          {/* Save button moved to bale footer */}
+                          {!isQcActioned && !isPoAlreadyCompleted && (
+                            <button
+                              type="button"
+                              className="btn btn-sm text-white rounded-2 px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
+                              style={{
+                                backgroundColor: '#7c3aed',
+                                borderColor: '#7c3aed',
+                                fontSize: '12.5px',
+                                transition: 'all 0.2s ease-in-out'
+                              }}
+                              onClick={() => handleSaveSingleBale(bIdx)}
+                              title={bale.baleNo ? `Save Bale ${bale.baleNo}` : `Save Container #${bIdx + 1}`}
+                            >
+                              <i className="ti ti-device-floppy" style={{ fontSize: '15px' }}></i>
+                              <span>Save</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
                   )}
                 </div>
               );
@@ -3353,23 +3432,21 @@ const cleanDate = (d) => {
           style={{ zIndex: 9999 }}
         >
           <div
-            className={`toast show border-0 rounded-3 shadow-lg px-3 py-2.5 d-flex align-items-center gap-2.5 text-white ${
-              toastNotification.type === 'danger'
-                ? 'bg-danger'
-                : toastNotification.type === 'warning'
+            className={`toast show border-0 rounded-3 shadow-lg px-3 py-2.5 d-flex align-items-center gap-2.5 text-white ${toastNotification.type === 'danger'
+              ? 'bg-danger'
+              : toastNotification.type === 'warning'
                 ? 'bg-warning text-dark'
                 : 'bg-dark'
-            }`}
+              }`}
             style={{ minWidth: '280px', animation: 'fadeIn 0.2s ease-in-out' }}
           >
             <i
-              className={`fs-16 ${
-                toastNotification.type === 'danger'
-                  ? 'ti ti-alert-circle text-white'
-                  : toastNotification.type === 'warning'
+              className={`fs-16 ${toastNotification.type === 'danger'
+                ? 'ti ti-alert-circle text-white'
+                : toastNotification.type === 'warning'
                   ? 'ti ti-alert-triangle text-dark'
                   : 'ti ti-circle-check text-success'
-              }`}
+                }`}
             ></i>
             <span className="fs-13 fw-medium flex-grow-1">{toastNotification.message}</span>
             <button

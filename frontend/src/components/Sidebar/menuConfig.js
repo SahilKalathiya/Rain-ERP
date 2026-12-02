@@ -45,6 +45,16 @@ export const navigationMenu = [
         ]
       },
       {
+        label: 'Stitching (Module 5)',
+        icon: 'ti ti-needle-thread',
+        open: false,
+        submenu: [
+          { label: 'Cutting Challans', link: '/stitching-cutting' },
+          { label: 'Stitching Supervisor', link: '/stitching-supervisor' },
+          { label: 'All Challans', link: '/stitching-all' }
+        ]
+      },
+      {
         label: 'Masters',
         icon: 'ti ti-database',
         open: false,
@@ -58,7 +68,8 @@ export const navigationMenu = [
           { label: 'Vendors', link: '/vendors' },
           { label: 'Transporters', link: '/transporters' },
           { label: 'Thread Master', link: '/thread-master' },
-          { label: 'Layer Man', link: '/layer-men' }
+          { label: 'Layer Man', link: '/layer-men' },
+          { label: 'Worker', link: '/workers' }
         ]
       },
       {

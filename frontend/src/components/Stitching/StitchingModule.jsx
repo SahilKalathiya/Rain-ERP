@@ -1,0 +1,1017 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LS_STITCHING_CHALLANS,
+  getInitialStitchingChallans,
+  getNextChallanNumber,
+  computeChallanMetrics,
+  deriveAcknowledgedStatus
+} from '../../data/stitchingData';
+import { setStoredData } from '../../data/salesOrderData';
+import StitchingChallanForm from './StitchingChallanForm';
+import StitchingChallanDetail from './StitchingChallanDetail';
+
+const STATUS_BADGE = {
+  Draft: { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' },
+  'Not Acknowledged': { bg: '#fff7ed', color: '#c2410c', border: '#fed7aa' },
+  Rejected: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
+  'Not Issued': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+  'Partly Issued': { bg: '#fefce8', color: '#a16207', border: '#fde047' },
+  'Fully Issued': { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+  'Sent to Finishing': { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' }
+};
+
+export default function StitchingModule({ currentRoute = '/stitching-cutting', onNavigate }) {
+  const [challans, setChallans] = useState(() => getInitialStitchingChallans());
+  const [roleView, setRoleView] = useState(() => {
+    if (currentRoute.includes('supervisor')) return 'stitching';
+    if (currentRoute.includes('all')) return 'all';
+    return 'cutting';
+  });
+
+  const [subView, setSubView] = useState('list'); // 'list' | 'form' | 'detail'
+  const [selectedChallanId, setSelectedChallanId] = useState(null);
+  const [editingChallan, setEditingChallan] = useState(null);
+
+  const [cuttingFilter, setCuttingFilter] = useState('all'); // 'all' | 'Draft' | 'Rejected' | 'Not Acknowledged'
+  const [stitchFilter, setStitchFilter] = useState('new_challans'); // 'new_challans' | 'rejected' | 'workers_issued' | 'worker_receiving' | 'finishing' | 'alterations'
+  const [unitFilter, setUnitFilter] = useState('All'); // 'All' | 'In-House' | 'Vendor'
+  const [searchTerm, setSearchTerm] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
+
+  useEffect(() => {
+    if (currentRoute.includes('supervisor')) {
+      setRoleView('stitching');
+      setSubView('list');
+    } else if (currentRoute.includes('all')) {
+      setRoleView('all');
+      setSubView('list');
+    } else if (currentRoute.includes('cutting')) {
+      setRoleView('cutting');
+      setSubView('list');
+    }
+  }, [currentRoute]);
+
+  const persistChallans = (nextList) => {
+    setChallans(nextList);
+    setStoredData(LS_STITCHING_CHALLANS, nextList);
+  };
+
+  const notify = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3200);
+  };
+
+  const nowStr = () => new Date().toLocaleString();
+
+  // Cutting counts
+  const cuttingCounts = useMemo(() => {
+    return {
+      saved: challans.filter((c) => c.status === 'Draft').length,
+      rejected: challans.filter((c) => c.status === 'Rejected').length,
+      pendingAck: challans.filter((c) => c.status === 'Not Acknowledged').length,
+      all: challans.length
+    };
+  }, [challans]);
+
+  // Stitching supervisor counts
+  const stitchCounts = useMemo(() => {
+    const newChallans = challans.filter((c) => c.status === 'Not Acknowledged');
+    const rejected = challans.filter((c) => c.status === 'Rejected');
+    const isAcknowledgedActive = (c) => !['Draft', 'Not Acknowledged', 'Rejected'].includes(c.status);
+    const workersIssued = challans.filter((c) => {
+      if (!isAcknowledgedActive(c)) return false;
+      const m = computeChallanMetrics(c);
+      return m.toAssign > 0 || c.status === 'Not Issued';
+    });
+    const workerReceiving = challans.filter((c) => {
+      if (!isAcknowledgedActive(c)) return false;
+      const m = computeChallanMetrics(c);
+      return m.assignedQty > 0 && m.pendingFromWorker > 0;
+    });
+    const finishing = challans.filter((c) => {
+      const m = computeChallanMetrics(c);
+      const alreadySent = Number(c.sentToFinishingPcs) || 0;
+      return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
+    });
+    const alterations = challans.filter((c) => computeChallanMetrics(c).rejectReceived > 0);
+    return {
+      newChallans: newChallans.length,
+      rejected: rejected.length,
+      workersIssued: workersIssued.length,
+      workerReceiving: workerReceiving.length,
+      finishing: finishing.length,
+      alterations: alterations.length
+    };
+  }, [challans]);
+
+  // Handlers: Create / Edit
+  const handleSaveDraftOrUpdate = (payload) => {
+    if (editingChallan && editingChallan.id) {
+      const next = challans.map((c) =>
+        c.id === editingChallan.id
+          ? {
+              ...c,
+              ...payload,
+              activityLog: [
+                {
+                  id: `act-${Date.now()}`,
+                  action: 'Edited Challan',
+                  detail: `Updated details (${payload.totalQty} pcs)`,
+                  by: 'Cutting Department',
+                  timestamp: nowStr()
+                },
+                ...(c.activityLog || [])
+              ]
+            }
+          : c
+      );
+      persistChallans(next);
+      setSelectedChallanId(editingChallan.id);
+      setEditingChallan(null);
+      setSubView('detail');
+      notify(`Saved Challan ${editingChallan.challanNo}`);
+    } else {
+      const challanNo = getNextChallanNumber(challans);
+      const newObj = {
+        id: `SC-${Date.now()}`,
+        challanNo,
+        ...payload,
+        status: 'Draft',
+        ratePerPiece: null,
+        assignments: [],
+        conversation: [],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Saved Draft',
+            detail: `Created draft Challan ${challanNo} (${payload.totalQty} pcs)`,
+            by: 'Cutting Department',
+            timestamp: nowStr()
+          }
+        ],
+        createdAt: nowStr()
+      };
+      persistChallans([newObj, ...challans]);
+      setSelectedChallanId(newObj.id);
+      setSubView('detail');
+      notify(`Saved as draft — Challan ${challanNo}`);
+    }
+  };
+
+  const handleSaveAndSendToStitching = (payload) => {
+    if (editingChallan && editingChallan.id) {
+      const next = challans.map((c) =>
+        c.id === editingChallan.id
+          ? {
+              ...c,
+              ...payload,
+              status: 'Not Acknowledged',
+              activityLog: [
+                {
+                  id: `act-${Date.now()}`,
+                  action: 'Sent to Stitching',
+                  detail: `Updated and dispatched Challan ${c.challanNo} (${payload.totalQty} pcs)`,
+                  by: 'Cutting Department',
+                  timestamp: nowStr()
+                },
+                ...(c.activityLog || [])
+              ]
+            }
+          : c
+      );
+      persistChallans(next);
+      setSelectedChallanId(editingChallan.id);
+      setEditingChallan(null);
+      setSubView('detail');
+      notify(`Sent to Stitching — Challan ${editingChallan.challanNo}`);
+    } else {
+      const challanNo = getNextChallanNumber(challans);
+      const newObj = {
+        id: `SC-${Date.now()}`,
+        challanNo,
+        ...payload,
+        status: 'Not Acknowledged',
+        ratePerPiece: null,
+        assignments: [],
+        conversation: [],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Sent to Stitching',
+            detail: `Created & sent Challan ${challanNo} (${payload.totalQty} pcs) to Stitching`,
+            by: 'Cutting Department',
+            timestamp: nowStr()
+          }
+        ],
+        createdAt: nowStr()
+      };
+      persistChallans([newObj, ...challans]);
+      setSelectedChallanId(newObj.id);
+      setSubView('detail');
+      notify(`Sent to Stitching — Challan ${challanNo}`);
+    }
+  };
+
+  // Detail Actions
+  const updateChallanById = (id, updater, toast) => {
+    const next = challans.map((c) => (c.id === id ? updater(c) : c));
+    persistChallans(next);
+    if (toast) notify(toast);
+  };
+
+  const handleSendDraftToStitching = (id) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        status: 'Not Acknowledged',
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Sent to Stitching',
+            detail: `Challan ${c.challanNo} dispatched to Stitching`,
+            by: 'Cutting Department',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Sent to Stitching!'
+    );
+  };
+
+  const handlePullBack = (id) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        status: 'Draft',
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Pulled Back to Saved',
+            detail: `Challan ${c.challanNo} pulled back from Stitching to Saved Draft`,
+            by: 'Cutting Department',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Pulled back to Saved!'
+    );
+  };
+
+  const handleResendToStitching = (id, replyText) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        status: 'Not Acknowledged',
+        conversation: replyText
+          ? [
+              ...(c.conversation || []),
+              {
+                id: `msg-${Date.now()}`,
+                senderRole: 'Cutting Supervisor',
+                senderName: 'cutting',
+                message: `Re-sent: ${replyText}`,
+                timestamp: nowStr()
+              }
+            ]
+          : c.conversation || [],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Re-sent to Stitching',
+            detail: replyText ? `Re-sent with note: ${replyText}` : 'Re-sent to Stitching',
+            by: 'Cutting Department',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Re-sent to Stitching!'
+    );
+  };
+
+  const handleAcknowledge = (id) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        status: deriveAcknowledgedStatus(c),
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Acknowledged',
+            detail: `Challan ${c.challanNo} acknowledged by Stitching Supervisor`,
+            by: 'Stitching Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Challan Acknowledged!'
+    );
+  };
+
+  const handleSendBackToCutting = (id, reason) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        status: 'Rejected',
+        conversation: [
+          ...(c.conversation || []),
+          {
+            id: `msg-${Date.now()}`,
+            senderRole: 'Stitching Supervisor',
+            senderName: 'stitching',
+            message: `Rejected: ${reason}`,
+            timestamp: nowStr()
+          }
+        ],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Rejected / Sent back to Cutting',
+            detail: `Reason: ${reason}`,
+            by: 'Stitching Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Sent back to Cutting!'
+    );
+  };
+
+  const handleAssignWorker = (id, { size, worker, qty }) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const nextAssignments = [
+          ...(c.assignments || []),
+          {
+            id: `asg-${Date.now()}`,
+            size,
+            worker,
+            assignedQty: qty,
+            okReceived: 0,
+            rejectReceived: 0,
+            rejectReason: '',
+            assignedAt: nowStr()
+          }
+        ];
+        const draft = { ...c, assignments: nextAssignments };
+        return {
+          ...draft,
+          status: deriveAcknowledgedStatus(draft),
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: 'Assigned to Worker',
+              detail: `Assigned ${qty} pcs of Size ${size} to ${worker}`,
+              by: 'Stitching Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      `Assigned ${qty} pcs (${size}) to ${worker}`
+    );
+  };
+
+  const handleEditAssignment = (id, assignmentId, newQty) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const nextAssignments = (c.assignments || [])
+          .map((a) => (a.id === assignmentId ? { ...a, assignedQty: newQty } : a))
+          .filter((a) => a.assignedQty > 0);
+        const draft = { ...c, assignments: nextAssignments };
+        return {
+          ...draft,
+          status: deriveAcknowledgedStatus(draft),
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: 'Edited Assignment',
+              detail: `Updated worker assignment quantity to ${newQty} pcs`,
+              by: 'Stitching Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      'Assignment updated!'
+    );
+  };
+
+  const handleReceiveFromWorker = (id, { assignmentId, okPcs, rejectPcs, rejectReason }) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const nextAssignments = (c.assignments || []).map((a) => {
+          if (a.id !== assignmentId) return a;
+          return {
+            ...a,
+            okReceived: (Number(a.okReceived) || 0) + okPcs,
+            rejectReceived: (Number(a.rejectReceived) || 0) + rejectPcs,
+            rejectReason: rejectReason || a.rejectReason || '',
+            receivedAt: nowStr()
+          };
+        });
+        return {
+          ...c,
+          assignments: nextAssignments,
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: 'Received from Worker',
+              detail: `OK: ${okPcs} pcs, Reject: ${rejectPcs} pcs${rejectReason ? ` (${rejectReason})` : ''}`,
+              by: 'Stitching Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      `Logged receipt (${okPcs} OK, ${rejectPcs} Reject)`
+    );
+  };
+
+  const handleEditReceived = (id, assignmentId, { okPcs, rejectPcs, rejectReason }) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        assignments: (c.assignments || []).map((a) =>
+          a.id === assignmentId
+            ? { ...a, okReceived: okPcs, rejectReceived: rejectPcs, rejectReason }
+            : a
+        ),
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Edited Receipt',
+            detail: `Updated receipt to OK: ${okPcs} pcs, Reject: ${rejectPcs} pcs`,
+            by: 'Stitching Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Received quantities updated!'
+    );
+  };
+
+  const handleUpdateRate = (id, rate) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        ratePerPiece: rate,
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Updated Rate / Piece',
+            detail: rate ? `Set rate to ₹${rate}/piece` : 'Cleared rate',
+            by: roleView === 'stitching' ? 'Stitching Supervisor' : 'Cutting Department',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      rate ? `Rate updated to ₹${rate}/pc` : 'Rate cleared'
+    );
+  };
+
+  const handleAddConversation = (id, msgObj) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        conversation: [
+          ...(c.conversation || []),
+          { id: `msg-${Date.now()}`, ...msgObj, timestamp: nowStr() }
+        ]
+      }),
+      'Message added!'
+    );
+  };
+
+  const handleSendToFinishing = (id) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const m = computeChallanMetrics(c);
+        return {
+          ...c,
+          status: 'Sent to Finishing',
+          sentToFinishingPcs: m.okReceived,
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: 'Sent to Finishing',
+              detail: `Dispatched ${m.okReceived} ready OK pieces to Finishing Master`,
+              by: 'Stitching Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      'Sent to Finishing Master!'
+    );
+  };
+
+  // Filtered list for desktop table
+  const visibleChallans = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return challans.filter((c) => {
+      if (unitFilter !== 'All' && c.jobWorkerType !== unitFilter) return false;
+      if (q) {
+        const hay = `${c.challanNo} ${c.style} ${c.article} ${c.colour} ${c.lot} ${c.brand || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (roleView === 'cutting') {
+        if (cuttingFilter !== 'all' && c.status !== cuttingFilter) return false;
+      } else if (roleView === 'stitching') {
+        const m = computeChallanMetrics(c);
+        const isAcknowledgedActive = !['Draft', 'Not Acknowledged', 'Rejected'].includes(c.status);
+        if (stitchFilter === 'new_challans') return c.status === 'Not Acknowledged';
+        if (stitchFilter === 'rejected') return c.status === 'Rejected';
+        if (stitchFilter === 'workers_issued') return isAcknowledgedActive && (m.toAssign > 0 || c.status === 'Not Issued');
+        if (stitchFilter === 'worker_receiving') {
+          return isAcknowledgedActive && m.assignedQty > 0 && m.pendingFromWorker > 0;
+        }
+        if (stitchFilter === 'finishing') {
+          const alreadySent = Number(c.sentToFinishingPcs) || 0;
+          return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
+        }
+        if (stitchFilter === 'alterations') return m.rejectReceived > 0;
+      }
+      return true;
+    });
+  }, [challans, roleView, cuttingFilter, stitchFilter, unitFilter, searchTerm]);
+
+  const selectedChallan = useMemo(
+    () => challans.find((c) => c.id === selectedChallanId) || null,
+    [challans, selectedChallanId]
+  );
+
+  const openNewForm = () => {
+    setEditingChallan(null);
+    setSubView('form');
+  };
+
+  const openDetail = (c) => {
+    setSelectedChallanId(c.id);
+    setSubView('detail');
+  };
+
+  return (
+    <div className="container-fluid px-3 px-md-4 py-2">
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div
+          className="position-fixed bottom-0 end-0 m-4 px-4 py-2.5 rounded-3 shadow-lg text-white fw-semibold fs-13 d-flex align-items-center gap-2"
+          style={{ backgroundColor: '#15803d', zIndex: 9999 }}
+        >
+          <i className="ti ti-circle-check fs-16"></i>
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Top Module Header & Department Switcher */}
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+          <nav aria-label="breadcrumb">
+            <ol className="breadcrumb mb-1 text-muted fs-12">
+              <li className="breadcrumb-item">Production</li>
+              <li className="breadcrumb-item active text-primary fw-medium">Stitching (Module 5)</li>
+            </ol>
+          </nav>
+          <h2 className="fw-bold text-dark mb-1 fs-24">Stitching Challan Workflow</h2>
+          <p className="text-secondary mb-0 fs-13">
+            Cutting Dispatch &rarr; Stitching Acknowledgement &rarr; Worker Allocation &amp; Receiving &rarr; Finishing
+          </p>
+        </div>
+
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          {/* Role / View Switcher */}
+          <div className="btn-group shadow-xs bg-white rounded-3 p-1 border">
+            <button
+              type="button"
+              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
+                roleView === 'cutting' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
+              }`}
+              style={roleView === 'cutting' ? { backgroundColor: '#2e37a4' } : {}}
+              onClick={() => {
+                setRoleView('cutting');
+                setSubView('list');
+                if (onNavigate) onNavigate('/stitching-cutting');
+              }}
+            >
+              <i className="ti ti-scissors me-1"></i> Cutting Dept
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
+                roleView === 'stitching' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
+              }`}
+              style={roleView === 'stitching' ? { backgroundColor: '#2e37a4' } : {}}
+              onClick={() => {
+                setRoleView('stitching');
+                setSubView('list');
+                if (onNavigate) onNavigate('/stitching-supervisor');
+              }}
+            >
+              <i className="ti ti-needle-thread me-1"></i> Stitching Supervisor
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
+                roleView === 'all' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
+              }`}
+              style={roleView === 'all' ? { backgroundColor: '#2e37a4' } : {}}
+              onClick={() => {
+                setRoleView('all');
+                setSubView('list');
+                if (onNavigate) onNavigate('/stitching-all');
+              }}
+            >
+              <i className="ti ti-list-details me-1"></i> All Challans ({challans.length})
+            </button>
+          </div>
+
+          {subView === 'list' && (
+            <button
+              type="button"
+              className="btn btn-primary d-flex align-items-center gap-2 px-3 py-2 fw-semibold shadow-sm rounded-3"
+              style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+              onClick={openNewForm}
+            >
+              <i className="ti ti-plus fs-16"></i>
+              <span>New Challan</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Subview: Form */}
+      {subView === 'form' && (
+        <StitchingChallanForm
+          initialChallan={editingChallan}
+          nextChallanNo={getNextChallanNumber(challans)}
+          onCancel={() => {
+            setEditingChallan(null);
+            setSubView(selectedChallanId ? 'detail' : 'list');
+          }}
+          onSaveDraft={handleSaveDraftOrUpdate}
+          onSendToStitching={handleSaveAndSendToStitching}
+        />
+      )}
+
+      {/* Subview: Detail */}
+      {subView === 'detail' && selectedChallan && (
+        <StitchingChallanDetail
+          challan={selectedChallan}
+          roleView={roleView === 'stitching' ? 'stitching' : 'cutting'}
+          onBack={() => setSubView('list')}
+          onEditChallan={(c) => {
+            setEditingChallan(c);
+            setSubView('form');
+          }}
+          onSendToStitching={handleSendDraftToStitching}
+          onPullBack={handlePullBack}
+          onResendToStitching={handleResendToStitching}
+          onAcknowledge={handleAcknowledge}
+          onSendBackToCutting={handleSendBackToCutting}
+          onAssignWorker={handleAssignWorker}
+          onEditAssignment={handleEditAssignment}
+          onReceiveFromWorker={handleReceiveFromWorker}
+          onEditReceived={handleEditReceived}
+          onUpdateRate={handleUpdateRate}
+          onAddConversation={handleAddConversation}
+          onSendToFinishing={handleSendToFinishing}
+        />
+      )}
+
+      {/* Subview: List Dashboard */}
+      {subView === 'list' && (
+        <>
+          {/* Cutting KPI Cards */}
+          {roleView === 'cutting' && (
+            <div className="row g-3 mb-4">
+              <div className="col-6 col-md-4 col-xl">
+                <div
+                  className="card border-0 shadow-sm rounded-4 h-100 bg-white"
+                  style={{ cursor: 'pointer', borderLeft: '4px solid #ea580c' }}
+                  onClick={openNewForm}
+                >
+                  <div className="card-body p-3">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="text-muted fs-12 fw-semibold">नया चालान &bull; New Challan</span>
+                      <span className="badge bg-warning-subtle text-warning-emphasis p-1.5 rounded-2">
+                        <i className="ti ti-plus fs-15"></i>
+                      </span>
+                    </div>
+                    <div className="fs-18 fw-bold text-dark mt-2">Create</div>
+                    <div className="text-muted fs-11">सिलाई के लिए नया चालान बनाएँ</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-6 col-md-4 col-xl">
+                <div
+                  className={`card border-0 shadow-sm rounded-4 h-100 ${
+                    cuttingFilter === 'Draft' ? 'border border-primary' : 'bg-white'
+                  }`}
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: cuttingFilter === 'Draft' ? '#eff6ff' : '#ffffff'
+                  }}
+                  onClick={() => setCuttingFilter('Draft')}
+                >
+                  <div className="card-body p-3">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="text-muted fs-12 fw-semibold">सहेजे गए &bull; Saved Challans</span>
+                      <span className="badge bg-primary-subtle text-primary p-1.5 rounded-2">
+                        <i className="ti ti-bookmark fs-15"></i>
+                      </span>
+                    </div>
+                    <div className="fs-22 fw-bold text-primary mt-1">{cuttingCounts.saved}</div>
+                    <div className="text-muted fs-11">ड्राफ्ट चालान • Drafts not sent</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-6 col-md-4 col-xl">
+                <div
+                  className="card border-0 shadow-sm rounded-4 h-100"
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: cuttingFilter === 'Rejected' ? '#fef2f2' : '#ffffff'
+                  }}
+                  onClick={() => setCuttingFilter('Rejected')}
+                >
+                  <div className="card-body p-3">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="text-muted fs-12 fw-semibold">लौटाए गए &bull; Rejected</span>
+                      <span className="badge bg-danger-subtle text-danger p-1.5 rounded-2">
+                        <i className="ti ti-alert-triangle fs-15"></i>
+                      </span>
+                    </div>
+                    <div className="fs-22 fw-bold text-danger mt-1">{cuttingCounts.rejected}</div>
+                    <div className="text-muted fs-11">सिलाई से वापस • Returned</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-6 col-md-6 col-xl">
+                <div
+                  className="card border-0 shadow-sm rounded-4 h-100"
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: cuttingFilter === 'Not Acknowledged' ? '#f5f3ff' : '#ffffff'
+                  }}
+                  onClick={() => setCuttingFilter('Not Acknowledged')}
+                >
+                  <div className="card-body p-3">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="text-muted fs-12 fw-semibold">स्वीकृति बाकी &bull; Pending Ack</span>
+                      <span className="badge bg-secondary-subtle text-secondary p-1.5 rounded-2">
+                        <i className="ti ti-hourglass fs-15"></i>
+                      </span>
+                    </div>
+                    <div className="fs-22 fw-bold text-dark mt-1">{cuttingCounts.pendingAck}</div>
+                    <div className="text-muted fs-11">सिलाई विभाग से स्वीकृति बाकी</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-12 col-md-6 col-xl">
+                <div
+                  className="card border-0 shadow-sm rounded-4 h-100"
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: cuttingFilter === 'all' ? '#ecfdf5' : '#ffffff'
+                  }}
+                  onClick={() => setCuttingFilter('all')}
+                >
+                  <div className="card-body p-3">
+                    <div className="d-flex justify-content-between align-items-center">
+                      <span className="text-muted fs-12 fw-semibold">सभी चालान &bull; All Challans</span>
+                      <span className="badge bg-success-subtle text-success p-1.5 rounded-2">
+                        <i className="ti ti-layout-grid fs-15"></i>
+                      </span>
+                    </div>
+                    <div className="fs-22 fw-bold text-success mt-1">{cuttingCounts.all}</div>
+                    <div className="text-muted fs-11">सभी कटिंग चालान देखें</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Stitching Supervisor 6 KPI Cards */}
+          {roleView === 'stitching' && (
+            <div className="row g-3 mb-4">
+              {[
+                { key: 'new_challans', label: 'नया चालान', sub: 'New Challans', count: stitchCounts.newChallans, color: '#ea580c', bg: '#fff7ed', icon: 'ti-bell-ringing' },
+                { key: 'rejected', label: 'अस्वीकृत चालान', sub: 'Rejected Challans', count: stitchCounts.rejected, color: '#dc2626', bg: '#fef2f2', icon: 'ti-ban' },
+                { key: 'workers_issued', label: 'कारीगर को देना', sub: 'Workers Issued', count: stitchCounts.workersIssued, color: '#2563eb', bg: '#eff6ff', icon: 'ti-users' },
+                { key: 'worker_receiving', label: 'कारीगर से लेना', sub: 'Worker Receiving', count: stitchCounts.workerReceiving, color: '#0891b2', bg: '#ecfeff', icon: 'ti-package-import' },
+                { key: 'finishing', label: 'फिनिशिंग स्वीकृति बाकी', sub: 'Finishing Master Ack', count: stitchCounts.finishing, color: '#7c3aed', bg: '#f5f3ff', icon: 'ti-checks' },
+                { key: 'alterations', label: 'अल्टर', sub: 'Alterations', count: stitchCounts.alterations, color: '#d97706', bg: '#fefce8', icon: 'ti-tools' }
+              ].map((tile) => {
+                const isActive = stitchFilter === tile.key;
+                return (
+                  <div key={tile.key} className="col-6 col-md-4 col-xl-2">
+                    <div
+                      className="card border-0 shadow-sm rounded-4 h-100"
+                      style={{
+                        cursor: 'pointer',
+                        backgroundColor: isActive ? tile.bg : '#ffffff',
+                        borderBottom: isActive ? `3px solid ${tile.color}` : '3px solid transparent'
+                      }}
+                      onClick={() => setStitchFilter(tile.key)}
+                    >
+                      <div className="card-body p-3">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <i className={`ti ${tile.icon} fs-18`} style={{ color: tile.color }}></i>
+                          <span className="fs-20 fw-bold" style={{ color: tile.color }}>
+                            {tile.count}
+                          </span>
+                        </div>
+                        <div className="fw-semibold text-dark fs-12">{tile.label}</div>
+                        <div className="text-muted" style={{ fontSize: '10.5px' }}>{tile.sub}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Table Card */}
+          <div className="card border-0 shadow-sm rounded-4 bg-white p-3">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+              <div className="position-relative" style={{ maxWidth: '340px', width: '100%' }}>
+                <i
+                  className="ti ti-search position-absolute text-muted fs-15"
+                  style={{ left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                ></i>
+                <input
+                  type="text"
+                  className="form-control bg-light fs-13 search-input-integrated"
+                  placeholder="Search challan #, style, article, colour..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <div className="btn-group btn-group-sm">
+                  {['All', 'In-House', 'Vendor'].map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      className={`btn ${unitFilter === u ? 'btn-primary' : 'btn-outline-secondary bg-white text-dark'}`}
+                      style={unitFilter === u ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                      onClick={() => setUnitFilter(u)}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+                <span className="badge bg-light text-secondary border px-2.5 py-1.5 fs-12">
+                  {visibleChallans.length} Challans
+                </span>
+              </div>
+            </div>
+
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0 fs-13">
+                <thead className="table-light text-secondary" style={{ fontSize: '11.5px', textTransform: 'uppercase' }}>
+                  <tr>
+                    <th>Challan #</th>
+                    <th>Style &amp; Details</th>
+                    <th>Unit</th>
+                    <th className="text-center">Total Pcs</th>
+                    <th style={{ minWidth: '170px' }}>To Assign (Workers)</th>
+                    <th style={{ minWidth: '170px' }}>From Worker (Received)</th>
+                    <th>Status</th>
+                    <th className="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleChallans.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-center py-5 text-muted">
+                        <i className="ti ti-inbox fs-32 d-block mb-2"></i>
+                        No challans found in this view.
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleChallans.map((c) => {
+                      const m = computeChallanMetrics(c);
+                      const badge = STATUS_BADGE[c.status] || STATUS_BADGE.Draft;
+                      const assignPct = m.totalQty > 0 ? Math.round((m.assignedQty / m.totalQty) * 100) : 0;
+                      const recPct = m.totalQty > 0 ? Math.round((m.totalReceived / m.totalQty) * 100) : 0;
+
+                      return (
+                        <tr
+                          key={c.id}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => openDetail(c)}
+                        >
+                          <td>
+                            <span className="fw-bold text-primary">{c.challanNo}</span>
+                            <div className="text-muted fs-11">{c.date}</div>
+                          </td>
+                          <td>
+                            <div className="fw-bold text-dark">{c.style}</div>
+                            <div className="text-muted fs-11">
+                              {c.article} &bull; {c.colour} &bull; Lot {c.lot}
+                              {c.brand ? ` • ${c.brand}` : ''}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge px-2 py-1 fs-11 ${
+                                c.jobWorkerType === 'In-House'
+                                  ? 'bg-success-subtle text-success'
+                                  : 'bg-info-subtle text-info-emphasis'
+                              }`}
+                            >
+                              {c.jobWorkerType}
+                            </span>
+                          </td>
+                          <td className="text-center fw-bold text-dark">{m.totalQty} pcs</td>
+                          <td>
+                            <div className="d-flex justify-content-between fs-11 mb-1">
+                              <span className="text-muted">{m.toAssign} बाँटना बाकी • to assign</span>
+                              <span className="fw-semibold text-dark">
+                                {m.assignedQty} / {m.totalQty}
+                              </span>
+                            </div>
+                            <div className="progress" style={{ height: '6px' }}>
+                              <div
+                                className="progress-bar bg-primary"
+                                style={{ width: `${assignPct}%` }}
+                              ></div>
+                            </div>
+                          </td>
+                          <td>
+                            <div className="d-flex justify-content-between fs-11 mb-1">
+                              <span className="text-muted">{m.pendingFromWorker} कारीगर से बाकी • from worker</span>
+                              <span className="fw-semibold text-success">
+                                {m.totalReceived} / {m.totalQty}
+                              </span>
+                            </div>
+                            <div className="progress" style={{ height: '6px' }}>
+                              <div
+                                className="progress-bar bg-success"
+                                style={{ width: `${recPct}%` }}
+                              ></div>
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className="badge px-2.5 py-1 fs-11 fw-semibold"
+                              style={{
+                                backgroundColor: badge.bg,
+                                color: badge.color,
+                                border: `1px solid ${badge.border}`
+                              }}
+                            >
+                              {c.status}
+                            </span>
+                          </td>
+                          <td className="text-end" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary px-2.5 py-1 fs-12 fw-semibold"
+                              onClick={() => openDetail(c)}
+                            >
+                              Open
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

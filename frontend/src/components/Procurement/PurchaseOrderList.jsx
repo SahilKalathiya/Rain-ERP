@@ -63,6 +63,7 @@ export default function PurchaseOrderList({
       'Partially Received',
       'Completed',
       'Cancelled',
+      'Closed',
       ...(purchaseOrders || []).map((p) => p?.status).filter(Boolean)
     ])
   );
@@ -563,7 +564,7 @@ export default function PurchaseOrderList({
                             ))}
 
                             {/* 2. As long as PO is not fully fulfilled, allow creating multiple installment GRNs */}
-                            {pendingMeters > 0 && po.status !== 'Draft' && po.status !== 'Cancelled' && po.status !== 'Completed' ? (
+                            {pendingMeters > 0 && po.status !== 'Draft' && po.status !== 'Cancelled' && po.status !== 'Closed' && po.status !== 'Completed' ? (
                               <button
                                 type="button"
                                 className="btn btn-sm px-1.5 py-0.5 rounded-2 fw-semibold d-inline-flex align-items-center gap-0.5 text-nowrap shadow-xs"

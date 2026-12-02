@@ -822,10 +822,12 @@ export default function PurchaseOrderForm({
   const grnBreakdowns = fulfillmentData.grnBreakdowns || [];
   const itemFulfillments = fulfillmentData.itemFulfillments || [];
 
-  // PO is only locked when fully completed / closed (all quantity received or status completed)
+  // PO is locked when completed, cancelled, or closed (all quantity received or status completed/closed)
   const isPoLocked = Boolean(
     formData.status === 'Completed' ||
+    formData.status === 'Closed' ||
     po?.status === 'Completed' ||
+    po?.status === 'Closed' ||
     (totalOrderedMtrs > 0 && pendingQuantityToReceive <= 0)
   );
 
@@ -1289,6 +1291,50 @@ export default function PurchaseOrderForm({
     }
   };
 
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [closeReason, setCloseReason] = useState('');
+
+  const handleClosePO = () => {
+    setCloseReason('');
+    setShowCloseModal(true);
+  };
+
+  const handleConfirmClosePO = () => {
+    const cleanReason = closeReason.trim();
+    if (!cleanReason) return;
+    const updated = {
+      ...formData,
+      previousStatus: formData.status,
+      status: 'Closed',
+      closeReason: cleanReason,
+      closedAt: new Date().toISOString()
+    };
+    setFormData(updated);
+    setIsEditing(false);
+    setShowCloseModal(false);
+    if (onSavePO) {
+      onSavePO(updated);
+    }
+  };
+
+  const handleReopenPO = () => {
+    if (window.confirm(`Re-open Purchase Order ${formData.id}?`)) {
+      const restoredStatus =
+        formData.previousStatus && formData.previousStatus !== 'Closed' && formData.previousStatus !== 'Cancelled'
+          ? formData.previousStatus
+          : (allPoGrns.length > 0 ? 'Partially Received' : 'Sent');
+      const updated = {
+        ...formData,
+        status: restoredStatus,
+        reopenedAt: new Date().toISOString()
+      };
+      setFormData(updated);
+      if (onSavePO) {
+        onSavePO(updated);
+      }
+    }
+  };
+
   const [sentToast, setSentToast] = useState(false);
 
   const handleSendToVendor = () => {
@@ -1338,14 +1384,18 @@ export default function PurchaseOrderForm({
                         ? 'bg-info-subtle text-info border border-info border-opacity-25'
                         : formData.status === 'Cancelled'
                           ? 'bg-danger-subtle text-danger border border-danger border-opacity-25'
-                          : 'bg-secondary-subtle text-secondary border'
+                          : formData.status === 'Closed'
+                            ? 'bg-dark-subtle text-dark border border-secondary border-opacity-25'
+                            : 'bg-secondary-subtle text-secondary border'
                     }`}
                 >
                   {formData.status === 'Sent'
                     ? 'Sent to Vendor'
                     : formData.status === 'Cancelled'
                       ? 'Cancelled'
-                      : formData.status}
+                      : formData.status === 'Closed'
+                        ? 'Closed'
+                        : formData.status}
                 </span>
               )}
             </div>
@@ -1396,7 +1446,7 @@ export default function PurchaseOrderForm({
             })}
 
             {/* As long as PO is not fully fulfilled, allow creating multiple installment GRNs */}
-            {pendingQuantityToReceive > 0 && formData.status !== 'Draft' && formData.status !== 'Cancelled' && formData.status !== 'Completed' ? (
+            {pendingQuantityToReceive > 0 && formData.status !== 'Draft' && formData.status !== 'Cancelled' && formData.status !== 'Closed' && formData.status !== 'Completed' ? (
               onInwardGRN && (
                 <button
                   type="button"
@@ -1439,6 +1489,28 @@ export default function PurchaseOrderForm({
                 <span>Send to Vendor</span>
               </button>
             )}
+            {formData.status !== 'Draft' && formData.status !== 'Cancelled' && formData.status !== 'Closed' && formData.status !== 'Completed' && pendingQuantityToReceive > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-danger d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fs-13 fw-semibold"
+                onClick={handleClosePO}
+                title="Close this Purchase Order (can be re-opened later)"
+              >
+                <i className="ti ti-lock fs-15"></i>
+                <span>Close PO</span>
+              </button>
+            )}
+            {(formData.status === 'Closed' || formData.status === 'Cancelled') && (
+              <button
+                type="button"
+                className="btn btn-sm btn-success d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fs-13 fw-semibold shadow-sm"
+                onClick={handleReopenPO}
+                title="Re-open this Purchase Order to resume GRN & editing"
+              >
+                <i className="ti ti-lock-open fs-15"></i>
+                <span>Re-open PO</span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -1456,11 +1528,37 @@ export default function PurchaseOrderForm({
 
       {/* Cancellation Notice Banner */}
       {formData.status === 'Cancelled' && (
-        <div className="alert alert-danger d-flex align-items-center gap-2 rounded-3 py-2.5 px-3 mb-3 fs-13 border-danger border-opacity-25 shadow-sm">
-          <i className="ti ti-ban fs-18 text-danger"></i>
-          <div>
-            <span className="fw-bold">Purchase Order Cancelled:</span> This purchase order has been marked as cancelled. It is closed and cannot be modified or processed for inward GRN deliveries.
+        <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 rounded-3 py-2.5 px-3 mb-3 fs-13 border-danger border-opacity-25 shadow-sm">
+          <div className="d-flex align-items-center gap-2">
+            <i className="ti ti-ban fs-18 text-danger"></i>
+            <div>
+              <span className="fw-bold">Purchase Order Cancelled:</span> This purchase order has been marked as cancelled. It is closed and cannot be modified or processed for inward GRN deliveries.
+            </div>
           </div>
+          <button type="button" className="btn btn-sm btn-success fw-semibold px-3 flex-shrink-0" onClick={handleReopenPO}>
+            <i className="ti ti-lock-open me-1"></i> Re-open PO
+          </button>
+        </div>
+      )}
+
+      {/* Closed Notice Banner */}
+      {formData.status === 'Closed' && (
+        <div className="alert alert-secondary d-flex align-items-center justify-content-between gap-2 rounded-3 py-2.5 px-3 mb-3 fs-13 border-secondary border-opacity-25 shadow-sm">
+          <div className="d-flex align-items-center gap-2">
+            <i className="ti ti-lock fs-18 text-dark"></i>
+            <div>
+              <span className="fw-bold">Purchase Order Closed:</span> This PO has been closed ({pendingQuantityToReceive.toLocaleString()}m pending will not be inwarded).
+              {formData.closeReason && (
+                <span className="ms-1">
+                  <strong>Reason:</strong> {formData.closeReason}.
+                </span>
+              )}{' '}
+              Click <strong>Re-open PO</strong> anytime if you want to resume this order.
+            </div>
+          </div>
+          <button type="button" className="btn btn-sm btn-success fw-semibold px-3 flex-shrink-0" onClick={handleReopenPO}>
+            <i className="ti ti-lock-open me-1"></i> Re-open PO
+          </button>
         </div>
       )}
 
@@ -2578,6 +2676,73 @@ export default function PurchaseOrderForm({
             }
           }}
         />
+      )}
+
+      {/* Close PO Modal (Reason Required) */}
+      {showCloseModal && (
+        <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <h5 className="fw-bold text-dark mb-0">
+                  <i className="ti ti-lock text-danger me-1.5"></i>
+                  Close Purchase Order {formData.id}
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowCloseModal(false)}></button>
+              </div>
+              <p className="text-secondary fs-12 mb-3">
+                Remaining pending quantity (<strong>{pendingQuantityToReceive.toLocaleString()}m</strong>) will be paused. You can re-open this PO anytime later.
+              </p>
+
+              <div className="mb-2 d-flex flex-wrap gap-1.5">
+                {['Order Cancelled', 'Customer Put on Hold', 'Short Close', 'Vendor Delay'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`btn btn-xs px-2.5 py-1 rounded-pill border ${
+                      closeReason === preset ? 'btn-primary' : 'btn-light text-secondary'
+                    }`}
+                    onClick={() => setCloseReason(preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold text-dark">
+                  Close Reason <span className="text-danger">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  className="form-control"
+                  placeholder="Enter reason for closing this PO (e.g. Order cancelled by customer)..."
+                  value={closeReason}
+                  onChange={(e) => setCloseReason(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div className="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-light border px-3"
+                  onClick={() => setShowCloseModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger fw-semibold px-4"
+                  disabled={!closeReason.trim()}
+                  onClick={handleConfirmClosePO}
+                >
+                  <i className="ti ti-lock me-1"></i> Close PO
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

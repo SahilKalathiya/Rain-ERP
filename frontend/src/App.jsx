@@ -8,9 +8,11 @@ import SizeMasterView from './components/Masters/SizeMasterView';
 import AccessoriesMasterView from './components/Masters/AccessoriesMasterView';
 import ColorMasterView from './components/Masters/ColorMasterView';
 import LayerManMasterView from './components/Masters/LayerManMasterView';
+import WorkerMasterView from './components/Masters/WorkerMasterView';
 import ProcurementDashboard from './components/Procurement/ProcurementDashboard';
 import ProcessModule from './components/ProcessPO/ProcessModule';
 import CuttingModule from './components/Cutting/CuttingModule';
+import StitchingModule from './components/Stitching/StitchingModule';
 import ActivityLogView from './components/ActivityLog/ActivityLogView';
 import ProfileSettingsView from './components/Profile/ProfileSettingsView';
 import AuthPage from './components/Auth/AuthPage';
@@ -216,6 +218,9 @@ export default function App() {
     if (currentRoute === '/layer-men') {
       return <LayerManMasterView />;
     }
+    if (currentRoute === '/workers') {
+      return <WorkerMasterView />;
+    }
 
     // 4. Module 3: Process PO & Job Work Module
     if (currentRoute.startsWith('/process') || currentRoute.startsWith('/job-work')) {
@@ -238,6 +243,16 @@ export default function App() {
     if (currentRoute.startsWith('/cutting')) {
       return (
         <CuttingModule
+          currentRoute={currentRoute}
+          onNavigate={handleRouteNavigate}
+        />
+      );
+    }
+
+    // 4.6 Module 5: Stitching Department (Challan Workflow)
+    if (currentRoute.startsWith('/stitching')) {
+      return (
+        <StitchingModule
           currentRoute={currentRoute}
           onNavigate={handleRouteNavigate}
         />

@@ -386,7 +386,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
             }, 0);
             const liveEntered = Number(g.totalMetersEntered) || bLen;
             const decM = Number(g.declaredTotalMeters);
-            if (liveEntered > 0 && (decM === 2000 || !decM)) {
+            if (liveEntered > 0 && !decM) {
               return {
                 ...g,
                 declaredTotalMeters: liveEntered,
@@ -722,7 +722,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
     }, 0);
     const liveEntered = Number(grnData.totalMetersEntered) || liveM;
     let resolvedDecMeters = Number(grnData.declaredTotalMeters) || Number(grnData.totalQty) || 0;
-    if (liveEntered > 0 && (resolvedDecMeters === 2000 || resolvedDecMeters === 0)) {
+    if (liveEntered > 0 && resolvedDecMeters === 0) {
       resolvedDecMeters = liveEntered;
     }
     // Requirement 57: Calculate FIFO poAllocations across linked POs
@@ -1594,7 +1594,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
                 }, 0);
                 const liveEntered = Number(g.totalMetersEntered) || liveM;
                 let resolvedDecMeters = Number(g.declaredTotalMeters) || Number(g.totalQty) || 0;
-                if (liveEntered > 0 && (resolvedDecMeters === 2000 || resolvedDecMeters === 0)) {
+                if (liveEntered > 0 && resolvedDecMeters === 0) {
                   resolvedDecMeters = liveEntered;
                 }
                 setSelectedGRN({
@@ -1642,7 +1642,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
                 }, 0);
                 const liveEntered = Number(g.totalMetersEntered) || liveM;
                 let resolvedDecMeters = Number(g.declaredTotalMeters) || Number(g.totalQty) || 0;
-                if (liveEntered > 0 && (resolvedDecMeters === 2000 || resolvedDecMeters === 0)) {
+                if (liveEntered > 0 && resolvedDecMeters === 0) {
                   resolvedDecMeters = liveEntered;
                 }
                 setSelectedGRN({
@@ -1719,7 +1719,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
                 }, 0);
                 const liveEntered = Number(g.totalMetersEntered) || liveM;
                 let resolvedDecMeters = Number(g.declaredTotalMeters) || Number(g.totalQty) || 0;
-                if (liveEntered > 0 && (resolvedDecMeters === 2000 || resolvedDecMeters === 0)) {
+                if (liveEntered > 0 && resolvedDecMeters === 0) {
                   resolvedDecMeters = liveEntered;
                 }
                 setSelectedGRN({
