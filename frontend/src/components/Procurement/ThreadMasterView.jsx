@@ -283,22 +283,47 @@ export default function ThreadMasterView() {
   };
 
   // ===================== BRAND MODAL HELPERS =====================
-  const buildBrandRatesGrid = (existingRates = []) => {
+  const getVendorSlots = (vendorsList = []) => {
+    const seen = new Set();
+    const clean = [];
+    (vendorsList || []).forEach((v) => {
+      const name = String(v || '').trim();
+      if (name && !seen.has(name.toLowerCase())) {
+        seen.add(name.toLowerCase());
+        clean.push(name);
+      }
+    });
+    return clean.length > 0 ? clean : [''];
+  };
+
+  const buildBrandRatesGrid = (existingRates = [], vendorsList = ['']) => {
     const qList = qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }];
+    const vendorSlots = getVendorSlots(vendorsList);
     const grid = [];
-    qList.forEach((q, qIdx) => {
-      boxSizes.forEach((bs) => {
-        const match = existingRates.find(
-          (r) =>
-            (r.qualityId ? r.qualityId === q.id : qIdx === 0) &&
-            r.boxSizeId === bs.id
-        );
-        grid.push({
-          qualityId: q.id,
-          qualityName: q.name,
-          boxSizeId: bs.id,
-          totalMts: bs.totalThread,
-          rate: match ? match.rate : ''
+    vendorSlots.forEach((vName, vIdx) => {
+      qList.forEach((q, qIdx) => {
+        boxSizes.forEach((bs) => {
+          const match = existingRates.find(
+            (r) =>
+              (r.vendorName || '') === vName &&
+              (r.qualityId ? r.qualityId === q.id : qIdx === 0) &&
+              r.boxSizeId === bs.id
+          ) || (vIdx === 0
+            ? existingRates.find(
+                (r) =>
+                  !r.vendorName &&
+                  (r.qualityId ? r.qualityId === q.id : qIdx === 0) &&
+                  r.boxSizeId === bs.id
+              )
+            : null);
+          grid.push({
+            vendorName: vName,
+            qualityId: q.id,
+            qualityName: q.name,
+            boxSizeId: bs.id,
+            totalMts: bs.totalThread,
+            rate: match ? match.rate : ''
+          });
         });
       });
     });
@@ -311,7 +336,7 @@ export default function ThreadMasterView() {
     setBrandForm({
       brandName: '',
       vendors: [''],
-      rates: buildBrandRatesGrid([])
+      rates: buildBrandRatesGrid([], [''])
     });
     setBrandFormErr({});
     setShowBrandModal(true);
@@ -320,10 +345,11 @@ export default function ThreadMasterView() {
   const openEditBrand = (brand) => {
     setEditingBrand(brand);
     setCustomVendorRows({});
+    const initialVendors = brand.vendors && brand.vendors.length > 0 ? [...brand.vendors] : [''];
     setBrandForm({
       brandName: brand.brandName,
-      vendors: brand.vendors && brand.vendors.length > 0 ? [...brand.vendors] : [''],
-      rates: buildBrandRatesGrid(brand.rates || [])
+      vendors: initialVendors,
+      rates: buildBrandRatesGrid(brand.rates || [], initialVendors)
     });
     setBrandFormErr({});
     setShowBrandModal(true);
@@ -331,28 +357,54 @@ export default function ThreadMasterView() {
 
   const handleBrandVendorChange = (idx, val) => {
     setBrandForm(prev => {
+      const oldName = String(prev.vendors[idx] || '').trim();
+      const newName = autoCapitalizeWords(val);
+      const cleanNewName = String(newName || '').trim();
       const vendors = [...prev.vendors];
-      vendors[idx] = autoCapitalizeWords(val);
-      return { ...prev, vendors };
+      vendors[idx] = newName;
+      const migratedRates = (prev.rates || []).map(r =>
+        (r.vendorName || '') === oldName && cleanNewName
+          ? { ...r, vendorName: cleanNewName }
+          : r
+      );
+      return {
+        ...prev,
+        vendors,
+        rates: buildBrandRatesGrid(migratedRates, vendors)
+      };
     });
   };
 
   const handleAddVendorField = () => {
-    setBrandForm(prev => ({ ...prev, vendors: [...prev.vendors, ''] }));
+    setBrandForm(prev => {
+      const vendors = [...prev.vendors, ''];
+      return {
+        ...prev,
+        vendors,
+        rates: buildBrandRatesGrid(prev.rates || [], vendors)
+      };
+    });
   };
 
   const handleRemoveVendorField = (idx) => {
     setBrandForm(prev => {
-      const vendors = prev.vendors.filter((_, i) => i !== idx);
-      return { ...prev, vendors: vendors.length > 0 ? vendors : [''] };
+      const filtered = prev.vendors.filter((_, i) => i !== idx);
+      const vendors = filtered.length > 0 ? filtered : [''];
+      return {
+        ...prev,
+        vendors,
+        rates: buildBrandRatesGrid(prev.rates || [], vendors)
+      };
     });
   };
 
-  const handleBrandRateChange = (qualityId, boxSizeId, val) => {
+  const handleBrandRateChange = (vendorName, qualityId, boxSizeId, val) => {
     setBrandForm(prev => ({
       ...prev,
       rates: prev.rates.map(r =>
-        (r.qualityId || '') === (qualityId || '') && r.boxSizeId === boxSizeId
+        (r.vendorName || '') === (vendorName || '') &&
+        (r.qualityId || '') === (qualityId || '') &&
+        r.boxSizeId === boxSizeId
           ? { ...r, rate: val }
           : r
       )
@@ -840,43 +892,60 @@ export default function ThreadMasterView() {
                         {brands.map(brand => {
                           const brandRates = brand.rates || [];
                           const hasQualityRates = brandRates.some(r => r.qualityId);
-                          const displayQualities = qualities.length > 0
-                            ? (hasQualityRates
-                              ? qualities.filter(q => brandRates.some(r => r.qualityId === q.id && r.rate))
-                              : [qualities[0]])
-                            : [{ id: '', name: 'Standard' }];
-                          const qRows = displayQualities.length > 0 ? displayQualities : (qualities.length > 0 ? [qualities[0]] : [{ id: '', name: 'Standard' }]);
+                          const hasVendorRates = brandRates.some(r => r.vendorName);
+                          const brandVendors = (brand.vendors || []).map(v => String(v || '').trim()).filter(Boolean);
+                          const vendorListForRows = brandVendors.length > 0 ? brandVendors : [''];
+                          const allQualities = qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }];
 
-                          return qRows.map((q, qIdx) => (
-                            <tr key={`${brand.id}_${q.id || qIdx}`} style={{ borderBottom: '1px solid #dee2e6' }}>
-                              {qIdx === 0 && (
-                                <>
-                                  <td rowSpan={qRows.length} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
-                                    <div className="fw-bold text-dark fs-14">{brand.brandName}</div>
-                                    <div className="text-muted fs-11 font-monospace">{brand.id}</div>
-                                  </td>
-                                  <td rowSpan={qRows.length} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
-                                    {brand.vendors && brand.vendors.length > 0 ? (
-                                      <div className="d-flex flex-wrap gap-1">
-                                        {brand.vendors.filter(Boolean).map((v, i) => (
-                                          <span key={i} className="badge bg-light text-secondary border fs-11 fw-normal px-2 py-1">{v}</span>
-                                        ))}
-                                      </div>
-                                    ) : (
-                                      <span className="text-muted fs-12">— None —</span>
-                                    )}
-                                  </td>
-                                </>
+                          // Build flat list of (vendor, quality) rows for this brand
+                          const flatRows = [];
+                          vendorListForRows.forEach((vName, vIdx) => {
+                            const vQualities = hasQualityRates
+                              ? allQualities.filter(q =>
+                                  brandRates.some(r =>
+                                    r.qualityId === q.id &&
+                                    r.rate &&
+                                    (hasVendorRates ? ((r.vendorName || '') === vName || (vIdx === 0 && !r.vendorName)) : true)
+                                  )
+                                )
+                              : [allQualities[0]];
+                            const qRows = vQualities.length > 0 ? vQualities : [allQualities[0]];
+                            qRows.forEach((q, qIdx) => {
+                              flatRows.push({ vName, vIdx, q, qIdx, vRowSpan: qRows.length });
+                            });
+                          });
+
+                          return flatRows.map((row, rowIdx) => (
+                            <tr key={`${brand.id}_${row.vName || 'none'}_${row.q.id || row.qIdx}_${rowIdx}`} style={{ borderBottom: '1px solid #dee2e6' }}>
+                              {rowIdx === 0 && (
+                                <td rowSpan={flatRows.length} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                                  <div className="fw-bold text-dark fs-14">{brand.brandName}</div>
+                                  <div className="text-muted fs-11 font-monospace">{brand.id}</div>
+                                </td>
+                              )}
+                              {row.qIdx === 0 && (
+                                <td rowSpan={row.vRowSpan} style={{ padding: '10px 12px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                                  {row.vName ? (
+                                    <span className="badge bg-light text-dark border fs-12 fw-semibold px-2 py-1">
+                                      <i className="ti ti-building-store text-primary me-1"></i>
+                                      {row.vName}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted fs-12">— None —</span>
+                                  )}
+                                </td>
                               )}
                               <td style={{ padding: '8px 10px', border: '1px solid #dee2e6', background: '#f8fafc' }}>
-                                <span className="fw-semibold text-dark fs-12">{q.name}</span>
+                                <span className="fw-semibold text-dark fs-12">{row.q.name}</span>
                               </td>
                               {boxSizes.map(bs => {
-                                const rateEntry = brandRates.find(r =>
-                                  hasQualityRates
-                                    ? (r.qualityId === q.id && r.boxSizeId === bs.id)
-                                    : (r.boxSizeId === bs.id)
-                                );
+                                const rateEntry = brandRates.find(r => {
+                                  const vendorMatch = hasVendorRates
+                                    ? ((r.vendorName || '') === row.vName || (row.vIdx === 0 && !r.vendorName))
+                                    : true;
+                                  const qualityMatch = hasQualityRates ? (r.qualityId === row.q.id) : true;
+                                  return vendorMatch && qualityMatch && r.boxSizeId === bs.id;
+                                });
                                 return (
                                   <td key={bs.id} className="text-center" style={{ padding: '8px 8px', border: '1px solid #dee2e6', background: '#fffbeb' }}>
                                     {rateEntry && rateEntry.rate ? (
@@ -887,8 +956,8 @@ export default function ThreadMasterView() {
                                   </td>
                                 );
                               })}
-                              {qIdx === 0 && (
-                                <td rowSpan={qRows.length} style={{ padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
+                              {rowIdx === 0 && (
+                                <td rowSpan={flatRows.length} style={{ padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle' }}>
                                   <div className="d-flex gap-1 justify-content-center">
                                     <button className="btn btn-sm btn-light text-primary p-1 rounded-2" onClick={() => openEditBrand(brand)} title="Edit Brand">
                                       <i className="ti ti-edit fs-13"></i>
@@ -1037,10 +1106,10 @@ export default function ThreadMasterView() {
                   </div>
                 </div>
 
-                {/* Thread Rates (Per Quality × Box/Cone Size) */}
+                {/* Thread Rates (Per Vendor × Quality × Box/Cone Size) */}
                 <div className="mb-3 p-3 bg-light rounded-3">
                   <label className="form-label fs-12 fw-bold text-uppercase text-secondary mb-2">
-                    THREAD RATES (OPTIONAL — PER QUALITY &amp; SIZE)
+                    THREAD RATES (OPTIONAL — PER VENDOR, QUALITY &amp; SIZE)
                   </label>
                   {boxSizes.length === 0 ? (
                     <div className="text-muted fs-12 py-2">
@@ -1049,56 +1118,75 @@ export default function ThreadMasterView() {
                     </div>
                   ) : (
                     <div className="d-flex flex-column gap-3">
-                      {(qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }]).map((q) => {
-                        const qRates = brandForm.rates.filter(r => (r.qualityId || '') === (q.id || ''));
-                        return (
-                          <div key={q.id || 'std'} className="p-2.5 rounded-3 bg-white border">
-                            <div className="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
-                              <span className="fw-bold text-dark fs-13">
-                                <i className="ti ti-layers-intersect text-primary me-1.5"></i>
-                                Quality: {q.name}
+                      {getVendorSlots(brandForm.vendors).map((vName, vIdx) => (
+                        <div key={vName || `gen_${vIdx}`} className="p-2.5 rounded-3 bg-white border" style={{ borderColor: '#cbd5e1' }}>
+                          <div className="d-flex align-items-center justify-content-between mb-2 pb-1.5 border-bottom">
+                            <span className="fw-bold text-primary fs-13 d-flex align-items-center gap-1.5">
+                              <i className="ti ti-building-store fs-15"></i>
+                              <span>{vName ? `Vendor: ${vName}` : 'General (No Vendor Selected)'}</span>
+                            </span>
+                            {vName && (
+                              <span className="badge bg-primary-subtle text-primary border border-primary-subtle fs-11">
+                                Linked Vendor #{vIdx + 1}
                               </span>
-                            </div>
-                            <div className="d-flex flex-column gap-2">
-                              {qRates.map(rateRow => {
-                                const bs = boxSizes.find(b => b.id === rateRow.boxSizeId);
-                                if (!bs) return null;
-                                const info = formatBoxSizeLabel(bs);
-                                return (
-                                  <div key={`${q.id}_${rateRow.boxSizeId}`} className="row align-items-center g-2 py-0.5">
-                                    <div className="col-12 col-sm-7">
-                                      <div className="text-dark fs-12 fw-medium d-flex align-items-center gap-1.5 flex-wrap">
-                                        <span>{info.icon}</span>
-                                        <span className="fw-bold text-dark">{bs.sizeName}</span>
-                                        <span className="text-muted fw-normal">—</span>
-                                        <span
-                                          className="badge bg-light text-dark border px-2 py-1 font-monospace fw-semibold"
-                                          style={{ borderColor: '#cbd5e1', fontSize: '11px' }}
-                                        >
-                                          {info.calcBreakdown}
-                                        </span>
-                                      </div>
-                                    </div>
-                                    <div className="col-12 col-sm-5">
-                                      <div className="input-group input-group-sm">
-                                        <span className="input-group-text bg-white fs-13 fw-semibold text-muted">₹</span>
-                                        <input
-                                          type="number"
-                                          className="form-control form-control-sm bg-white fs-13 text-end no-spinner fw-semibold"
-                                          placeholder="Enter rate..."
-                                          value={rateRow.rate}
-                                          onChange={e => handleBrandRateChange(q.id, rateRow.boxSizeId, e.target.value)}
-                                          style={{ borderColor: '#cbd5e1' }}
-                                        />
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                            )}
                           </div>
-                        );
-                      })}
+                          <div className="d-flex flex-column gap-2.5">
+                            {(qualities.length > 0 ? qualities : [{ id: '', name: 'Standard' }]).map((q) => {
+                              const qRates = brandForm.rates.filter(
+                                r => (r.vendorName || '') === vName && (r.qualityId || '') === (q.id || '')
+                              );
+                              return (
+                                <div key={`${vName}_${q.id || 'std'}`} className="p-2.5 rounded-3 bg-light border">
+                                  <div className="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
+                                    <span className="fw-bold text-dark fs-13">
+                                      <i className="ti ti-layers-intersect text-primary me-1.5"></i>
+                                      Quality: {q.name}
+                                    </span>
+                                  </div>
+                                  <div className="d-flex flex-column gap-2">
+                                    {qRates.map(rateRow => {
+                                      const bs = boxSizes.find(b => b.id === rateRow.boxSizeId);
+                                      if (!bs) return null;
+                                      const info = formatBoxSizeLabel(bs);
+                                      return (
+                                        <div key={`${vName}_${q.id}_${rateRow.boxSizeId}`} className="row align-items-center g-2 py-0.5">
+                                          <div className="col-12 col-sm-7">
+                                            <div className="text-dark fs-12 fw-medium d-flex align-items-center gap-1.5 flex-wrap">
+                                              <span>{info.icon}</span>
+                                              <span className="fw-bold text-dark">{bs.sizeName}</span>
+                                              <span className="text-muted fw-normal">—</span>
+                                              <span
+                                                className="badge bg-white text-dark border px-2 py-1 font-monospace fw-semibold"
+                                                style={{ borderColor: '#cbd5e1', fontSize: '11px' }}
+                                              >
+                                                {info.calcBreakdown}
+                                              </span>
+                                            </div>
+                                          </div>
+                                          <div className="col-12 col-sm-5">
+                                            <div className="input-group input-group-sm">
+                                              <span className="input-group-text bg-white fs-13 fw-semibold text-muted">₹</span>
+                                              <input
+                                                type="number"
+                                                className="form-control form-control-sm bg-white fs-13 text-end no-spinner fw-semibold"
+                                                placeholder="Enter rate..."
+                                                value={rateRow.rate}
+                                                onChange={e => handleBrandRateChange(vName, q.id, rateRow.boxSizeId, e.target.value)}
+                                                style={{ borderColor: '#cbd5e1' }}
+                                              />
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>

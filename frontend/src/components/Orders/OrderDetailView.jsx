@@ -1908,9 +1908,7 @@ export default function OrderDetailView({
     return init;
   });
 
-  const [isOrderSummaryMode, setIsOrderSummaryMode] = useState(() =>
-    Boolean(order?.isSummarySaved || order?.status === 'Confirmed')
-  );
+  const [isOrderSummaryMode, setIsOrderSummaryMode] = useState(false);
 
   // Fabric Consumption Rows state for interactive table (Demo 5 specification)
   const [consumptionRows, setConsumptionRows] = useState(() => {
@@ -3323,7 +3321,6 @@ export default function OrderDetailView({
       onUpdateOrder(updatedOrder);
     }
 
-    setIsOrderSummaryMode(true);
     setToastMessage(`Order #${order.id} confirmed successfully!`);
     setShowToast(true);
     setTimeout(() => setShowToast(false), 3000);
@@ -3493,6 +3490,162 @@ export default function OrderDetailView({
       setTimeout(() => setShowToast(false), 3000);
     }
   };
+
+  const renderCustomerWiseSummaryCard = (extraClassName = '') => (
+    <div className={`card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}`}>
+      <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
+        <h6 className="fw-bold text-dark mb-0">
+          <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
+        </h6>
+      </div>
+      <div className="table-responsive">
+        <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
+          <thead className="bg-light">
+            <tr>
+              <th className="py-2.5 px-3 text-muted small fw-bold">#</th>
+              <th className="py-2.5 px-3 text-muted small fw-bold">CUSTOMER NAME</th>
+              <th className="py-2.5 px-3 text-muted small fw-bold">ARTICLE</th>
+              <th className="py-2.5 px-3 text-muted small fw-bold">COLOR</th>
+              <th className="py-2.5 px-3 text-muted small fw-bold">SIZE SERIES &amp; SIZES</th>
+              <th className="py-2.5 px-3 text-muted small fw-bold text-end">TOTAL PCS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(() => {
+              const extractCustomerBreakdown = (cust) => {
+                const entries = [];
+                const articlesArr = order?.articles || [];
+                Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
+                  if (!cfg) return;
+                  const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
+                  const artName = matchedArt?.name || cfgKey.split('_')[0] || '—';
+                  const colName = matchedArt?.id
+                    ? cfgKey.slice(matchedArt.id.length + 1)
+                    : (cfgKey.split('_').slice(1).join('_') || '—');
+
+                  const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+                  const seriesItems = [];
+                  let rowPcs = 0;
+
+                  scList.forEach((sc) => {
+                    if (!sc) return;
+                    const sName = sc.seriesName || sc.name || order?.sizeSeriesName || '';
+                    const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
+                      ? sc.selectedSizes
+                      : Object.keys(sc.sizeQtys || {});
+                    const sizePairs = [];
+                    selSizes.forEach((sz) => {
+                      const q = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+                      if (sz && (q > 0 || selSizes.includes(sz))) {
+                        sizePairs.push({ sz, q });
+                        rowPcs += q;
+                      }
+                    });
+                    if (sizePairs.length > 0 || sName) {
+                      seriesItems.push({ seriesName: sName, sizePairs });
+                    }
+                  });
+
+                  if (rowPcs > 0 || seriesItems.length > 0) {
+                    entries.push({
+                      key: cfgKey,
+                      artName,
+                      colName,
+                      seriesItems,
+                      pcs: rowPcs
+                    });
+                  }
+                });
+                return entries;
+              };
+
+              let grandCustPcs = 0;
+              const rowsJsx = [];
+
+              customerList.forEach((cust, ci) => {
+                const cName = autoCapitalizeWords(cust.name || cust.customerName || `Customer ${ci + 1}`);
+                const breakdown = extractCustomerBreakdown(cust);
+
+                if (breakdown.length === 0) {
+                  const assignedIds = cust.assignedArticleIds || [];
+                  const artNames = assignedIds.length > 0
+                    ? assignedIds.map((aid) => (order?.articles || []).find((a) => a.id === aid)?.name || aid).filter(Boolean)
+                    : (order?.articles || []).map((a) => a.name).filter(Boolean);
+                  const cColors = Array.isArray(cust.selectedColors) && cust.selectedColors.length > 0
+                    ? cust.selectedColors
+                    : Object.values(cust.articleColors || {}).flat().filter(Boolean);
+                  const uniqueCols = Array.from(new Set(cColors));
+                  const fallbackPcs = Number(cust.totalPieces || cust.totalQty || 0) || Math.round((Number(order?.totalGarments) || 0) / Math.max(1, customerList.length));
+                  grandCustPcs += fallbackPcs;
+                  rowsJsx.push(
+                    <tr key={cust.id || ci}>
+                      <td className="px-3 text-muted font-monospace">{ci + 1}</td>
+                      <td className="px-3 fw-bold text-dark">{cName}</td>
+                      <td className="px-3 text-dark">{artNames.join(' + ') || '—'}</td>
+                      <td className="px-3 text-secondary">{uniqueCols.join(', ') || '—'}</td>
+                      <td className="px-3 text-muted">—</td>
+                      <td className="px-3 text-end font-monospace fw-bold text-primary">{fallbackPcs.toLocaleString()} pcs</td>
+                    </tr>
+                  );
+                  return;
+                }
+
+                const custTotalPcs = breakdown.reduce((s, b) => s + b.pcs, 0);
+                grandCustPcs += custTotalPcs;
+
+                breakdown.forEach((entry, bIdx) => {
+                  rowsJsx.push(
+                    <tr key={`${cust.id || ci}_${entry.key}`}>
+                      {bIdx === 0 && (
+                        <>
+                          <td rowSpan={breakdown.length} className="px-3 text-muted font-monospace align-middle bg-white">{ci + 1}</td>
+                          <td rowSpan={breakdown.length} className="px-3 fw-bold text-dark align-middle bg-white">
+                            <div>{cName}</div>
+                            <div className="text-primary font-monospace small mt-0.5">{custTotalPcs.toLocaleString()} pcs total</div>
+                          </td>
+                        </>
+                      )}
+                      <td className="px-3 fw-semibold text-dark">{entry.artName}</td>
+                      <td className="px-3 text-dark">{entry.colName}</td>
+                      <td className="px-3">
+                        <div className="d-flex flex-column gap-1">
+                          {entry.seriesItems.map((si, sIdx) => (
+                            <div key={`${si.seriesName}_${sIdx}`} className="d-flex flex-wrap align-items-center gap-1">
+                              {si.seriesName && (
+                                <span className="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold">
+                                  {si.seriesName}
+                                </span>
+                              )}
+                              {si.sizePairs.map(({ sz, q }) => (
+                                <span key={sz} className="badge bg-light text-dark border font-monospace">
+                                  {sz}{q > 0 ? `: ${q}` : ''}
+                                </span>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-3 text-end font-monospace fw-bold text-primary">{entry.pcs.toLocaleString()} pcs</td>
+                    </tr>
+                  );
+                });
+              });
+
+              return (
+                <>
+                  {rowsJsx}
+                  <tr className="bg-light fw-bold">
+                    <td colSpan={5} className="px-3 py-2.5 text-end text-dark">Grand Total (All Customers):</td>
+                    <td className="px-3 py-2.5 text-end font-monospace text-primary">{grandCustPcs.toLocaleString()} pcs</td>
+                  </tr>
+                </>
+              );
+            })()}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 
   return (
     <div className="p-3 p-md-4" style={{ backgroundColor: '#f8fafc', minHeight: '100vh', color: '#1e293b' }}>
@@ -3681,161 +3834,6 @@ export default function OrderDetailView({
                   }, 0) || Number(order?.totalFabricGreige) || 0).toFixed(1)} m
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* 1. Customer-Wise Summary */}
-          <div className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
-            <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
-              <h6 className="fw-bold text-dark mb-0">
-                <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
-              </h6>
-            </div>
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
-                <thead className="bg-light">
-                  <tr>
-                    <th className="py-2.5 px-3 text-muted small fw-bold">#</th>
-                    <th className="py-2.5 px-3 text-muted small fw-bold">CUSTOMER NAME</th>
-                    <th className="py-2.5 px-3 text-muted small fw-bold">ARTICLE</th>
-                    <th className="py-2.5 px-3 text-muted small fw-bold">COLOR</th>
-                    <th className="py-2.5 px-3 text-muted small fw-bold">SIZE SERIES &amp; SIZES</th>
-                    <th className="py-2.5 px-3 text-muted small fw-bold text-end">TOTAL PCS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const extractCustomerBreakdown = (cust) => {
-                      const entries = [];
-                      const articlesArr = order?.articles || [];
-                      Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
-                        if (!cfg) return;
-                        const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
-                        const artName = matchedArt?.name || cfgKey.split('_')[0] || '—';
-                        const colName = matchedArt?.id
-                          ? cfgKey.slice(matchedArt.id.length + 1)
-                          : (cfgKey.split('_').slice(1).join('_') || '—');
-
-                        const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
-                        const seriesItems = [];
-                        let rowPcs = 0;
-
-                        scList.forEach((sc) => {
-                          if (!sc) return;
-                          const sName = sc.seriesName || sc.name || order?.sizeSeriesName || '';
-                          const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
-                            ? sc.selectedSizes
-                            : Object.keys(sc.sizeQtys || {});
-                          const sizePairs = [];
-                          selSizes.forEach((sz) => {
-                            const q = parseInt(sc.sizeQtys?.[sz], 10) || 0;
-                            if (sz && (q > 0 || selSizes.includes(sz))) {
-                              sizePairs.push({ sz, q });
-                              rowPcs += q;
-                            }
-                          });
-                          if (sizePairs.length > 0 || sName) {
-                            seriesItems.push({ seriesName: sName, sizePairs });
-                          }
-                        });
-
-                        if (rowPcs > 0 || seriesItems.length > 0) {
-                          entries.push({
-                            key: cfgKey,
-                            artName,
-                            colName,
-                            seriesItems,
-                            pcs: rowPcs
-                          });
-                        }
-                      });
-                      return entries;
-                    };
-
-                    let grandCustPcs = 0;
-                    const rowsJsx = [];
-
-                    customerList.forEach((cust, ci) => {
-                      const cName = autoCapitalizeWords(cust.name || cust.customerName || `Customer ${ci + 1}`);
-                      const breakdown = extractCustomerBreakdown(cust);
-
-                      if (breakdown.length === 0) {
-                        const assignedIds = cust.assignedArticleIds || [];
-                        const artNames = assignedIds.length > 0
-                          ? assignedIds.map((aid) => (order?.articles || []).find((a) => a.id === aid)?.name || aid).filter(Boolean)
-                          : (order?.articles || []).map((a) => a.name).filter(Boolean);
-                        const cColors = Array.isArray(cust.selectedColors) && cust.selectedColors.length > 0
-                          ? cust.selectedColors
-                          : Object.values(cust.articleColors || {}).flat().filter(Boolean);
-                        const uniqueCols = Array.from(new Set(cColors));
-                        const fallbackPcs = Number(cust.totalPieces || cust.totalQty || 0) || Math.round((Number(order?.totalGarments) || 0) / Math.max(1, customerList.length));
-                        grandCustPcs += fallbackPcs;
-                        rowsJsx.push(
-                          <tr key={cust.id || ci}>
-                            <td className="px-3 text-muted font-monospace">{ci + 1}</td>
-                            <td className="px-3 fw-bold text-dark">{cName}</td>
-                            <td className="px-3 text-dark">{artNames.join(' + ') || '—'}</td>
-                            <td className="px-3 text-secondary">{uniqueCols.join(', ') || '—'}</td>
-                            <td className="px-3 text-muted">—</td>
-                            <td className="px-3 text-end font-monospace fw-bold text-primary">{fallbackPcs.toLocaleString()} pcs</td>
-                          </tr>
-                        );
-                        return;
-                      }
-
-                      const custTotalPcs = breakdown.reduce((s, b) => s + b.pcs, 0);
-                      grandCustPcs += custTotalPcs;
-
-                      breakdown.forEach((entry, bIdx) => {
-                        rowsJsx.push(
-                          <tr key={`${cust.id || ci}_${entry.key}`}>
-                            {bIdx === 0 && (
-                              <>
-                                <td rowSpan={breakdown.length} className="px-3 text-muted font-monospace align-middle bg-white">{ci + 1}</td>
-                                <td rowSpan={breakdown.length} className="px-3 fw-bold text-dark align-middle bg-white">
-                                  <div>{cName}</div>
-                                  <div className="text-primary font-monospace small mt-0.5">{custTotalPcs.toLocaleString()} pcs total</div>
-                                </td>
-                              </>
-                            )}
-                            <td className="px-3 fw-semibold text-dark">{entry.artName}</td>
-                            <td className="px-3 text-dark">{entry.colName}</td>
-                            <td className="px-3">
-                              <div className="d-flex flex-column gap-1">
-                                {entry.seriesItems.map((si, sIdx) => (
-                                  <div key={`${si.seriesName}_${sIdx}`} className="d-flex flex-wrap align-items-center gap-1">
-                                    {si.seriesName && (
-                                      <span className="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold">
-                                        {si.seriesName}
-                                      </span>
-                                    )}
-                                    {si.sizePairs.map(({ sz, q }) => (
-                                      <span key={sz} className="badge bg-light text-dark border font-monospace">
-                                        {sz}{q > 0 ? `: ${q}` : ''}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-3 text-end font-monospace fw-bold text-primary">{entry.pcs.toLocaleString()} pcs</td>
-                          </tr>
-                        );
-                      });
-                    });
-
-                    return (
-                      <>
-                        {rowsJsx}
-                        <tr className="bg-light fw-bold">
-                          <td colSpan={5} className="px-3 py-2.5 text-end text-dark">Grand Total (All Customers):</td>
-                          <td className="px-3 py-2.5 text-end font-monospace text-primary">{grandCustPcs.toLocaleString()} pcs</td>
-                        </tr>
-                      </>
-                    );
-                  })()}
-                </tbody>
-              </table>
             </div>
           </div>
 
@@ -4504,6 +4502,9 @@ export default function OrderDetailView({
           </div>
         </div>
       </div>
+
+      {/* Customer-Wise Summary */}
+      {renderCustomerWiseSummaryCard('mb-4')}
 
       {/* =========================================================================
        * 6. FABRIC COLOUR & CONSUMPTION CARD (Matching Image 3 & Image 4 Specifications)

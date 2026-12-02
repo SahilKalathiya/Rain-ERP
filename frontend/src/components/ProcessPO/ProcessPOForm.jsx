@@ -1906,7 +1906,7 @@ export default function ProcessPOForm({
                           <th className="py-2 px-3">Color</th>
                           <th className="py-2 px-3 text-center">Width</th>
                           <th className="py-2 px-3 text-center">Req. Meters</th>
-                          <th className="py-2 px-3 text-center">Processed</th>
+                          <th className="py-2 px-3 text-center" style={{ minWidth: '105px' }}>Rate (₹/m)</th>
                           <th className="py-2 px-3 text-center">Pending</th>
                           <th className="py-2 px-3 text-center">Status</th>
                           <th className="py-2 px-3 text-end">Select for PO</th>
@@ -1939,20 +1939,67 @@ export default function ProcessPOForm({
                             const procM = progress.processed || 0;
                             const pendM = progress.pending;
                             const isDone = progress.isCompleted;
+                            const isCombinedRow = isStyleCombined(ordIdx) && (
+                              (Array.isArray(ordIt.articlesList) && ordIt.articlesList.length > 1) ||
+                              String(ordIt.article || '').includes('+')
+                            );
 
                             return (
-                              <tr key={`${oid}-req-${iIdx}`} className={isSelected ? 'table-primary bg-opacity-10' : isDone ? 'table-light text-muted' : ''}>
+                              <tr
+                                key={`${oid}-req-${iIdx}`}
+                                className={isSelected ? 'table-primary bg-opacity-10' : isDone ? 'table-light text-muted' : ''}
+                                style={!isSelected && !isDone && isCombinedRow ? { '--bs-table-bg': '#dcfce7', backgroundColor: '#dcfce7' } : undefined}
+                              >
                                 <td className="px-3 py-2 fw-medium text-dark">
                                   {ordIt.style && (
                                     <span className="badge bg-light text-secondary border me-1.5 fs-10">{ordIt.style}</span>
                                   )}
                                   {ordIt.article}
+                                  {isCombinedRow && (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle ms-1.5 fs-10">
+                                      Combined
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="px-3 py-2">{ordIt.fabric}</td>
                                 <td className="px-3 py-2">{ordIt.color}</td>
                                 <td className="px-3 py-2 text-center">{ordIt.width ? `${ordIt.width}"` : '—'}</td>
                                 <td className="px-3 py-2 text-center fw-semibold">{reqM.toFixed(1)}m</td>
-                                <td className="px-3 py-2 text-center text-success fw-medium">{procM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 text-center">
+                                  <div className="input-group input-group-sm" style={{ maxWidth: '105px', margin: '0 auto' }}>
+                                    <span className="input-group-text bg-white px-1.5 fs-11 text-muted">₹</span>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      placeholder="Rate"
+                                      className="form-control form-control-sm bg-white text-center fs-12 fw-semibold px-1 no-spinner"
+                                      style={{ borderColor: '#cbd5e1', height: '28px' }}
+                                      value={orderItemRates[ordIt.id] !== undefined ? orderItemRates[ordIt.id] : ''}
+                                      disabled={isLocked || isDone}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setOrderItemRates(prev => ({ ...prev, [ordIt.id]: val }));
+                                        if (isSelected) {
+                                          const numRate = val !== '' ? (parseFloat(val) || 0) : '';
+                                          setItems(prevItems => prevItems.map(it => {
+                                            if (it.order_item_id !== ordIt.id) return it;
+                                            const mtrs = parseFloat(it.quantity_meters) || 0;
+                                            const dRate = parseFloat(it.dyeing_rate) || 0;
+                                            const fRate = numRate !== '' ? numRate : 0;
+                                            const totCost = fRate + dRate;
+                                            return {
+                                              ...it,
+                                              fabric_rate: numRate,
+                                              total_actual_cost: totCost,
+                                              total_amount: mtrs > 0 ? Number((mtrs * totCost).toFixed(2)) : 0
+                                            };
+                                          }));
+                                        }
+                                      }}
+                                    />
+                                  </div>
+                                </td>
                                 <td className="px-3 py-2 text-center fw-bold text-primary">{pendM.toFixed(1)}m</td>
                                 <td className="px-3 py-2 text-center">
                                   {isDone ? (
