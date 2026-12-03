@@ -14576,7 +14576,6 @@
           icon: "ti ti-scissors",
           open: false,
           submenu: [
-            { label: "Lot & Metering Tally", link: "/cutting-tally" },
             { label: "Cutting PO (P1)", link: "/cutting-orders" },
             { label: "Checklist Gate", link: "/cutting-checklist" },
             { label: "Cutting Sheet", link: "/cutting-sheet" },
@@ -62988,51 +62987,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       },
       /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-circle-check fs-16" }),
       /* @__PURE__ */ import_react57.default.createElement("span", null, toastMsg)
-    ), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4" }, /* @__PURE__ */ import_react57.default.createElement("div", null, /* @__PURE__ */ import_react57.default.createElement("nav", { "aria-label": "breadcrumb" }, /* @__PURE__ */ import_react57.default.createElement("ol", { className: "breadcrumb mb-1 text-muted fs-12" }, /* @__PURE__ */ import_react57.default.createElement("li", { className: "breadcrumb-item" }, "Production"), /* @__PURE__ */ import_react57.default.createElement("li", { className: "breadcrumb-item active text-primary fw-medium" }, "Stitching (Module 5)"))), /* @__PURE__ */ import_react57.default.createElement("h2", { className: "fw-bold text-dark mb-1 fs-24" }, "Stitching Challan Workflow"), /* @__PURE__ */ import_react57.default.createElement("p", { className: "text-secondary mb-0 fs-13" }, "Cutting Dispatch \u2192 Stitching Acknowledgement \u2192 Worker Allocation & Receiving \u2192 Finishing")), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "btn-group shadow-xs bg-white rounded-3 p-1 border" }, /* @__PURE__ */ import_react57.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: `btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${roleView === "cutting" ? "text-white" : "btn-light bg-transparent border-0 text-secondary"}`,
-        style: roleView === "cutting" ? { backgroundColor: "#2e37a4" } : {},
-        onClick: () => {
-          setRoleView("cutting");
-          setSubView("list");
-          if (onNavigate) onNavigate("/stitching-cutting");
-        }
-      },
-      /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-scissors me-1" }),
-      " Cutting Dept"
-    ), /* @__PURE__ */ import_react57.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: `btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${roleView === "stitching" ? "text-white" : "btn-light bg-transparent border-0 text-secondary"}`,
-        style: roleView === "stitching" ? { backgroundColor: "#2e37a4" } : {},
-        onClick: () => {
-          setRoleView("stitching");
-          setSubView("list");
-          if (onNavigate) onNavigate("/stitching-supervisor");
-        }
-      },
-      /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-needle-thread me-1" }),
-      " Stitching Supervisor"
-    ), /* @__PURE__ */ import_react57.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: `btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${roleView === "all" ? "text-white" : "btn-light bg-transparent border-0 text-secondary"}`,
-        style: roleView === "all" ? { backgroundColor: "#2e37a4" } : {},
-        onClick: () => {
-          setRoleView("all");
-          setSubView("list");
-          if (onNavigate) onNavigate("/stitching-all");
-        }
-      },
-      /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-list-details me-1" }),
-      " All Challans (",
-      challans.length,
-      ")"
-    )), subView === "list" && /* @__PURE__ */ import_react57.default.createElement(
+    ), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4" }, /* @__PURE__ */ import_react57.default.createElement("div", null, /* @__PURE__ */ import_react57.default.createElement("nav", { "aria-label": "breadcrumb" }, /* @__PURE__ */ import_react57.default.createElement("ol", { className: "breadcrumb mb-1 text-muted fs-12" }, /* @__PURE__ */ import_react57.default.createElement("li", { className: "breadcrumb-item" }, "Production"), /* @__PURE__ */ import_react57.default.createElement("li", { className: "breadcrumb-item active text-primary fw-medium" }, "Stitching (Module 5)"))), /* @__PURE__ */ import_react57.default.createElement("h2", { className: "fw-bold text-dark mb-1 fs-24" }, "Stitching Challan Workflow"), /* @__PURE__ */ import_react57.default.createElement("p", { className: "text-secondary mb-0 fs-13" }, "Cutting Dispatch \u2192 Stitching Acknowledgement \u2192 Worker Allocation & Receiving \u2192 Finishing")), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2" }, subView === "list" && /* @__PURE__ */ import_react57.default.createElement(
       "button",
       {
         type: "button",

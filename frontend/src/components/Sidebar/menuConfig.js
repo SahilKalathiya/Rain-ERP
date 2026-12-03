@@ -37,7 +37,6 @@ export const navigationMenu = [
         icon: 'ti ti-scissors',
         open: false,
         submenu: [
-          { label: 'Lot & Metering Tally', link: '/cutting-tally' },
           { label: 'Cutting PO (P1)', link: '/cutting-orders' },
           { label: 'Checklist Gate', link: '/cutting-checklist' },
           { label: 'Cutting Sheet', link: '/cutting-sheet' },

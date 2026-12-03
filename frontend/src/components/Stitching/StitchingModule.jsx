@@ -110,19 +110,19 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       const next = challans.map((c) =>
         c.id === editingChallan.id
           ? {
-              ...c,
-              ...payload,
-              activityLog: [
-                {
-                  id: `act-${Date.now()}`,
-                  action: 'Edited Challan',
-                  detail: `Updated details (${payload.totalQty} pcs)`,
-                  by: 'Cutting Department',
-                  timestamp: nowStr()
-                },
-                ...(c.activityLog || [])
-              ]
-            }
+            ...c,
+            ...payload,
+            activityLog: [
+              {
+                id: `act-${Date.now()}`,
+                action: 'Edited Challan',
+                detail: `Updated details (${payload.totalQty} pcs)`,
+                by: 'Cutting Department',
+                timestamp: nowStr()
+              },
+              ...(c.activityLog || [])
+            ]
+          }
           : c
       );
       persistChallans(next);
@@ -163,20 +163,20 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       const next = challans.map((c) =>
         c.id === editingChallan.id
           ? {
-              ...c,
-              ...payload,
-              status: 'Not Acknowledged',
-              activityLog: [
-                {
-                  id: `act-${Date.now()}`,
-                  action: 'Sent to Stitching',
-                  detail: `Updated and dispatched Challan ${c.challanNo} (${payload.totalQty} pcs)`,
-                  by: 'Cutting Department',
-                  timestamp: nowStr()
-                },
-                ...(c.activityLog || [])
-              ]
-            }
+            ...c,
+            ...payload,
+            status: 'Not Acknowledged',
+            activityLog: [
+              {
+                id: `act-${Date.now()}`,
+                action: 'Sent to Stitching',
+                detail: `Updated and dispatched Challan ${c.challanNo} (${payload.totalQty} pcs)`,
+                by: 'Cutting Department',
+                timestamp: nowStr()
+              },
+              ...(c.activityLog || [])
+            ]
+          }
           : c
       );
       persistChallans(next);
@@ -269,15 +269,15 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         status: 'Not Acknowledged',
         conversation: replyText
           ? [
-              ...(c.conversation || []),
-              {
-                id: `msg-${Date.now()}`,
-                senderRole: 'Cutting Supervisor',
-                senderName: 'cutting',
-                message: `Re-sent: ${replyText}`,
-                timestamp: nowStr()
-              }
-            ]
+            ...(c.conversation || []),
+            {
+              id: `msg-${Date.now()}`,
+              senderRole: 'Cutting Supervisor',
+              senderName: 'cutting',
+              message: `Re-sent: ${replyText}`,
+              timestamp: nowStr()
+            }
+          ]
           : c.conversation || [],
         activityLog: [
           {
@@ -602,52 +602,6 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">
-          {/* Role / View Switcher */}
-          <div className="btn-group shadow-xs bg-white rounded-3 p-1 border">
-            <button
-              type="button"
-              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
-                roleView === 'cutting' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
-              }`}
-              style={roleView === 'cutting' ? { backgroundColor: '#2e37a4' } : {}}
-              onClick={() => {
-                setRoleView('cutting');
-                setSubView('list');
-                if (onNavigate) onNavigate('/stitching-cutting');
-              }}
-            >
-              <i className="ti ti-scissors me-1"></i> Cutting Dept
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
-                roleView === 'stitching' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
-              }`}
-              style={roleView === 'stitching' ? { backgroundColor: '#2e37a4' } : {}}
-              onClick={() => {
-                setRoleView('stitching');
-                setSubView('list');
-                if (onNavigate) onNavigate('/stitching-supervisor');
-              }}
-            >
-              <i className="ti ti-needle-thread me-1"></i> Stitching Supervisor
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm px-3 py-1.5 fw-semibold rounded-2 ${
-                roleView === 'all' ? 'text-white' : 'btn-light bg-transparent border-0 text-secondary'
-              }`}
-              style={roleView === 'all' ? { backgroundColor: '#2e37a4' } : {}}
-              onClick={() => {
-                setRoleView('all');
-                setSubView('list');
-                if (onNavigate) onNavigate('/stitching-all');
-              }}
-            >
-              <i className="ti ti-list-details me-1"></i> All Challans ({challans.length})
-            </button>
-          </div>
-
           {subView === 'list' && (
             <button
               type="button"
@@ -728,9 +682,8 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
 
               <div className="col-6 col-md-4 col-xl">
                 <div
-                  className={`card border-0 shadow-sm rounded-4 h-100 ${
-                    cuttingFilter === 'Draft' ? 'border border-primary' : 'bg-white'
-                  }`}
+                  className={`card border-0 shadow-sm rounded-4 h-100 ${cuttingFilter === 'Draft' ? 'border border-primary' : 'bg-white'
+                    }`}
                   style={{
                     cursor: 'pointer',
                     backgroundColor: cuttingFilter === 'Draft' ? '#eff6ff' : '#ffffff'
@@ -943,11 +896,10 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                           </td>
                           <td>
                             <span
-                              className={`badge px-2 py-1 fs-11 ${
-                                c.jobWorkerType === 'In-House'
-                                  ? 'bg-success-subtle text-success'
-                                  : 'bg-info-subtle text-info-emphasis'
-                              }`}
+                              className={`badge px-2 py-1 fs-11 ${c.jobWorkerType === 'In-House'
+                                ? 'bg-success-subtle text-success'
+                                : 'bg-info-subtle text-info-emphasis'
+                                }`}
                             >
                               {c.jobWorkerType}
                             </span>
