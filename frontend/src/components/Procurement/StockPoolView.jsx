@@ -106,17 +106,28 @@ function resolveItemColorAndFabric(item, { grns = [], purchaseOrders = [], quali
 
   // 7. Determine accurate Color Name
   let resolvedColor = '';
+  const defaultAutoColors = ['ivory', 'natural', 'grey / natural', 'raw / greige', 'greige (undyed)'];
   const poHasExplicitColor = matchingPoItem && (matchingPoItem.colorName || matchingPoItem.color);
-  const grnHasExplicitColor = (linkedGrn?.colorName && linkedGrn.colorName !== 'Ivory') || baleColor;
-  const qcHasExplicitColor = linkedQC?.colorName && linkedQC.colorName !== 'Ivory' && linkedQC.colorName !== 'White';
+  const isPoGreigeNoColor = Boolean(
+    matchingPoItem &&
+    !poHasExplicitColor &&
+    (String(matchingPoItem.fabricType || '').toLowerCase().includes('greige') ||
+      String(matchingPoItem.fabricType || '').toLowerCase().includes('raw'))
+  );
+  const grnColorClean = String(linkedGrn?.colorName || '').trim().toLowerCase();
+  const grnHasExplicitColor = (linkedGrn?.colorName && !defaultAutoColors.includes(grnColorClean)) || baleColor;
+  const qcColorClean = String(linkedQC?.colorName || '').trim().toLowerCase();
+  const qcHasExplicitColor = linkedQC?.colorName && !defaultAutoColors.includes(qcColorClean) && qcColorClean !== 'white';
 
-  if (poHasExplicitColor) {
+  if (isPoGreigeNoColor) {
+    resolvedColor = '';
+  } else if (poHasExplicitColor) {
     resolvedColor = matchingPoItem.colorName || matchingPoItem.color;
   } else if (grnHasExplicitColor) {
-    resolvedColor = linkedGrn?.colorName || baleColor;
+    resolvedColor = baleColor || linkedGrn?.colorName;
   } else if (qcHasExplicitColor) {
     resolvedColor = linkedQC.colorName;
-  } else if (item.colorName && item.colorName !== 'Ivory' && item.colorName !== 'Greige (undyed)') {
+  } else if (item.colorName && !defaultAutoColors.includes(String(item.colorName).trim().toLowerCase())) {
     // If stock lot has 'White' but neither PO nor GRN entered any color, it was auto-assigned: clear it!
     if (item.colorName.toLowerCase() === 'white' && !poHasExplicitColor && !grnHasExplicitColor) {
       resolvedColor = '';
@@ -125,15 +136,9 @@ function resolveItemColorAndFabric(item, { grns = [], purchaseOrders = [], quali
     }
   }
 
-  // If still empty, check if fabric quality is raw/greige
+  // Keep empty when no color was specified (e.g. Greige fabric)
   if (!resolvedColor) {
-    const lowerFab = fabricName.toLowerCase();
-    if (lowerFab.includes('grey') || lowerFab.includes('greige') || lowerFab.includes('raw') || lowerFab.includes('kora') || lowerFab.includes('undyed')) {
-      resolvedColor = 'Raw / Greige';
-    } else {
-      // Do not force 'White' - keep empty so it reflects no color specified
-      resolvedColor = '';
-    }
+    resolvedColor = '';
   }
 
   // 8. Determine accurate Color Hex
@@ -425,9 +430,7 @@ export default function StockPoolView({
                     <span>{selectedGroup.colorName}</span>
                   </span>
                 ) : (
-                  <span className="badge bg-light text-secondary border px-2 py-0.5 fs-12 fw-medium rounded-2">
-                    Raw / Greige (No color)
-                  </span>
+                  <span className="text-muted">—</span>
                 )}
                 {selectedGroup.fabricId && (
                   <span className="badge bg-light text-secondary border px-2 py-0.5 fs-12 fw-medium rounded-2 ms-1">
@@ -692,9 +695,7 @@ export default function StockPoolView({
                           <span className="fw-medium text-dark">{g.colorName}</span>
                         </div>
                       ) : (
-                        <span className="badge bg-light text-secondary border px-2 py-1 fs-11 rounded fw-medium">
-                          Raw / Greige (No color)
-                        </span>
+                        <span className="text-muted">—</span>
                       )}
                     </td>
 

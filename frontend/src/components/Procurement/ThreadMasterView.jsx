@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
+import VendorMasterView from './VendorMasterView';
 
 // ============================================================
 // ThreadMasterView — 3 Sections:
@@ -103,7 +104,7 @@ function calcTotal(noOfReels, reelLength) {
 // ============================================================
 // MAIN COMPONENT
 // ============================================================
-export default function ThreadMasterView() {
+export default function ThreadMasterView({ vendors: propVendors, onSaveVendor } = {}) {
 
   // --- State: Active Sub-tab ('qualities' | 'box_sizes' | 'brands') ---
   const [activeTab, setActiveTab] = useState('qualities');
@@ -135,6 +136,7 @@ export default function ThreadMasterView() {
   });
   const [brandFormErr, setBrandFormErr] = useState({});
   const [customVendorRows, setCustomVendorRows] = useState({});
+  const [showInlineVendorModal, setShowInlineVendorModal] = useState(false);
 
   // Master Vendors State (loaded strictly from Vendor Master / localStorage / API)
   const [masterVendors, setMasterVendors] = useState(() => {
@@ -384,6 +386,52 @@ export default function ThreadMasterView() {
         rates: buildBrandRatesGrid(prev.rates || [], vendors)
       };
     });
+  };
+
+  const handleNewVendorCreatedFromMaster = (newVendor) => {
+    if (!newVendor) return;
+    const vName = newVendor.name || newVendor.vendorName || newVendor.companyName || '';
+
+    setMasterVendors(prev => {
+      const exists = prev.some(item => item.id === newVendor.id);
+      const next = exists
+        ? prev.map(item => (item.id === newVendor.id ? newVendor : item))
+        : [newVendor, ...prev];
+      try {
+        localStorage.setItem('raindrop_vendors_v1', JSON.stringify(next));
+        window.dispatchEvent(new Event('raindrop_vendors_updated'));
+      } catch (e) { }
+      return next;
+    });
+
+    if (onSaveVendor) {
+      onSaveVendor(newVendor);
+    } else if (api && api.saveVendor) {
+      api.saveVendor(newVendor).catch(e => console.warn('Vendor save sync error:', e));
+    }
+
+    if (vName) {
+      setBrandForm(prev => {
+        const curVendors = Array.isArray(prev.vendors) ? [...prev.vendors] : [''];
+        const emptyIdx = curVendors.findIndex(v => !String(v || '').trim());
+        let nextVendors;
+        if (emptyIdx >= 0) {
+          curVendors[emptyIdx] = vName;
+          nextVendors = curVendors;
+        } else if (!curVendors.includes(vName)) {
+          nextVendors = [...curVendors, vName];
+        } else {
+          nextVendors = curVendors;
+        }
+        return {
+          ...prev,
+          vendors: nextVendors,
+          rates: buildBrandRatesGrid(prev.rates || [], nextVendors)
+        };
+      });
+    }
+
+    setShowInlineVendorModal(false);
   };
 
   const handleRemoveVendorField = (idx) => {
@@ -1025,13 +1073,24 @@ export default function ThreadMasterView() {
                     <label className="form-label fs-12 fw-bold text-uppercase text-secondary mb-0">
                       VENDOR NAME(S) (OPTIONAL, CAN BE MULTIPLE)
                     </label>
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm p-0 text-primary fs-12 text-decoration-none fw-medium"
-                      onClick={handleAddVendorField}
-                    >
-                      + Add Another Vendor
-                    </button>
+                    <div className="d-flex align-items-center gap-3">
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-secondary fs-12 text-decoration-none fw-medium"
+                        onClick={handleAddVendorField}
+                        title="Add another vendor dropdown row"
+                      >
+                        + Add Row
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-link btn-sm p-0 text-primary fs-12 text-decoration-none fw-semibold"
+                        onClick={() => setShowInlineVendorModal(true)}
+                        title="Create a new vendor in Vendor Master"
+                      >
+                        + Add Another Vendor
+                      </button>
+                    </div>
                   </div>
                   <div className="d-flex flex-column gap-2">
                     {brandForm.vendors.map((v, i) => {
@@ -1215,6 +1274,24 @@ export default function ThreadMasterView() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Inline Modal: Vendor Master Creation */}
+      {showInlineVendorModal && (
+        <VendorMasterView
+          vendors={masterVendors}
+          isInline={true}
+          onSaveVendor={(newVendor) => {
+            handleNewVendorCreatedFromMaster(newVendor);
+          }}
+          onCloseInline={(savedVendor) => {
+            if (savedVendor) {
+              handleNewVendorCreatedFromMaster(savedVendor);
+            } else {
+              setShowInlineVendorModal(false);
+            }
+          }}
+        />
       )}
 
     </div>

@@ -15399,6 +15399,32 @@
     const [searchQuery, setSearchQuery] = (0, import_react3.useState)("");
     const [statusFilter, setStatusFilter] = (0, import_react3.useState)("All");
     const [priorityFilter, setPriorityFilter] = (0, import_react3.useState)("All");
+    const [colFilters, setColFilters] = (0, import_react3.useState)({
+      id: "",
+      style: "",
+      orderDate: "",
+      expectedDelivery: "",
+      totalPcs: "",
+      fabricGreige: "",
+      priority: "",
+      status: ""
+    });
+    const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== "All" || priorityFilter !== "All" || Object.values(colFilters).some((v) => Boolean(String(v || "").trim()));
+    const clearAllFilters = () => {
+      setSearchQuery("");
+      setStatusFilter("All");
+      setPriorityFilter("All");
+      setColFilters({
+        id: "",
+        style: "",
+        orderDate: "",
+        expectedDelivery: "",
+        totalPcs: "",
+        fabricGreige: "",
+        priority: "",
+        status: ""
+      });
+    };
     (0, import_react3.useEffect)(() => {
       if (propOrders && propOrders.length > 0) {
         setOrders(propOrders);
@@ -15420,7 +15446,15 @@
       const effectiveStatus = o.status || "Confirmed";
       const matchesStatus = statusFilter === "All" || effectiveStatus === statusFilter;
       const matchesPriority = priorityFilter === "All" || o.priority === priorityFilter;
-      return matchesSearch && matchesStatus && matchesPriority;
+      const oId = String(o.id || "").toLowerCase();
+      const oStyle = `${o.styleName || ""} ${o.sizeSeriesName || ""}`.toLowerCase();
+      const oDate = String(o.orderDate || "");
+      const oDeliv = String(o.expectedDelivery || "");
+      const oPcs = String(o.totalGarments || 0);
+      const oGreige = String(o.totalFabricGreige || "");
+      const oPrio = String(o.priority || "");
+      const matchesCol = (!colFilters.id || oId.includes(colFilters.id.toLowerCase())) && (!colFilters.style || oStyle.includes(colFilters.style.toLowerCase())) && (!colFilters.orderDate || oDate.includes(colFilters.orderDate)) && (!colFilters.expectedDelivery || oDeliv.includes(colFilters.expectedDelivery)) && (!colFilters.totalPcs || oPcs.includes(colFilters.totalPcs.trim())) && (!colFilters.fabricGreige || oGreige.includes(colFilters.fabricGreige.trim())) && (!colFilters.priority || oPrio === colFilters.priority) && (!colFilters.status || effectiveStatus === colFilters.status);
+      return matchesSearch && matchesStatus && matchesPriority && matchesCol;
     });
     return /* @__PURE__ */ import_react3.default.createElement("div", { className: "p-4" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2" }, /* @__PURE__ */ import_react3.default.createElement("div", null, /* @__PURE__ */ import_react3.default.createElement("h4", { className: "fw-bold text-dark mb-1 d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "ti ti-shopping-bag text-primary" }), " Sales Orders & Styles"), /* @__PURE__ */ import_react3.default.createElement("p", { className: "text-muted small mb-0" }, "Route 1: Manage customer orders, size-wise matrices, fabric BOM and procurement basket")), /* @__PURE__ */ import_react3.default.createElement("button", { className: "btn btn-primary d-flex align-items-center gap-2 rounded-3 px-4 fw-semibold shadow-sm", onClick: onNewOrder }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "ti ti-plus" }), " Create New Sales Order")), /* @__PURE__ */ import_react3.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 p-3 mb-4" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "row g-3 align-items-center" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-5" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "input-group" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "input-group-text bg-white border-end-0 text-muted" }, /* @__PURE__ */ import_react3.default.createElement("i", { className: "ti ti-search" })), /* @__PURE__ */ import_react3.default.createElement(
       "input",
@@ -15431,7 +15465,101 @@
         value: searchQuery,
         onChange: (e) => setSearchQuery(e.target.value)
       }
-    ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-3" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "form-select", value: statusFilter, onChange: (e) => setStatusFilter(e.target.value) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "All" }, "All Statuses"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Draft" }, "Draft"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Pending Confirmation" }, "Pending Confirmation"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Confirmed" }, "Confirmed"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "In Production" }, "In Production"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Completed" }, "Completed"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-3" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "form-select", value: priorityFilter, onChange: (e) => setPriorityFilter(e.target.value) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "All" }, "All Priorities"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Normal" }, "Normal Priority"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "High" }, "High Priority"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Urgent" }, "Urgent"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-1 text-end" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "badge bg-light text-secondary border p-2 rounded-3" }, filteredOrders.length, " Orders")))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 overflow-hidden" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react3.default.createElement("table", { className: "table table-hover align-middle mb-0" }, /* @__PURE__ */ import_react3.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react3.default.createElement("tr", null, /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "ORDER ID"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "STYLE NAME"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "ORDER DATE"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "EXPECTED DELIVERY"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "TOTAL PCS"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "FABRIC GREIGE"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-center" }, "PRIORITY"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-center" }, "STATUS"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-end" }, "ACTIONS"))), /* @__PURE__ */ import_react3.default.createElement("tbody", null, filteredOrders.map((ord) => {
+    ))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-3" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "form-select", value: statusFilter, onChange: (e) => setStatusFilter(e.target.value) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "All" }, "All Statuses"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Draft" }, "Draft"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Pending Confirmation" }, "Pending Confirmation"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Confirmed" }, "Confirmed"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "In Production" }, "In Production"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Completed" }, "Completed"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-3" }, /* @__PURE__ */ import_react3.default.createElement("select", { className: "form-select", value: priorityFilter, onChange: (e) => setPriorityFilter(e.target.value) }, /* @__PURE__ */ import_react3.default.createElement("option", { value: "All" }, "All Priorities"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Normal" }, "Normal Priority"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "High" }, "High Priority"), /* @__PURE__ */ import_react3.default.createElement("option", { value: "Urgent" }, "Urgent"))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "col-md-1 text-end d-flex align-items-center justify-content-end gap-2" }, hasActiveFilters && /* @__PURE__ */ import_react3.default.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: clearAllFilters,
+        className: "btn btn-outline-danger btn-xs px-2 py-1 fw-semibold d-flex align-items-center gap-1 text-nowrap",
+        title: "Clear all filters"
+      },
+      /* @__PURE__ */ import_react3.default.createElement("i", { className: "ti ti-filter-off fs-13" }),
+      /* @__PURE__ */ import_react3.default.createElement("span", null, "Clear")
+    ), /* @__PURE__ */ import_react3.default.createElement("span", { className: "badge bg-light text-secondary border p-2 rounded-3 text-nowrap" }, filteredOrders.length, " Orders")))), /* @__PURE__ */ import_react3.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 overflow-hidden" }, /* @__PURE__ */ import_react3.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react3.default.createElement("table", { className: "table table-hover align-middle mb-0" }, /* @__PURE__ */ import_react3.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react3.default.createElement("tr", { style: { background: "#f8fafc", borderBottom: "1px solid #e2e8f0" } }, /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "ORDER ID"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "text",
+        className: "form-control form-control-sm bg-white px-2",
+        style: { fontSize: "11px" },
+        placeholder: "e.g. RD-2612...",
+        value: colFilters.id,
+        onChange: (e) => setColFilters({ ...colFilters, id: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "STYLE NAME"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "text",
+        className: "form-control form-control-sm bg-white px-2",
+        style: { fontSize: "11px" },
+        placeholder: "Style name...",
+        value: colFilters.style,
+        onChange: (e) => setColFilters({ ...colFilters, style: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "ORDER DATE"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "date",
+        className: "form-control form-control-sm bg-white px-1.5",
+        style: { fontSize: "11px" },
+        value: colFilters.orderDate,
+        onChange: (e) => setColFilters({ ...colFilters, orderDate: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "EXPECTED DELIVERY"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "date",
+        className: "form-control form-control-sm bg-white px-1.5",
+        style: { fontSize: "11px" },
+        value: colFilters.expectedDelivery,
+        onChange: (e) => setColFilters({ ...colFilters, expectedDelivery: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "TOTAL PCS"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "text",
+        className: "form-control form-control-sm bg-white px-2",
+        style: { fontSize: "11px" },
+        placeholder: "e.g. 2600",
+        value: colFilters.totalPcs,
+        onChange: (e) => setColFilters({ ...colFilters, totalPcs: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block", style: { fontSize: "10px" } }, "FABRIC GREIGE"), /* @__PURE__ */ import_react3.default.createElement(
+      "input",
+      {
+        type: "text",
+        className: "form-control form-control-sm bg-white px-2",
+        style: { fontSize: "11px" },
+        placeholder: "e.g. 4523",
+        value: colFilters.fabricGreige,
+        onChange: (e) => setColFilters({ ...colFilters, fabricGreige: e.target.value })
+      }
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block text-center", style: { fontSize: "10px" } }, "PRIORITY"), /* @__PURE__ */ import_react3.default.createElement(
+      "select",
+      {
+        className: "form-select form-select-sm bg-white fw-medium px-2",
+        style: { fontSize: "11px" },
+        value: colFilters.priority,
+        onChange: (e) => setColFilters({ ...colFilters, priority: e.target.value })
+      },
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "All Priorities"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Normal" }, "Normal"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "High" }, "High"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Urgent" }, "Urgent")
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" } }, /* @__PURE__ */ import_react3.default.createElement("label", { className: "form-label text-secondary fw-semibold mb-1 d-block text-center", style: { fontSize: "10px" } }, "STATUS"), /* @__PURE__ */ import_react3.default.createElement(
+      "select",
+      {
+        className: "form-select form-select-sm bg-white fw-medium px-2",
+        style: { fontSize: "11px" },
+        value: colFilters.status,
+        onChange: (e) => setColFilters({ ...colFilters, status: e.target.value })
+      },
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "" }, "All Statuses"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Draft" }, "Draft"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Pending Confirmation" }, "Pending Confirmation"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Confirmed" }, "Confirmed"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "In Production" }, "In Production"),
+      /* @__PURE__ */ import_react3.default.createElement("option", { value: "Completed" }, "Completed")
+    )), /* @__PURE__ */ import_react3.default.createElement("th", { style: { padding: "8px 6px", fontWeight: "normal" }, className: "text-end" })), /* @__PURE__ */ import_react3.default.createElement("tr", null, /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "ORDER ID"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "STYLE NAME"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "ORDER DATE"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "EXPECTED DELIVERY"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "TOTAL PCS"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold" }, "FABRIC GREIGE"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-center" }, "PRIORITY"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-center" }, "STATUS"), /* @__PURE__ */ import_react3.default.createElement("th", { className: "py-3 px-3 text-muted small fw-bold text-end" }, "ACTIONS"))), /* @__PURE__ */ import_react3.default.createElement("tbody", null, filteredOrders.map((ord) => {
       const isInitialDraft = ord.status === "Draft" && !ord.hasProceededToNextStep;
       const isPending = ord.status === "Pending Confirmation";
       const isConfirmed = ord.status === "Confirmed" || ord.stage === "Confirmed";
@@ -22019,6 +22147,7 @@
     }, [addedAccessories]);
     const [accessorySearchQuery, setAccessorySearchQuery] = (0, import_react7.useState)("");
     const [activeCategory, setActiveCategory] = (0, import_react7.useState)("");
+    const [selectedCategories, setSelectedCategories] = (0, import_react7.useState)([]);
     const [selectedBomArticle, setSelectedBomArticle] = (0, import_react7.useState)("");
     const [editingAccessoryIds, setEditingAccessoryIds] = (0, import_react7.useState)({});
     const formatDateWithTime = (dateStr) => {
@@ -22082,6 +22211,10 @@
       if (!activeCategory) return null;
       return ACCESSORY_CATEGORIES2.find((c) => matchesCategory2(c.id, activeCategory)) || null;
     }, [ACCESSORY_CATEGORIES2, activeCategory]);
+    const activeCategoryObjs = (0, import_react7.useMemo)(() => {
+      if (!selectedCategories || selectedCategories.length === 0) return [];
+      return ACCESSORY_CATEGORIES2.filter((c) => selectedCategories.some((cid) => matchesCategory2(cid, c.id)));
+    }, [ACCESSORY_CATEGORIES2, selectedCategories]);
     const availableArticleColors = (0, import_react7.useMemo)(() => {
       const cols = [];
       (order?.customerOrders || []).forEach((co) => {
@@ -22297,24 +22430,11 @@
             };
           }
           if (isAllColoursRow) {
-            const custom = { ...r.customized || {} };
-            delete custom[field];
             return {
               ...r,
               [field]: finalValue,
-              ...field === "bufferPct" ? { _userEditedBuffer: true } : {},
-              customized: custom
+              ...field === "bufferPct" ? { _userEditedBuffer: true } : {}
             };
-          }
-          if (rowIndex === 0) {
-            const isCustomized = r.customized ? Boolean(r.customized[field]) : r[field] !== void 0 && r[field] !== "" && r[field] !== currentRows[0]?.[field];
-            if (!isCustomized) {
-              return {
-                ...r,
-                [field]: finalValue,
-                ...field === "bufferPct" ? { _userEditedBuffer: true } : {}
-              };
-            }
           }
           return r;
         });
@@ -23514,8 +23634,12 @@
       const k = `${grp.articleName}___${grp.fabricQuality || ""}___${grp.role || ""}`;
       const stored = groupSelectedWidths[k];
       if (!isConsumptionEditing) {
-        if (groupPoWidths[k] && groupPoWidths[k] !== "\u2014") {
-          return [groupPoWidths[k]];
+        const poValSaved = groupPoWidths[k];
+        if (Array.isArray(poValSaved) && poValSaved.length > 0) {
+          return poValSaved.filter((w) => w && w !== "\u2014");
+        }
+        if (typeof poValSaved === "string" && poValSaved && poValSaved !== "\u2014") {
+          return [poValSaved];
         }
         if (Array.isArray(stored) && stored.length > 0) {
           return [stored[0]];
@@ -23528,28 +23652,39 @@
       if (Array.isArray(stored) && stored.length > 0) {
         return stored;
       }
-      if (groupPoWidths[k] && groupPoWidths[k] !== "\u2014") {
-        return [groupPoWidths[k]];
+      const poVal = groupPoWidths[k];
+      if (Array.isArray(poVal) && poVal.length > 0) {
+        return poVal.filter(Boolean);
+      }
+      if (typeof poVal === "string" && poVal && poVal !== "\u2014") {
+        return [poVal];
       }
       if (grp.width && grp.width !== "\u2014" && (options.length === 0 || options.includes(grp.width))) {
         return [grp.width];
       }
       return [];
     };
-    const getPOWidthForGroup = (grp) => {
+    const getPOWidthsForGroup = (grp) => {
       const k = `${grp.articleName}___${grp.fabricQuality || ""}___${grp.role || ""}`;
-      if (groupPoWidths[k]) {
-        return groupPoWidths[k];
-      }
-      return "";
+      const val = groupPoWidths[k];
+      if (Array.isArray(val)) return val.filter((w) => w && w !== "\u2014");
+      if (typeof val === "string" && val && val !== "\u2014") return [val];
+      return [];
+    };
+    const getPOWidthForGroup = (grp) => {
+      const list = getPOWidthsForGroup(grp);
+      return list[0] || "";
     };
     const handleSetPOWidthForGroup = (artName, fabricQuality, role, targetWidth) => {
       const cleanWidth = targetWidth === "\u2014" ? "" : targetWidth;
       const k = `${artName}___${fabricQuality || ""}___${role || ""}`;
-      const nextPoWidth = groupPoWidths[k] === cleanWidth ? "" : cleanWidth;
+      const existing = groupPoWidths[k];
+      const curList = Array.isArray(existing) ? existing.filter((w) => w && w !== "\u2014") : typeof existing === "string" && existing && existing !== "\u2014" ? [existing] : [];
+      const nextPoList = cleanWidth ? curList.includes(cleanWidth) ? curList.filter((w) => w !== cleanWidth) : [...curList, cleanWidth] : [];
+      const nextPoWidth = nextPoList[0] || "";
       const nextGroupPoWidths = {
         ...groupPoWidths,
-        [k]: nextPoWidth
+        [k]: nextPoList
       };
       setGroupPoWidths(nextGroupPoWidths);
       let nextGroupSelectedWidths = groupSelectedWidths;
@@ -23638,13 +23773,14 @@
           return nextRates;
         });
       }
-      const curPO = groupPoWidths[k] || "";
-      let newPO = curPO;
-      if (curPO && !nextList.includes(curPO)) {
-        newPO = "";
+      const rawCurPO = groupPoWidths[k];
+      const curPOList = Array.isArray(rawCurPO) ? rawCurPO.filter((w) => w && w !== "\u2014") : typeof rawCurPO === "string" && rawCurPO && rawCurPO !== "\u2014" ? [rawCurPO] : [];
+      const filteredPOList = curPOList.filter((w) => nextList.includes(w));
+      const newPO = filteredPOList[0] || "";
+      if (filteredPOList.length !== curPOList.length) {
         setGroupPoWidths((prev) => ({
           ...prev,
-          [k]: ""
+          [k]: filteredPOList
         }));
       }
       const rateKey = `${artName}___${fabricQuality || ""}___${role || ""}___${newPO}`;
@@ -24890,7 +25026,7 @@
               border: "1px solid #cbd5e1"
             }
           },
-          /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Article"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Fabric"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Colour"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Width", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(in)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Rate", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9/m)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Dyed", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Shrink %"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Greige", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Pcs"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Dyed"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Greige"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Fabric", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#166534", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center", backgroundColor: "#f0fdf4" } }, "Select for PO", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#15803d" } }, "(Print / Process PO)")))),
+          /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Article"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Fabric"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Colour"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Width", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(in)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Dyed", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Shrink %"), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Greige", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Pcs"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Dyed"), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Greige"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Rate", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9/m)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Amount", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#166534", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center", backgroundColor: "#f0fdf4" } }, "Select for PO", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#15803d" } }, "(Print / Process PO)")))),
           /* @__PURE__ */ import_react7.default.createElement("tbody", null, articleSections.map((section) => {
             let isFirstRowOfArticle = true;
             return section.fabricGroups.map((group, gIdx) => {
@@ -25080,8 +25216,8 @@
                         },
                         /* @__PURE__ */ import_react7.default.createElement("span", null, "Select \u25BE")
                       ) : selectedWidths.map((w) => {
-                        const currentPoWidth = getPOWidthForGroup(group, selectedWidths);
-                        const isPoW = currentPoWidth === w;
+                        const currentPoWidths = getPOWidthsForGroup(group);
+                        const isPoW = currentPoWidths.includes(w);
                         return /* @__PURE__ */ import_react7.default.createElement(
                           "div",
                           {
@@ -25142,8 +25278,8 @@
                         },
                         "\u2014"
                       ) : selectedWidths.map((w) => {
-                        const currentPoWidth = getPOWidthForGroup(group, selectedWidths);
-                        const isPoW = currentPoWidth === w;
+                        const currentPoWidths = getPOWidthsForGroup(group);
+                        const isPoW = currentPoWidths.includes(w);
                         return /* @__PURE__ */ import_react7.default.createElement(
                           "div",
                           {
@@ -25176,74 +25312,6 @@
                       }))
                     );
                   })(),
-                  isFirstRow && /* @__PURE__ */ import_react7.default.createElement(
-                    "td",
-                    {
-                      rowSpan: group.rows.length,
-                      style: {
-                        verticalAlign: "middle",
-                        textAlign: "center",
-                        padding: "4px 3px",
-                        backgroundColor: "#ffffff"
-                      }
-                    },
-                    /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
-                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
-                      const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
-                      const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
-                      const parsedRate = parseFloat(rawRateVal);
-                      return isConsumptionEditing ? /* @__PURE__ */ import_react7.default.createElement(
-                        "input",
-                        {
-                          key: w || `rate_${wIdx}`,
-                          type: "number",
-                          step: "0.5",
-                          min: "0",
-                          className: "form-control form-control-sm text-center font-monospace no-spinner",
-                          style: {
-                            width: "46px",
-                            height: "25px",
-                            border: "1.5px solid #2563eb",
-                            backgroundColor: "#ffffff",
-                            borderRadius: "2px",
-                            fontSize: "11.5px",
-                            fontWeight: 700,
-                            color: "#0f172a",
-                            padding: "1px 2px"
-                          },
-                          placeholder: "0",
-                          value: rawRateVal,
-                          onChange: (e) => {
-                            const val = e.target.value;
-                            setCustomMarketRates((prev) => ({
-                              ...prev,
-                              [mRateKey]: val,
-                              [fallbackMRateKey]: val
-                            }));
-                          },
-                          title: w ? `Rate per meter for ${w} width` : "Rate per meter"
-                        }
-                      ) : /* @__PURE__ */ import_react7.default.createElement(
-                        "div",
-                        {
-                          key: w || `rate_${wIdx}`,
-                          className: "d-inline-flex align-items-center justify-content-center font-monospace",
-                          style: {
-                            minWidth: "52px",
-                            height: "26px",
-                            padding: "1px 5px",
-                            borderRadius: "2px",
-                            backgroundColor: "#ffffff",
-                            color: "#0f172a",
-                            border: "1.5px solid #2563eb",
-                            fontSize: "12px",
-                            fontWeight: 700
-                          }
-                        },
-                        !isNaN(parsedRate) && parsedRate > 0 ? `\u20B9${parsedRate.toFixed(2)}` : "\u2014"
-                      );
-                    }))
-                  ),
                   isFirstRow && /* @__PURE__ */ import_react7.default.createElement(
                     "td",
                     {
@@ -25333,7 +25401,7 @@
                       group.shrinkPct ? `${group.shrinkPct}%` : "0%"
                     ))))
                   ),
-                  /* @__PURE__ */ import_react7.default.createElement(
+                  showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement(
                     "td",
                     {
                       style: {
@@ -25343,11 +25411,14 @@
                       }
                     },
                     /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      if (isDyedSourced) {
+                        return /* @__PURE__ */ import_react7.default.createElement("div", { key: w || `greige_${wIdx}`, style: { height: "25px", display: "flex", alignItems: "center" } }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted font-monospace", style: { fontSize: "13px" } }, "\u2014"));
+                      }
                       const rateKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}___${w}`;
                       const storedRate = widthDyedRates[rateKey];
                       const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === w && group.dyedRate ? parseFloat(group.dyedRate) : w === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
                       const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                      const wGreigePerPc = wDyedVal > 0 ? isDyedSourced ? wDyedVal : wDyedVal * (1 + shrinkPct / 100) : 0;
+                      const wGreigePerPc = wDyedVal > 0 ? wDyedVal * (1 + shrinkPct / 100) : 0;
                       return /* @__PURE__ */ import_react7.default.createElement(
                         "div",
                         {
@@ -25436,7 +25507,7 @@
                       );
                     }))
                   ),
-                  /* @__PURE__ */ import_react7.default.createElement(
+                  showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement(
                     "td",
                     {
                       style: {
@@ -25446,11 +25517,14 @@
                       }
                     },
                     /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      if (isDyedSourced) {
+                        return /* @__PURE__ */ import_react7.default.createElement("div", { key: w || `totgreige_${wIdx}`, style: { height: "25px", display: "flex", alignItems: "center" } }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted font-monospace", style: { fontSize: "13px" } }, "\u2014"));
+                      }
                       const rateKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}___${w}`;
                       const storedRate = widthDyedRates[rateKey];
                       const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === w && group.dyedRate ? parseFloat(group.dyedRate) : w === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
                       const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                      const wGreigePerPc = wDyedVal > 0 ? isDyedSourced ? wDyedVal : wDyedVal * (1 + shrinkPct / 100) : 0;
+                      const wGreigePerPc = wDyedVal > 0 ? wDyedVal * (1 + shrinkPct / 100) : 0;
                       const wTotalGreige = wGreigePerPc > 0 && pcs > 0 ? wGreigePerPc * pcs : 0;
                       return /* @__PURE__ */ import_react7.default.createElement(
                         "div",
@@ -25474,6 +25548,74 @@
                       );
                     }))
                   ),
+                  isFirstRow && /* @__PURE__ */ import_react7.default.createElement(
+                    "td",
+                    {
+                      rowSpan: group.rows.length,
+                      style: {
+                        verticalAlign: "middle",
+                        textAlign: "center",
+                        padding: "4px 3px",
+                        backgroundColor: "#ffffff"
+                      }
+                    },
+                    /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
+                      const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
+                      const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
+                      const parsedRate = parseFloat(rawRateVal);
+                      return isConsumptionEditing ? /* @__PURE__ */ import_react7.default.createElement(
+                        "input",
+                        {
+                          key: w || `rate_${wIdx}`,
+                          type: "number",
+                          step: "0.5",
+                          min: "0",
+                          className: "form-control form-control-sm text-center font-monospace no-spinner",
+                          style: {
+                            width: "46px",
+                            height: "25px",
+                            border: "1.5px solid #2563eb",
+                            backgroundColor: "#ffffff",
+                            borderRadius: "2px",
+                            fontSize: "11.5px",
+                            fontWeight: 700,
+                            color: "#0f172a",
+                            padding: "1px 2px"
+                          },
+                          placeholder: "0",
+                          value: rawRateVal,
+                          onChange: (e) => {
+                            const val = e.target.value;
+                            setCustomMarketRates((prev) => ({
+                              ...prev,
+                              [mRateKey]: val,
+                              [fallbackMRateKey]: val
+                            }));
+                          },
+                          title: w ? `Rate per meter for ${w} width` : "Rate per meter"
+                        }
+                      ) : /* @__PURE__ */ import_react7.default.createElement(
+                        "div",
+                        {
+                          key: w || `rate_${wIdx}`,
+                          className: "d-inline-flex align-items-center justify-content-center font-monospace",
+                          style: {
+                            minWidth: "52px",
+                            height: "26px",
+                            padding: "1px 5px",
+                            borderRadius: "2px",
+                            backgroundColor: "#ffffff",
+                            color: "#0f172a",
+                            border: "1.5px solid #2563eb",
+                            fontSize: "12px",
+                            fontWeight: 700
+                          }
+                        },
+                        !isNaN(parsedRate) && parsedRate > 0 ? `\u20B9${parsedRate.toFixed(2)}` : "\u2014"
+                      );
+                    }))
+                  ),
                   /* @__PURE__ */ import_react7.default.createElement(
                     "td",
                     {
@@ -25488,13 +25630,11 @@
                       const storedRate = widthDyedRates[rateKey];
                       const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === w && group.dyedRate ? parseFloat(group.dyedRate) : w === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
                       const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                      const wGreigePerPc = wDyedVal > 0 ? isDyedSourced ? wDyedVal : wDyedVal * (1 + shrinkPct / 100) : 0;
-                      const wTotalMtrs = wGreigePerPc > 0 && pcs > 0 ? wGreigePerPc * pcs : 0;
                       const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
                       const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
                       const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
                       const parsedRate = parseFloat(rawRateVal);
-                      const totalFabricCost = !isNaN(parsedRate) && parsedRate > 0 && wTotalMtrs > 0 ? wTotalMtrs * parsedRate : 0;
+                      const amountCost = !isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0 ? parsedRate * wDyedVal : 0;
                       return /* @__PURE__ */ import_react7.default.createElement(
                         "div",
                         {
@@ -25505,20 +25645,20 @@
                             height: "25px",
                             padding: "0 4px",
                             borderRadius: "2px",
-                            backgroundColor: totalFabricCost > 0 ? "#f0fdf4" : "#ffffff",
-                            color: totalFabricCost > 0 ? "#166534" : "#64748b",
-                            border: totalFabricCost > 0 ? "1.5px solid #16a34a" : "1px solid #cbd5e1",
+                            backgroundColor: amountCost > 0 ? "#f0fdf4" : "#ffffff",
+                            color: amountCost > 0 ? "#166534" : "#64748b",
+                            border: amountCost > 0 ? "1.5px solid #16a34a" : "1px solid #cbd5e1",
                             fontSize: "11.5px",
                             fontWeight: 700
                           },
-                          title: w ? `Total fabric cost for ${w} width` : "Total fabric cost"
+                          title: w ? `Amount (Rate \xD7 Dyed Avg) for ${w} width` : "Amount (Rate \xD7 Dyed Avg)"
                         },
-                        totalFabricCost > 0 ? `\u20B9${totalFabricCost.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00"
+                        amountCost > 0 ? `\u20B9${amountCost.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00"
                       );
                     }))
                   ),
                   isFirstRow && (() => {
-                    const currentPoWidth = getPOWidthForGroup(group, selectedWidths);
+                    const currentPoWidths = getPOWidthsForGroup(group);
                     return /* @__PURE__ */ import_react7.default.createElement(
                       "td",
                       {
@@ -25532,7 +25672,7 @@
                         }
                       },
                       /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
-                        const isPoW = currentPoWidth === w;
+                        const isPoW = currentPoWidths.includes(w);
                         if (!w) {
                           return /* @__PURE__ */ import_react7.default.createElement("div", { key: `no_w_${wIdx}`, className: "text-muted font-monospace", style: { height: "26px", display: "flex", alignItems: "center" } }, "\u2014");
                         }
@@ -25599,9 +25739,8 @@
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
-            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
-            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
+            showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center py-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex justify-content-center" }, /* @__PURE__ */ import_react7.default.createElement(
               "div",
               {
@@ -25654,7 +25793,7 @@
               },
               fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalDyed || 0 : 0), 0) > 0 ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalDyed || 0 : 0), 0).toFixed(2)}m` : "0.00m"
             ))),
-            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center py-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex justify-content-center" }, /* @__PURE__ */ import_react7.default.createElement(
+            showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center py-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex justify-content-center" }, /* @__PURE__ */ import_react7.default.createElement(
               "div",
               {
                 className: "d-inline-flex align-items-center justify-content-center font-monospace fw-bold",
@@ -25671,6 +25810,7 @@
               },
               fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalGreige || 0 : 0), 0) > 0 ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? fs.totalGreige || 0 : 0), 0).toFixed(2)}m` : "0.00m"
             ))),
+            /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014"),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center py-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex justify-content-center" }, /* @__PURE__ */ import_react7.default.createElement(
               "div",
               {
@@ -25687,8 +25827,27 @@
                 }
               },
               (() => {
-                const totalCostSum = (rateCalculations || []).filter((rc) => rc.isSelected).reduce((sum, rc) => sum + (rc.totalCost || 0), 0);
-                return totalCostSum > 0 ? `\u20B9${totalCostSum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00";
+                let amountSum = 0;
+                articleSections.forEach((sec) => {
+                  (sec.fabricGroups || []).forEach((grp) => {
+                    const wOptions = getFabricMasterWidths(grp.fabricQuality, grp.width);
+                    const gWidths = getSelectedWidthsForGroup(grp, wOptions);
+                    const poW = getPOWidthForGroup(grp, gWidths);
+                    const targetW = poW || (gWidths.length > 0 ? gWidths[0] : grp.width || "");
+                    const rateKey = `${grp.articleName}___${grp.fabricQuality || ""}___${grp.role || ""}___${targetW}`;
+                    const storedRate = widthDyedRates[rateKey];
+                    const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : grp.width === targetW && grp.dyedRate ? parseFloat(grp.dyedRate) : targetW === "" && grp.dyedRate ? parseFloat(grp.dyedRate) : 0;
+                    const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                    const mRateKey = `${grp.articleName}_${grp.fabricQuality || ""}_${targetW}`;
+                    const fallbackMRateKey = `${grp.fabricQuality || ""}_${targetW}`;
+                    const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
+                    const parsedRate = parseFloat(rawRateVal);
+                    if (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0) {
+                      amountSum += parsedRate * wDyedVal * ((grp.rows || []).length || 1);
+                    }
+                  });
+                });
+                return amountSum > 0 ? `\u20B9${amountSum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00";
               })()
             ))),
             /* @__PURE__ */ import_react7.default.createElement("td", { className: "text-center text-muted small py-2" }, "\u2014")
@@ -25912,59 +26071,6 @@
         },
         co.customerName
       )))),
-      orderArticles.length > 0 && /* @__PURE__ */ import_react7.default.createElement(
-        "div",
-        {
-          className: "p-3.5 rounded-3 mb-3 border shadow-xs",
-          style: {
-            backgroundColor: "#f8fafc",
-            borderColor: "#cbd5e1"
-          }
-        },
-        /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2.5 pb-2 border-bottom", style: { borderColor: "#e2e8f0" } }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "badge rounded-pill px-2.5 py-1 text-white fw-bold", style: { fontSize: "11px", backgroundColor: "#2e37a4" } }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-hanger me-1" }), "Article Selection"), /* @__PURE__ */ import_react7.default.createElement("span", { className: "fw-bold text-dark", style: { fontSize: "14px" } }, "Select Article to Configure Accessories")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-2" }, selectedBomArticle ? /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill bg-white border", style: { borderColor: "#c7d2fe" } }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted small", style: { fontSize: "11.5px" } }, "Configuring for:"), /* @__PURE__ */ import_react7.default.createElement("span", { className: "badge rounded-pill px-2.5 py-1 fw-bold text-white", style: { backgroundColor: "#2e37a4", fontSize: "12px" } }, selectedBomArticle)) : /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted small fst-italic", style: { fontSize: "12px" } }, "\u{1F449} Click an article below to select it"))),
-        /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center flex-wrap gap-2.5" }, orderArticles.map((art) => {
-          const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || "");
-          const isDupatta = /dupatta|stole|scarf/i.test(art.name || "");
-          const defaultIcon = isBottom ? "\u{1F456}" : isDupatta ? "\u{1F9E3}" : "\u{1F458}";
-          const isSelected = Boolean(selectedBomArticle && selectedBomArticle.toLowerCase() === (art.name || "").toLowerCase());
-          const countForArt = addedAccessories.filter(
-            (item) => getCardSelectedArticles(item).some((a) => a.toLowerCase() === (art.name || "").toLowerCase())
-          ).length;
-          return /* @__PURE__ */ import_react7.default.createElement(
-            "button",
-            {
-              key: art.name,
-              type: "button",
-              className: `btn rounded-3 d-inline-flex align-items-center gap-2 px-3.5 py-2 transition-all fw-bold ${isSelected ? "shadow-sm" : "shadow-xs"}`,
-              style: {
-                fontSize: "13.5px",
-                backgroundColor: isSelected ? "#2e37a4" : "#ffffff",
-                color: isSelected ? "#ffffff" : "#334155",
-                border: isSelected ? "2px solid #2e37a4" : "1.5px solid #cbd5e1",
-                cursor: "pointer",
-                minHeight: "44px"
-              },
-              onClick: () => setSelectedBomArticle((prev) => prev === art.name ? "" : art.name)
-            },
-            /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "17px", lineHeight: 1 } }, art.icon || defaultIcon),
-            /* @__PURE__ */ import_react7.default.createElement("span", { style: { letterSpacing: "0.01em" } }, art.name),
-            /* @__PURE__ */ import_react7.default.createElement(
-              "span",
-              {
-                className: "badge rounded-pill ms-1",
-                style: {
-                  backgroundColor: isSelected ? "rgba(255,255,255,0.25)" : "#e2e8f0",
-                  color: isSelected ? "#ffffff" : "#475569",
-                  fontSize: "11px",
-                  padding: "3px 8px"
-                }
-              },
-              countForArt
-            ),
-            isSelected && /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-check ms-0.5", style: { fontSize: "14px" } })
-          );
-        }))
-      ),
       /* @__PURE__ */ import_react7.default.createElement(
         "div",
         {
@@ -25976,14 +26082,13 @@
           }
         },
         ACCESSORY_CATEGORIES2.map((cat) => {
-          const isActive = Boolean(activeCategory && matchesCategory2(activeCategory, cat.id));
-          const categoryItems = addedAccessories.filter((item) => matchesCategory2(item.category, cat.id));
+          const isActive = selectedCategories.some((cid) => matchesCategory2(cid, cat.id));
           return /* @__PURE__ */ import_react7.default.createElement(
             "button",
             {
               key: cat.id,
               type: "button",
-              className: `btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs ${isActive ? "fw-bold" : ""}`,
+              className: `btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs position-relative ${isActive ? "fw-bold" : ""}`,
               style: {
                 width: "100%",
                 height: "76px",
@@ -25995,8 +26100,31 @@
                 boxShadow: isActive ? "0 2px 8px rgba(46, 55, 164, 0.15)" : "none",
                 cursor: "pointer"
               },
-              onClick: () => setActiveCategory((prev) => prev === cat.id ? "" : cat.id)
+              onClick: () => {
+                setSelectedCategories((prev) => {
+                  const already = prev.some((cid) => matchesCategory2(cid, cat.id));
+                  const next = already ? prev.filter((cid) => !matchesCategory2(cid, cat.id)) : [...prev, cat.id];
+                  setActiveCategory(next.length > 0 ? next[next.length - 1] : "");
+                  return next;
+                });
+              }
             },
+            isActive && /* @__PURE__ */ import_react7.default.createElement(
+              "span",
+              {
+                className: "position-absolute d-inline-flex align-items-center justify-content-center rounded-circle",
+                style: {
+                  top: "5px",
+                  right: "5px",
+                  width: "16px",
+                  height: "16px",
+                  backgroundColor: "#2e37a4",
+                  color: "#ffffff",
+                  fontSize: "10px"
+                }
+              },
+              /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-check" })
+            ),
             /* @__PURE__ */ import_react7.default.createElement(
               "div",
               {
@@ -26047,14 +26175,14 @@
           /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap" } }, "+ New")
         )
       ),
-      activeCategoryObj ? /* @__PURE__ */ import_react7.default.createElement(import_react7.default.Fragment, null, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 mt-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react7.default.createElement(
+      activeCategoryObjs.length > 0 ? /* @__PURE__ */ import_react7.default.createElement("div", { className: "position-relative mb-4" }, activeCategoryObjs.map((catObj) => /* @__PURE__ */ import_react7.default.createElement("div", { key: catObj.id, className: "mb-3" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 mt-2" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react7.default.createElement(
         "div",
         {
           className: "rounded-circle d-flex align-items-center justify-content-center",
           style: { width: "26px", height: "26px", minWidth: "26px", backgroundColor: "#eef2ff", color: "#2563eb" }
         },
-        /* @__PURE__ */ import_react7.default.createElement("i", { className: activeCategoryObj.icon, style: { fontSize: "14px" } })
-      ), /* @__PURE__ */ import_react7.default.createElement("span", { className: "fw-bold text-dark", style: { fontSize: "14.5px" } }, activeCategoryObj.name), /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted", style: { fontSize: "12.5px" } }, activeCategoryObj?.varieties?.length > 0 ? "\u2014 click a variety to add:" : ""))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "position-relative d-flex flex-wrap align-items-center mb-4", style: { gap: "8px" } }, (activeCategoryObj?.varieties || []).length === 0 ? /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small py-2 px-3 rounded-3 d-flex align-items-center gap-2", style: { backgroundColor: "#f8fafc", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-info-circle text-primary", style: { fontSize: "16px" } }), /* @__PURE__ */ import_react7.default.createElement("span", null, "No accessories added in ", /* @__PURE__ */ import_react7.default.createElement("strong", null, activeCategoryObj?.name || activeCategory, " Master"), " yet. Add items in Accessories Master to select them here.")) : (activeCategoryObj?.varieties || []).map((v, vIdx) => /* @__PURE__ */ import_react7.default.createElement(
+        /* @__PURE__ */ import_react7.default.createElement("i", { className: catObj.icon, style: { fontSize: "14px" } })
+      ), /* @__PURE__ */ import_react7.default.createElement("span", { className: "fw-bold text-dark", style: { fontSize: "14.5px" } }, catObj.name), /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted", style: { fontSize: "12.5px" } }, catObj?.varieties?.length > 0 ? "\u2014 click a variety to add:" : ""))), /* @__PURE__ */ import_react7.default.createElement("div", { className: "position-relative d-flex flex-wrap align-items-center", style: { gap: "8px" } }, (catObj?.varieties || []).length === 0 ? /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small py-2 px-3 rounded-3 d-flex align-items-center gap-2", style: { backgroundColor: "#f8fafc", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-info-circle text-primary", style: { fontSize: "16px" } }), /* @__PURE__ */ import_react7.default.createElement("span", null, "No accessories added in ", /* @__PURE__ */ import_react7.default.createElement("strong", null, catObj?.name, " Master"), " yet. Add items in Accessories Master to select them here.")) : (catObj?.varieties || []).map((v, vIdx) => /* @__PURE__ */ import_react7.default.createElement(
         "button",
         {
           key: vIdx,
@@ -26073,10 +26201,11 @@
           },
           onClick: (e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            const containerRect = e.currentTarget.parentElement.getBoundingClientRect();
+            const containerRect = e.currentTarget.closest(".position-relative")?.parentElement?.getBoundingClientRect() || e.currentTarget.parentElement.getBoundingClientRect();
             setPopoverState({
-              catId: activeCategoryObj?.id || activeCategory,
+              catId: catObj.id,
               varName: v.name,
+              count: "1",
               x: rect.left - containerRect.left,
               y: rect.bottom - containerRect.top + 6
             });
@@ -26085,7 +26214,7 @@
         },
         /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-plus", style: { fontSize: "12px", fontWeight: "bold" } }),
         /* @__PURE__ */ import_react7.default.createElement("span", null, v.name)
-      )), popoverState && /* @__PURE__ */ import_react7.default.createElement(
+      ))))), popoverState && /* @__PURE__ */ import_react7.default.createElement(
         "div",
         {
           className: "position-absolute bg-white rounded-3 shadow-lg p-3",
@@ -26099,31 +26228,30 @@
           }
         },
         /* @__PURE__ */ import_react7.default.createElement("div", { className: "fw-bold text-dark small mb-2 text-center", style: { fontSize: "13px" } }, "How many to add?"),
-        /* @__PURE__ */ import_react7.default.createElement(
-          "div",
+        /* @__PURE__ */ import_react7.default.createElement("div", { className: "mb-2" }, /* @__PURE__ */ import_react7.default.createElement(
+          "input",
           {
-            style: {
-              display: "grid",
-              gridTemplateColumns: "repeat(5, 1fr)",
-              gap: "6px",
-              marginBottom: "10px"
-            }
-          },
-          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => /* @__PURE__ */ import_react7.default.createElement(
-            "button",
-            {
-              key: num,
-              type: "button",
-              className: "btn btn-sm btn-outline-secondary p-1 fw-bold transition-all",
-              style: { fontSize: "13px", borderRadius: "6px" },
-              onClick: () => {
-                handleAddMultipleAccessories(popoverState.catId, popoverState.varName, num);
+            type: "number",
+            min: "1",
+            max: "100",
+            autoFocus: true,
+            className: "form-control form-control-sm text-center fw-bold",
+            style: { fontSize: "13px", borderRadius: "6px" },
+            placeholder: "Type qty & press Enter",
+            value: popoverState.count ?? "1",
+            onChange: (e) => setPopoverState((prev) => ({ ...prev, count: e.target.value })),
+            onKeyDown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const qty = Math.max(1, parseInt(popoverState.count, 10) || 1);
+                handleAddMultipleAccessories(popoverState.catId, popoverState.varName, qty);
+                setPopoverState(null);
+              } else if (e.key === "Escape") {
                 setPopoverState(null);
               }
-            },
-            num
-          ))
-        ),
+            }
+          }
+        )),
         /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-center" }, /* @__PURE__ */ import_react7.default.createElement(
           "button",
           {
@@ -26134,27 +26262,13 @@
           },
           "Cancel"
         ))
-      ))) : /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small py-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-4", style: { backgroundColor: "#f8fafc", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "12.5px" } }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-hand-click text-primary", style: { fontSize: "15px" } }), /* @__PURE__ */ import_react7.default.createElement("span", null, "Click any category above (e.g. ", /* @__PURE__ */ import_react7.default.createElement("strong", null, "Buttons, Lace, Tassels, Thread"), ") to select and configure its varieties.")),
+      )) : /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small py-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-4", style: { backgroundColor: "#f8fafc", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "12.5px" } }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-hand-click text-primary", style: { fontSize: "15px" } }), /* @__PURE__ */ import_react7.default.createElement("span", null, "Click one or more categories above (e.g. ", /* @__PURE__ */ import_react7.default.createElement("strong", null, "Buttons, Lace, Tassels, Thread"), ") to select and configure varieties.")),
       (() => {
-        if (!selectedBomArticle) {
-          return /* @__PURE__ */ import_react7.default.createElement(
-            "div",
-            {
-              className: "rounded-3 p-4 text-center my-3",
-              style: {
-                border: "1.5px dashed #cbd5e1",
-                backgroundColor: "#f8fafc",
-                color: "#64748b"
-              }
-            },
-            /* @__PURE__ */ import_react7.default.createElement("div", { className: "small fw-medium" }, "Please select an article above (", /* @__PURE__ */ import_react7.default.createElement("strong", null, orderArticles.map((a) => a.name).join(", ") || "Kurta, Pant, Dupatta"), ") to configure its accessories.")
+        let categoryItems = [...addedAccessories];
+        if (selectedCategories.length > 0) {
+          categoryItems = categoryItems.filter(
+            (item) => selectedCategories.some((cid) => matchesCategory2(item.category, cid))
           );
-        }
-        let categoryItems = addedAccessories.filter(
-          (item) => getCardSelectedArticles(item).some((a) => a.toLowerCase() === selectedBomArticle.toLowerCase())
-        );
-        if (activeCategory) {
-          categoryItems = categoryItems.filter((item) => matchesCategory2(item.category, activeCategory));
         }
         if (accessorySearchQuery && accessorySearchQuery.trim()) {
           const q = accessorySearchQuery.toLowerCase().trim();
@@ -26638,6 +26752,7 @@
             });
             setCustomAccessoryCategories(updatedCats);
             setActiveCategory(clean);
+            setSelectedCategories((prev) => prev.some((cid) => matchesCategory2(cid, clean)) ? prev : [...prev, clean]);
             setShowNewCategoryModal(false);
           }
         },
@@ -26696,6 +26811,7 @@
           setMasterAccessories(getStoredAccessoriesMaster());
           if (newAcc?.category) {
             setActiveCategory(newAcc.category);
+            setSelectedCategories((prev) => prev.some((cid) => matchesCategory2(cid, newAcc.category)) ? prev : [...prev, newAcc.category]);
           }
           setShowNewAccessoryModal(false);
         },
@@ -41024,8 +41140,8 @@
       const selectedPO = purchaseOrders.find((p) => p.id === resolvedPoId) || currentPO;
       const firstPoItem = selectedPO?.items?.[0];
       const fabricItem = firstPoItem ? firstPoItem.fabricName || firstPoItem.fabricQuality : formData.fabricName || (fabrics[0]?.qualityName || "Fabric");
-      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "Natural";
-      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "#ffffff";
+      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "";
+      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "";
       const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || "";
       const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, "").trim() : formData.width || "44";
       const foldVal = firstPoItem?.fold !== void 0 && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, "").trim() : formData.fold || formData.fabricFolding || "100";
@@ -41152,8 +41268,8 @@
       const selectedPO = purchaseOrders.find((p) => p.id === resolvedPoId) || currentPO;
       const firstPoItem = selectedPO?.items?.[0];
       const fabricItem = firstPoItem ? firstPoItem.fabricName || firstPoItem.fabricQuality : formData.fabricName || (fabrics[0]?.qualityName || "Fabric");
-      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "Natural";
-      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "#ffffff";
+      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "";
+      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "";
       const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || "";
       const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, "").trim() : formData.width || "44";
       const foldVal = firstPoItem?.fold !== void 0 && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, "").trim() : formData.fold || formData.fabricFolding || "100";
@@ -41260,8 +41376,8 @@
       const selectedPO = purchaseOrders.find((p) => p.id === resolvedPoId) || currentPO;
       const firstPoItem = selectedPO?.items?.[0];
       const fabricItem = firstPoItem ? firstPoItem.fabricName || firstPoItem.fabricQuality : formData.fabricName || (fabrics[0]?.qualityName || "Fabric");
-      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "Natural";
-      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "#ffffff";
+      const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || "";
+      const colorHexVal = firstPoItem?.colorHex || formData.colorHex || "";
       const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || "";
       const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, "").trim() : formData.width || "44";
       const foldVal = firstPoItem?.fold !== void 0 && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, "").trim() : formData.fold || formData.fabricFolding || "100";
@@ -46537,16 +46653,24 @@
       }
     }
     let resolvedColor = "";
+    const defaultAutoColors = ["ivory", "natural", "grey / natural", "raw / greige", "greige (undyed)"];
     const poHasExplicitColor = matchingPoItem && (matchingPoItem.colorName || matchingPoItem.color);
-    const grnHasExplicitColor = linkedGrn?.colorName && linkedGrn.colorName !== "Ivory" || baleColor;
-    const qcHasExplicitColor = linkedQC?.colorName && linkedQC.colorName !== "Ivory" && linkedQC.colorName !== "White";
-    if (poHasExplicitColor) {
+    const isPoGreigeNoColor = Boolean(
+      matchingPoItem && !poHasExplicitColor && (String(matchingPoItem.fabricType || "").toLowerCase().includes("greige") || String(matchingPoItem.fabricType || "").toLowerCase().includes("raw"))
+    );
+    const grnColorClean = String(linkedGrn?.colorName || "").trim().toLowerCase();
+    const grnHasExplicitColor = linkedGrn?.colorName && !defaultAutoColors.includes(grnColorClean) || baleColor;
+    const qcColorClean = String(linkedQC?.colorName || "").trim().toLowerCase();
+    const qcHasExplicitColor = linkedQC?.colorName && !defaultAutoColors.includes(qcColorClean) && qcColorClean !== "white";
+    if (isPoGreigeNoColor) {
+      resolvedColor = "";
+    } else if (poHasExplicitColor) {
       resolvedColor = matchingPoItem.colorName || matchingPoItem.color;
     } else if (grnHasExplicitColor) {
-      resolvedColor = linkedGrn?.colorName || baleColor;
+      resolvedColor = baleColor || linkedGrn?.colorName;
     } else if (qcHasExplicitColor) {
       resolvedColor = linkedQC.colorName;
-    } else if (item.colorName && item.colorName !== "Ivory" && item.colorName !== "Greige (undyed)") {
+    } else if (item.colorName && !defaultAutoColors.includes(String(item.colorName).trim().toLowerCase())) {
       if (item.colorName.toLowerCase() === "white" && !poHasExplicitColor && !grnHasExplicitColor) {
         resolvedColor = "";
       } else {
@@ -46554,12 +46678,7 @@
       }
     }
     if (!resolvedColor) {
-      const lowerFab = fabricName.toLowerCase();
-      if (lowerFab.includes("grey") || lowerFab.includes("greige") || lowerFab.includes("raw") || lowerFab.includes("kora") || lowerFab.includes("undyed")) {
-        resolvedColor = "Raw / Greige";
-      } else {
-        resolvedColor = "";
-      }
+      resolvedColor = "";
     }
     const lowerColor = (resolvedColor || "").toLowerCase().trim();
     const masterColorMatch = (colors || []).find(
@@ -46786,7 +46905,7 @@
             display: "inline-block"
           }
         }
-      ), /* @__PURE__ */ import_react32.default.createElement("span", null, selectedGroup.colorName)) : /* @__PURE__ */ import_react32.default.createElement("span", { className: "badge bg-light text-secondary border px-2 py-0.5 fs-12 fw-medium rounded-2" }, "Raw / Greige (No color)"), selectedGroup.fabricId && /* @__PURE__ */ import_react32.default.createElement("span", { className: "badge bg-light text-secondary border px-2 py-0.5 fs-12 fw-medium rounded-2 ms-1" }, selectedGroup.fabricId)), /* @__PURE__ */ import_react32.default.createElement("p", { className: "text-secondary fs-13 mb-0" }, /* @__PURE__ */ import_react32.default.createElement("strong", null, selectedGroup.totalQty.toFixed(1), "m"), " currently available across ", selectedGroup.lots.length, " lot(s).")), /* @__PURE__ */ import_react32.default.createElement(
+      ), /* @__PURE__ */ import_react32.default.createElement("span", null, selectedGroup.colorName)) : /* @__PURE__ */ import_react32.default.createElement("span", { className: "text-muted" }, "\u2014"), selectedGroup.fabricId && /* @__PURE__ */ import_react32.default.createElement("span", { className: "badge bg-light text-secondary border px-2 py-0.5 fs-12 fw-medium rounded-2 ms-1" }, selectedGroup.fabricId)), /* @__PURE__ */ import_react32.default.createElement("p", { className: "text-secondary fs-13 mb-0" }, /* @__PURE__ */ import_react32.default.createElement("strong", null, selectedGroup.totalQty.toFixed(1), "m"), " currently available across ", selectedGroup.lots.length, " lot(s).")), /* @__PURE__ */ import_react32.default.createElement(
         "button",
         {
           type: "button",
@@ -46908,7 +47027,7 @@
             flexShrink: 0
           }
         }
-      ) : null, /* @__PURE__ */ import_react32.default.createElement("span", { className: "fw-medium text-dark" }, g.colorName)) : /* @__PURE__ */ import_react32.default.createElement("span", { className: "badge bg-light text-secondary border px-2 py-1 fs-11 rounded fw-medium" }, "Raw / Greige (No color)")),
+      ) : null, /* @__PURE__ */ import_react32.default.createElement("span", { className: "fw-medium text-dark" }, g.colorName)) : /* @__PURE__ */ import_react32.default.createElement("span", { className: "text-muted" }, "\u2014")),
       /* @__PURE__ */ import_react32.default.createElement("td", { className: "py-3 text-end" }, /* @__PURE__ */ import_react32.default.createElement("span", { className: "fw-bold text-dark fs-14" }, g.totalQty.toFixed(1), "m")),
       /* @__PURE__ */ import_react32.default.createElement("td", { className: "py-3 text-center" }, /* @__PURE__ */ import_react32.default.createElement("span", { className: "badge bg-light text-secondary border px-2.5 py-1 fs-11 rounded-pill fw-semibold" }, g.lots.length, " lot(s)")),
       /* @__PURE__ */ import_react32.default.createElement("td", { className: "pe-4 py-3 text-end text-muted" }, /* @__PURE__ */ import_react32.default.createElement("i", { className: "ti ti-chevron-right fs-16 text-secondary" }))
@@ -47932,7 +48051,7 @@
     const l = Number(reelLength) || 0;
     return n * l;
   }
-  function ThreadMasterView() {
+  function ThreadMasterView({ vendors: propVendors, onSaveVendor } = {}) {
     const [activeTab, setActiveTab] = (0, import_react35.useState)("qualities");
     const [qualities, setQualities] = (0, import_react35.useState)(() => loadLS(LS_QUALITIES, DEFAULT_QUALITIES));
     const [qualityInput, setQualityInput] = (0, import_react35.useState)("");
@@ -47956,6 +48075,7 @@
     });
     const [brandFormErr, setBrandFormErr] = (0, import_react35.useState)({});
     const [customVendorRows, setCustomVendorRows] = (0, import_react35.useState)({});
+    const [showInlineVendorModal, setShowInlineVendorModal] = (0, import_react35.useState)(false);
     const [masterVendors, setMasterVendors] = (0, import_react35.useState)(() => {
       try {
         const s = localStorage.getItem("raindrop_vendors_v1");
@@ -48168,6 +48288,46 @@
           rates: buildBrandRatesGrid(prev.rates || [], vendors)
         };
       });
+    };
+    const handleNewVendorCreatedFromMaster = (newVendor) => {
+      if (!newVendor) return;
+      const vName = newVendor.name || newVendor.vendorName || newVendor.companyName || "";
+      setMasterVendors((prev) => {
+        const exists = prev.some((item) => item.id === newVendor.id);
+        const next = exists ? prev.map((item) => item.id === newVendor.id ? newVendor : item) : [newVendor, ...prev];
+        try {
+          localStorage.setItem("raindrop_vendors_v1", JSON.stringify(next));
+          window.dispatchEvent(new Event("raindrop_vendors_updated"));
+        } catch (e) {
+        }
+        return next;
+      });
+      if (onSaveVendor) {
+        onSaveVendor(newVendor);
+      } else if (api2 && api2.saveVendor) {
+        api2.saveVendor(newVendor).catch((e) => console.warn("Vendor save sync error:", e));
+      }
+      if (vName) {
+        setBrandForm((prev) => {
+          const curVendors = Array.isArray(prev.vendors) ? [...prev.vendors] : [""];
+          const emptyIdx = curVendors.findIndex((v) => !String(v || "").trim());
+          let nextVendors;
+          if (emptyIdx >= 0) {
+            curVendors[emptyIdx] = vName;
+            nextVendors = curVendors;
+          } else if (!curVendors.includes(vName)) {
+            nextVendors = [...curVendors, vName];
+          } else {
+            nextVendors = curVendors;
+          }
+          return {
+            ...prev,
+            vendors: nextVendors,
+            rates: buildBrandRatesGrid(prev.rates || [], nextVendors)
+          };
+        });
+      }
+      setShowInlineVendorModal(false);
     };
     const handleRemoveVendorField = (idx) => {
       setBrandForm((prev) => {
@@ -48471,15 +48631,25 @@
         onChange: (e) => setBrandForm((prev) => ({ ...prev, brandName: autoCapitalizeWords12(e.target.value) })),
         style: { borderColor: brandFormErr.brandName ? "#dc3545" : "#cbd5e1" }
       }
-    ), brandFormErr.brandName && /* @__PURE__ */ import_react35.default.createElement("div", { className: "invalid-feedback" }, brandFormErr.brandName)), /* @__PURE__ */ import_react35.default.createElement("div", { className: "mb-3 p-3 bg-light rounded-3" }, /* @__PURE__ */ import_react35.default.createElement("div", { className: "d-flex align-items-center justify-content-between mb-2" }, /* @__PURE__ */ import_react35.default.createElement("label", { className: "form-label fs-12 fw-bold text-uppercase text-secondary mb-0" }, "VENDOR NAME(S) (OPTIONAL, CAN BE MULTIPLE)"), /* @__PURE__ */ import_react35.default.createElement(
+    ), brandFormErr.brandName && /* @__PURE__ */ import_react35.default.createElement("div", { className: "invalid-feedback" }, brandFormErr.brandName)), /* @__PURE__ */ import_react35.default.createElement("div", { className: "mb-3 p-3 bg-light rounded-3" }, /* @__PURE__ */ import_react35.default.createElement("div", { className: "d-flex align-items-center justify-content-between mb-2" }, /* @__PURE__ */ import_react35.default.createElement("label", { className: "form-label fs-12 fw-bold text-uppercase text-secondary mb-0" }, "VENDOR NAME(S) (OPTIONAL, CAN BE MULTIPLE)"), /* @__PURE__ */ import_react35.default.createElement("div", { className: "d-flex align-items-center gap-3" }, /* @__PURE__ */ import_react35.default.createElement(
       "button",
       {
         type: "button",
-        className: "btn btn-link btn-sm p-0 text-primary fs-12 text-decoration-none fw-medium",
-        onClick: handleAddVendorField
+        className: "btn btn-link btn-sm p-0 text-secondary fs-12 text-decoration-none fw-medium",
+        onClick: handleAddVendorField,
+        title: "Add another vendor dropdown row"
+      },
+      "+ Add Row"
+    ), /* @__PURE__ */ import_react35.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-link btn-sm p-0 text-primary fs-12 text-decoration-none fw-semibold",
+        onClick: () => setShowInlineVendorModal(true),
+        title: "Create a new vendor in Vendor Master"
       },
       "+ Add Another Vendor"
-    )), /* @__PURE__ */ import_react35.default.createElement("div", { className: "d-flex flex-column gap-2" }, brandForm.vendors.map((v, i) => {
+    ))), /* @__PURE__ */ import_react35.default.createElement("div", { className: "d-flex flex-column gap-2" }, brandForm.vendors.map((v, i) => {
       const isCustom = customVendorRows[i];
       return /* @__PURE__ */ import_react35.default.createElement("div", { key: i, className: "d-flex gap-2 align-items-center" }, isCustom ? /* @__PURE__ */ import_react35.default.createElement(
         "input",
@@ -48580,7 +48750,23 @@
       },
       /* @__PURE__ */ import_react35.default.createElement("i", { className: "ti ti-device-floppy me-1 fs-15" }),
       editingBrand ? "Save Changes" : "Create Brand"
-    ))))));
+    ))))), showInlineVendorModal && /* @__PURE__ */ import_react35.default.createElement(
+      VendorMasterView,
+      {
+        vendors: masterVendors,
+        isInline: true,
+        onSaveVendor: (newVendor) => {
+          handleNewVendorCreatedFromMaster(newVendor);
+        },
+        onCloseInline: (savedVendor) => {
+          if (savedVendor) {
+            handleNewVendorCreatedFromMaster(savedVendor);
+          } else {
+            setShowInlineVendorModal(false);
+          }
+        }
+      }
+    ));
   }
 
   // frontend/src/components/Procurement/ActivityHistoryModal.jsx
@@ -48743,6 +48929,20 @@
           }
           if (cRes.status === "fulfilled" && cRes.value?.success && cRes.value.data?.length > 0) {
             setColors(cRes.value.data);
+            setColors((prevLocal) => {
+              const backendData = (cRes.value.data || []).filter(Boolean);
+              const merged = [...backendData];
+              (prevLocal || []).filter(Boolean).forEach((locItem) => {
+                const locName = String(locItem.name || "").trim().toLowerCase();
+                const exists = merged.some(
+                  (b) => b.id === locItem.id || locName && String(b.name || "").trim().toLowerCase() === locName
+                );
+                if (!exists) {
+                  merged.push(locItem);
+                }
+              });
+              return merged;
+            });
           }
           if (tRes.status === "fulfilled" && tRes.value?.success) {
             setTransporters(tRes.value.data || []);
@@ -48835,6 +49035,8 @@
     }, [fabrics]);
     const [colors, setColors] = (0, import_react37.useState)(() => {
       try {
+        const masterColors = getStoredColorsMaster();
+        if (Array.isArray(masterColors) && masterColors.length > 0) return masterColors;
         const s = localStorage.getItem("raindrop_colors_v1");
         if (s) return JSON.parse(s);
       } catch (e) {
@@ -48844,9 +49046,26 @@
     (0, import_react37.useEffect)(() => {
       try {
         localStorage.setItem("raindrop_colors_v1", JSON.stringify(colors));
+        setStoredColorsMaster(colors);
       } catch (e) {
       }
     }, [colors]);
+    (0, import_react37.useEffect)(() => {
+      const syncColorsFromMaster = () => {
+        try {
+          const masterColors = getStoredColorsMaster();
+          if (Array.isArray(masterColors)) {
+            setColors((prev) => {
+              if (JSON.stringify(prev) === JSON.stringify(masterColors)) return prev;
+              return masterColors;
+            });
+          }
+        } catch (e) {
+        }
+      };
+      window.addEventListener("erp_colors_updated", syncColorsFromMaster);
+      return () => window.removeEventListener("erp_colors_updated", syncColorsFromMaster);
+    }, []);
     const [transporters, setTransporters] = (0, import_react37.useState)(() => {
       try {
         const s = localStorage.getItem("raindrop_transporters_v1");
@@ -49407,7 +49626,7 @@
             fabricBatches.push({
               fabricName: fLbl,
               fabricId: matchingFabric?.id || matchedPoItem?.fabricId || "",
-              colorName: matchedPoItem?.colorName || matchedPoItem?.color || enrichedGRN.colorName || "Grey / Natural",
+              colorName: matchedPoItem?.colorName || matchedPoItem?.color || (enrichedGRN.colorName && enrichedGRN.colorName !== "Natural" ? enrichedGRN.colorName : ""),
               expectedWidth: expWidth,
               expectedFold: expFold,
               totalReceivedMeters: Math.round(data.meters * 100) / 100,
@@ -49444,7 +49663,7 @@
           fabricBatches.push({
             fabricName: singleFabricName || "Grey Cotton Fabrics (100*100)",
             fabricId: enrichedGRN.fabricId || "",
-            colorName: singleColorName || "Grey / Natural",
+            colorName: singleColorName && singleColorName !== "Natural" ? singleColorName : "",
             expectedWidth: expWidth,
             expectedFold: expFold,
             totalReceivedMeters: Number(enrichedGRN.declaredTotalMeters) || Number(enrichedGRN.totalQty) || 2e3,
@@ -49547,7 +49766,7 @@
                 againstRef: linkedPO?.id || targetGrn?.poId || "",
                 fabricName: it.fabricName || it.fabricQuality || `Fabric Quality ${idx + 1}`,
                 fabricId: it.fabricId || "",
-                colorName: it.color || it.colorName || it.shade || "Grey / Natural",
+                colorName: it.color || it.colorName || it.shade || "",
                 expectedWidth: String(it.width || "44"),
                 expectedFold: String(it.fold || "100"),
                 totalReceivedMeters: sMeters,
@@ -49950,12 +50169,22 @@
         },
         colors,
         onSaveColor: (c) => {
+          const normalizedColor = {
+            ...c,
+            hex: c.hex || c.hexCode || "#333333",
+            hexCode: c.hexCode || c.hex || "#333333",
+            pantone: c.pantone || c.pantoneCode || "",
+            pantoneCode: c.pantoneCode || c.pantone || "",
+            active: c.active !== false
+          };
           setColors((prev) => {
-            const exists = prev.some((item) => item.id === c.id);
-            return exists ? prev.map((item) => item.id === c.id ? c : item) : [c, ...prev];
+            const exists = prev.some((item) => item.id === normalizedColor.id);
+            const next = exists ? prev.map((item) => item.id === normalizedColor.id ? normalizedColor : item) : [normalizedColor, ...prev];
+            setStoredColorsMaster(next);
+            return next;
           });
-          api2.saveColor(c).catch((e) => console.warn("Color save sync error:", e));
-          addAuditLog("Save", "Color Master", c.id, "Color Definition", "Record", c.name);
+          api2.saveColor(normalizedColor).catch((e) => console.warn("Color save sync error:", e));
+          addAuditLog("Save", "Color Master", normalizedColor.id, "Color Definition", "Record", normalizedColor.name);
         }
       }
     ), activePoView === "print" && /* @__PURE__ */ import_react37.default.createElement(PurchaseOrderInvoicePrint, { po: selectedPO, onBack: () => setActivePoView("form") })), activeTab === "grn" && /* @__PURE__ */ import_react37.default.createElement(import_react37.default.Fragment, null, activeGrnView === "list" && /* @__PURE__ */ import_react37.default.createElement(
@@ -50401,7 +50630,20 @@
           addAuditLog("Delete", "Transporter Master", id, "Logistics Carrier", "Record", id);
         }
       }
-    ), activeTab === "thread_master" && /* @__PURE__ */ import_react37.default.createElement(ThreadMasterView, null), showAuditModal && /* @__PURE__ */ import_react37.default.createElement(ActivityHistoryModal, { logs: auditLogs, onClose: () => setShowAuditModal(false) }));
+    ), activeTab === "thread_master" && /* @__PURE__ */ import_react37.default.createElement(
+      ThreadMasterView,
+      {
+        vendors,
+        onSaveVendor: (v) => {
+          setVendors((prev) => {
+            const exists = prev.some((item) => item.id === v.id);
+            return exists ? prev.map((item) => item.id === v.id ? v : item) : [v, ...prev];
+          });
+          api2.saveVendor(v).catch((e) => console.warn("Vendor save sync error:", e));
+          addAuditLog("Save", "Vendor Master", v.id, "Vendor Details", "Record", v.name);
+        }
+      }
+    ), showAuditModal && /* @__PURE__ */ import_react37.default.createElement(ActivityHistoryModal, { logs: auditLogs, onClose: () => setShowAuditModal(false) }));
   }
 
   // frontend/src/components/ProcessPO/ProcessModule.jsx
@@ -51804,33 +52046,52 @@
         className: "p-3 border rounded-3 h-100 d-flex flex-column justify-content-between shadow-xs",
         style: { background: "#f8fafc", borderColor: "#e2e8f0" }
       },
-      /* @__PURE__ */ import_react39.default.createElement("div", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center justify-content-between mb-2" }, /* @__PURE__ */ import_react39.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-0 d-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-link fs-15 text-primary" }), /* @__PURE__ */ import_react39.default.createElement("span", null, "Sales Order Association")), /* @__PURE__ */ import_react39.default.createElement("div", { className: "form-check form-switch mb-0 d-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react39.default.createElement(
-        "input",
+      /* @__PURE__ */ import_react39.default.createElement("div", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center justify-content-between mb-2" }, /* @__PURE__ */ import_react39.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-0 d-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-link fs-15 text-primary" }), /* @__PURE__ */ import_react39.default.createElement("span", null, "Sales Order Association")), /* @__PURE__ */ import_react39.default.createElement(
+        "div",
         {
-          className: "form-check-input",
-          type: "checkbox",
-          role: "switch",
-          id: "linkOrderSwitch",
-          style: { width: "34px", height: "18px", cursor: "pointer" },
-          checked: !isOrderLinked,
-          disabled: !isSectionEditable("header"),
-          onChange: (e) => {
-            const useCustom = e.target.checked;
-            setIsOrderLinked(!useCustom);
-            if (useCustom) {
-              setLinkedOrderId("");
-              setLinkedOrderIds([]);
+          className: "form-check form-switch mb-0 d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-pill",
+          style: {
+            backgroundColor: !isOrderLinked ? "#eef2ff" : "#ffffff",
+            border: !isOrderLinked ? "1.5px solid #5b47fb" : "1.5px solid #6366f1",
+            cursor: isSectionEditable("header") ? "pointer" : "not-allowed"
+          }
+        },
+        /* @__PURE__ */ import_react39.default.createElement(
+          "input",
+          {
+            className: "form-check-input m-0",
+            type: "checkbox",
+            role: "switch",
+            id: "linkOrderSwitch",
+            style: {
+              width: "34px",
+              height: "18px",
+              cursor: "pointer",
+              borderColor: "#5b47fb",
+              backgroundColor: !isOrderLinked ? "#5b47fb" : "#e2e8f0"
+            },
+            checked: !isOrderLinked,
+            disabled: !isSectionEditable("header"),
+            onChange: (e) => {
+              const useCustom = e.target.checked;
+              setIsOrderLinked(!useCustom);
+              if (useCustom) {
+                setLinkedOrderId("");
+                setLinkedOrderIds([]);
+              }
             }
           }
-        }
-      ), /* @__PURE__ */ import_react39.default.createElement(
-        "label",
-        {
-          className: "form-check-label fs-11 fw-semibold text-secondary cursor-pointer",
-          htmlFor: "linkOrderSwitch"
-        },
-        !isOrderLinked ? "Custom (No Order)" : "Link PO (Multiple)"
-      ))), isOrderLinked ? /* @__PURE__ */ import_react39.default.createElement("div", null, /* @__PURE__ */ import_react39.default.createElement(
+        ),
+        /* @__PURE__ */ import_react39.default.createElement(
+          "label",
+          {
+            className: "form-check-label fs-11 fw-bold cursor-pointer mb-0",
+            style: { color: "#4338ca" },
+            htmlFor: "linkOrderSwitch"
+          },
+          !isOrderLinked ? "Custom (Without Order)" : "Without Order (Custom)"
+        )
+      )), isOrderLinked ? /* @__PURE__ */ import_react39.default.createElement("div", null, /* @__PURE__ */ import_react39.default.createElement(
         "select",
         {
           className: "form-select form-select-sm bg-white fs-13",
@@ -51950,7 +52211,7 @@
         },
         /* @__PURE__ */ import_react39.default.createElement("i", { className: `ti ${hideSelectedRequirements ? "ti-eye" : "ti-eye-off"} fs-12` }),
         /* @__PURE__ */ import_react39.default.createElement("span", null, hideSelectedRequirements ? `Show Hidden (${selectedCount})` : "Hide Selected")
-      ), /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-white text-secondary border fs-11" }, "Required vs Received Balance"))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "table-responsive bg-white rounded-2 border", style: { borderColor: "#cbd5e1" } }, /* @__PURE__ */ import_react39.default.createElement("table", { className: "table table-sm table-hover align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react39.default.createElement("thead", { style: { background: "#f8fafc", fontSize: "11px" } }, /* @__PURE__ */ import_react39.default.createElement("tr", { className: "text-muted text-uppercase" }, /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Style / Article"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Fabric Quality"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Color"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Width"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Req. Meters"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center", style: { minWidth: "105px" } }, "Rate (\u20B9/m)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Pending"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Status"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Select for PO"))), /* @__PURE__ */ import_react39.default.createElement("tbody", null, ordItems.length === 0 ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 9, className: "text-center py-3 text-muted fs-12" }, "No fabric requirements found in Order ", ordObj.id, ".")) : hideSelectedRequirements && selectedCount === ordItems.length ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 9, className: "text-center py-4 bg-success bg-opacity-10" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex flex-column align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-circle-check text-success fs-24" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-semibold text-dark fs-13" }, "All fabric requirements for ", ordObj.id, " have been selected!"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-muted fs-11" }, "Selected items have been added to the Fabric & Processing Line Items table below.")))) : ordItems.map((ordIt, iIdx) => {
+      ), /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-white text-secondary border fs-11" }, "Required vs Received Balance"))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "table-responsive bg-white rounded-2 border", style: { borderColor: "#cbd5e1" } }, /* @__PURE__ */ import_react39.default.createElement("table", { className: "table table-sm table-bordered table-hover align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react39.default.createElement("thead", { style: { background: "#f8fafc", fontSize: "10.5px" } }, /* @__PURE__ */ import_react39.default.createElement("tr", { className: "text-muted text-uppercase" }, /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Style"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Fabric Quality"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Color"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Article"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Width"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center", style: { minWidth: "110px" } }, "Rate (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Required (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Already Received (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Pending (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Status"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Action"))), /* @__PURE__ */ import_react39.default.createElement("tbody", null, ordItems.length === 0 ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 11, className: "text-center py-3 text-muted fs-12" }, "No fabric requirements found in Order ", ordObj.id, ".")) : hideSelectedRequirements && selectedCount === ordItems.length ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 11, className: "text-center py-4 bg-success bg-opacity-10" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex flex-column align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-circle-check text-success fs-24" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-semibold text-dark fs-13" }, "All fabric requirements for ", ordObj.id, " have been selected!"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-muted fs-11" }, "Selected items have been added to the Fabric & Processing Line Items table below.")))) : ordItems.map((ordIt, iIdx) => {
         const isSelected = isOrderRequirementSelected(ordIt);
         if (hideSelectedRequirements && isSelected) return null;
         const progress = getOrderRequirementProgress(ordIt);
@@ -51959,18 +52220,38 @@
         const pendM = progress.pending;
         const isDone = progress.isCompleted;
         const isCombinedRow = isStyleCombined(ordIdx) && (Array.isArray(ordIt.articlesList) && ordIt.articlesList.length > 1 || String(ordIt.article || "").includes("+"));
+        const pcsVal = parseInt(ordIt.pcs, 10) || 0;
         return /* @__PURE__ */ import_react39.default.createElement(
           "tr",
           {
             key: `${oid}-req-${iIdx}`,
-            className: isSelected ? "table-primary bg-opacity-10" : isDone ? "table-light text-muted" : "",
-            style: !isSelected && !isDone && isCombinedRow ? { "--bs-table-bg": "#dcfce7", backgroundColor: "#dcfce7" } : void 0
+            className: isDone ? "table-light text-muted" : "bg-white"
           },
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 fw-medium text-dark" }, ordIt.style && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-secondary border me-1.5 fs-10" }, ordIt.style), ordIt.article, isCombinedRow && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle ms-1.5 fs-10" }, "Combined")),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2" }, ordIt.fabric),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2" }, ordIt.color),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center" }, ordIt.width ? `${ordIt.width}"` : "\u2014"),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center fw-semibold" }, reqM.toFixed(1), "m"),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 fw-semibold text-dark text-uppercase", style: { fontSize: "11.5px" } }, ordIt.style || ordObj.styleName || "\u2014"),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 fw-medium text-dark text-uppercase", style: { fontSize: "11.5px" } }, ordIt.fabric || "\u2014"),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-inline-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react39.default.createElement(
+            "span",
+            {
+              style: {
+                width: "10px",
+                height: "10px",
+                borderRadius: "2px",
+                backgroundColor: ordIt.colorHex || "#cbd5e1",
+                border: "1px solid rgba(0,0,0,0.15)",
+                display: "inline-block",
+                flexShrink: 0
+              }
+            }
+          ), /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-medium text-dark text-uppercase", style: { fontSize: "11.5px" } }, ordIt.color || "\u2014"))),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-inline-flex align-items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ import_react39.default.createElement(
+            "span",
+            {
+              className: `fw-bold text-uppercase ${isCombinedRow ? "text-primary" : "text-dark"}`,
+              style: { fontSize: "11.5px" }
+            },
+            ordIt.article || "\u2014"
+          ), pcsVal > 0 && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-secondary border px-1.5 py-0.5 fs-10 fw-semibold" }, pcsVal, " pcs"))),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center fw-medium text-dark" }, ordIt.width ? `${ordIt.width}"` : "\u2014"),
           /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "input-group input-group-sm", style: { maxWidth: "105px", margin: "0 auto" } }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "input-group-text bg-white px-1.5 fs-11 text-muted" }, "\u20B9"), /* @__PURE__ */ import_react39.default.createElement(
             "input",
             {
@@ -51978,7 +52259,7 @@
               step: "0.01",
               min: "0",
               placeholder: "Rate",
-              className: "form-control form-control-sm bg-white text-center fs-12 fw-semibold px-1 no-spinner",
+              className: "form-control form-control-sm bg-white text-end fs-12 fw-semibold px-1.5 no-spinner",
               style: { borderColor: "#cbd5e1", height: "28px" },
               value: orderItemRates[ordIt.id] !== void 0 ? orderItemRates[ordIt.id] : "",
               disabled: isLocked || isDone,
@@ -52004,28 +52285,30 @@
               }
             }
           ))),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center fw-bold text-primary" }, pendM.toFixed(1), "m"),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center" }, isDone ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-success-subtle text-success fs-11" }, "Completed") : procM > 0 ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-warning-subtle text-warning fs-11" }, "Partial") : /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-secondary-subtle text-secondary fs-11" }, "Pending")),
-          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-end" }, isDone ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-success fs-11 fw-semibold" }, "\u2713 Done") : isSelected ? /* @__PURE__ */ import_react39.default.createElement(
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-end fw-bold text-dark font-monospace" }, reqM.toFixed(2)),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-end text-secondary font-monospace" }, procM.toFixed(2)),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-end fw-bold text-dark font-monospace" }, pendM.toFixed(2)),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center" }, isDone ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold" }, "\u2713 Completed") : isSelected ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold" }, "\u2713 Added to PO") : procM > 0 ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 fs-11 fw-semibold" }, "Partial") : /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-secondary border px-2 py-1 fs-11 fw-medium" }, "Not Ordered")),
+          /* @__PURE__ */ import_react39.default.createElement("td", { className: "px-3 py-2 text-center" }, isDone ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-success fs-11 fw-semibold" }, "\u2713 Done") : isSelected ? /* @__PURE__ */ import_react39.default.createElement(
             "button",
             {
               type: "button",
-              className: "btn btn-sm btn-success py-0 px-2 fs-11 fw-semibold shadow-xs",
+              className: "btn btn-link btn-sm text-success p-0 text-decoration-none fs-11 fw-bold",
               onClick: () => handleDeselectOrderItem(ordIt),
               title: "Click to remove from PO items below"
             },
-            /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-check me-1" }),
-            " Selected"
+            /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-check me-0.5" }),
+            "Selected"
           ) : /* @__PURE__ */ import_react39.default.createElement(
             "button",
             {
               type: "button",
-              className: "btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs",
+              className: "btn btn-sm btn-outline-primary py-0 px-2.5 fs-11 fw-semibold shadow-xs",
               onClick: () => handleSelectOrderItem(ordIt),
               title: "Select this requirement and add to PO items below"
             },
             /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-plus me-1" }),
-            " Select"
+            "Select"
           ))
         );
       })))))));
@@ -52101,7 +52384,7 @@
           }
         },
         "+ New"
-      ))), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "170px" } }, "ARTICLE"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "110px" } }, "WIDTH"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-center", title: "Consumption per garment piece in metres" }, "CONS (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "115px" }, className: "text-end text-dark" }, "METRES *"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-end text-dark" }, "PIECES *"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-end" }, "FAB RATE (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "105px" }, className: "text-end" }, "DYE RATE (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "105px" }, className: "text-end text-nowrap" }, "TOTAL/M (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "120px" }, className: "text-end text-success text-nowrap" }, "TOTAL AMOUNT (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "80px" }, className: "text-center text-nowrap" }, "SWATCH"), !isLocked && isSectionEditable("items") && /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "75px" }, className: "text-center text-nowrap" }, "ACTION"))),
+      ))), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "170px" } }, "ARTICLE"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "110px" } }, "WIDTH"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-center", title: "Consumption per garment piece in metres" }, "CONS (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "140px" }, className: "text-end text-dark" }, "METRES *"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-end text-dark" }, "PIECES *"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "100px" }, className: "text-end" }, "FAB RATE (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "105px" }, className: "text-end" }, "DYE RATE (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "105px" }, className: "text-end text-nowrap" }, "TOTAL/M (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "120px" }, className: "text-end text-success text-nowrap" }, "TOTAL AMOUNT (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "80px" }, className: "text-center text-nowrap" }, "SWATCH"), !isLocked && isSectionEditable("items") && /* @__PURE__ */ import_react39.default.createElement("th", { style: { width: "75px" }, className: "text-center text-nowrap" }, "ACTION"))),
       /* @__PURE__ */ import_react39.default.createElement("tbody", null, items.length === 0 ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: !isLocked && isSectionEditable("items") ? 14 : 13, className: "text-center py-5 bg-white" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "py-4" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "rounded-circle bg-light d-inline-flex align-items-center justify-content-center p-3 mb-2 text-muted", style: { width: "54px", height: "54px" } }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-layers-linked fs-24" })), /* @__PURE__ */ import_react39.default.createElement("h6", { className: "fw-semibold text-dark fs-14 mb-1" }, "No Line Items Added Yet"), /* @__PURE__ */ import_react39.default.createElement("p", { className: "text-muted fs-12 mb-3" }, 'Click "+ Add Manual Line Item" or select requirements from a linked Sales Order above.'), !isLocked && /* @__PURE__ */ import_react39.default.createElement(
         "button",
         {
@@ -52116,12 +52399,14 @@
         const filteredFabrics = getFilteredFabrics(item);
         const filteredColors = getFilteredColors(item);
         const filteredArticles = getFilteredArticles(item);
-        return /* @__PURE__ */ import_react39.default.createElement("tr", { key: item.id || idx }, /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-center fw-bold text-muted" }, idx + 1), /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement(
+        const isOrderRowLocked = Boolean(item.order_item_id && !item.isManual);
+        const canEditRowDetails = isSectionEditable("items") && !isOrderRowLocked;
+        return /* @__PURE__ */ import_react39.default.createElement("tr", { key: item.id || idx }, /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-center fw-bold text-muted" }, /* @__PURE__ */ import_react39.default.createElement("div", null, idx + 1), isOrderRowLocked && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-secondary border px-1 py-0", style: { fontSize: "9px" }, title: "Locked from Sales Order" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-lock", style: { fontSize: "9px" } }))), /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement(
           "select",
           {
-            className: "form-select form-select-sm fs-13 bg-white w-100 form-select-clean",
+            className: `form-select form-select-sm fs-13 w-100 form-select-clean ${canEditRowDetails ? "bg-white" : "bg-light"}`,
             value: item.fabric_id || "",
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             style: { borderColor: "#cbd5e1", height: "36px" },
             onChange: (e) => {
               const f = fabricList.find((fab) => fab.id === e.target.value);
@@ -52145,7 +52430,7 @@
             className: "form-select form-select-xs border-0 p-0 fs-11 fw-semibold text-dark bg-transparent",
             style: { outline: "none", cursor: "pointer", maxWidth: "140px" },
             value: item.style_name || selectedStyles[0] || "",
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => updateItem(idx, { style_name: e.target.value })
           },
           selectedStyles.filter(Boolean).map((st) => /* @__PURE__ */ import_react39.default.createElement("option", { key: st, value: st }, st))
@@ -52155,7 +52440,7 @@
             className: "border-0 p-0 fs-13 bg-transparent text-dark fw-medium w-100",
             style: { outline: "none" },
             value: item.color_name || "",
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => {
               const c = colorList.find((col) => col.name === e.target.value);
               if (c) {
@@ -52173,7 +52458,7 @@
             className: "form-select form-select-sm bg-white fs-13 w-100 form-select-clean",
             style: { borderColor: "#cbd5e1", height: "36px" },
             value: item.article_name || "",
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => updateItem(idx, { article_name: e.target.value })
           },
           /* @__PURE__ */ import_react39.default.createElement("option", { value: "" }, "Select Article"),
@@ -52185,7 +52470,7 @@
             className: "form-select form-select-sm bg-white fs-13 w-100 form-select-clean",
             style: { borderColor: "#cbd5e1", height: "36px" },
             value: item.width || "",
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => updateItem(idx, { width: e.target.value })
           },
           /* @__PURE__ */ import_react39.default.createElement("option", { value: "" }, "Width"),
@@ -52203,7 +52488,7 @@
             className: "form-control form-control-sm text-center bg-white fs-13 w-100",
             style: { borderColor: "#cbd5e1", height: "36px" },
             value: item.consumption_per_piece,
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             title: "Fabric consumption per piece in metres (e.g. 2.60)",
             onChange: (e) => updateItem(idx, { consumption_per_piece: e.target.value })
           }
@@ -52216,10 +52501,22 @@
             className: "form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100",
             style: { borderColor: "#cbd5e1", height: "36px" },
             value: item.quantity_meters,
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => updateItem(idx, { quantity_meters: e.target.value })
           }
-        ), parseFloat(item.quantity_meters) > 0 && /* @__PURE__ */ import_react39.default.createElement("div", { className: "text-muted text-end fs-10 mt-0.5 text-nowrap", title: "Raw fabric required factoring shrinkage" }, "Raw: ", item.raw_fabric_meters, "m (", item.shrinkage_percent || 0, "%)")), /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement(
+        ), parseFloat(item.quantity_meters) > 0 && /* @__PURE__ */ import_react39.default.createElement(
+          "div",
+          {
+            className: "text-muted text-end mt-1",
+            style: { fontSize: "10.5px", lineHeight: 1.2, whiteSpace: "normal", wordBreak: "break-word" },
+            title: "Raw fabric required factoring shrinkage"
+          },
+          "Raw: ",
+          /* @__PURE__ */ import_react39.default.createElement("strong", null, item.raw_fabric_meters, "m"),
+          " (",
+          item.shrinkage_percent || 0,
+          "%)"
+        )), /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement(
           "input",
           {
             type: "number",
@@ -52227,7 +52524,7 @@
             className: "form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100",
             style: { borderColor: "#cbd5e1", height: "36px" },
             value: item.quantity_pieces,
-            disabled: !isSectionEditable("items"),
+            disabled: !canEditRowDetails,
             onChange: (e) => updateItem(idx, { quantity_pieces: e.target.value })
           }
         )), /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement(
@@ -53822,12 +54119,7 @@ Confirm dispatch with mixed batch lots?`
       });
       return Array.from(targetMap.values());
     };
-    const isColorMatchForTarget = (rollColorRaw, targetColorNorm) => {
-      if (!targetColorNorm) return true;
-      const rc = String(rollColorRaw || "").trim().toLowerCase();
-      if (!rc) return true;
-      return rc === targetColorNorm;
-    };
+    const isColorMatchForTarget = () => true;
     const getDispatchedForTarget = (target) => {
       if (!target) return 0;
       return items.reduce((sum, it) => {

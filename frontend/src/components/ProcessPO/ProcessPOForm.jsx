@@ -60,302 +60,302 @@ export default function ProcessPOForm({
     // Group by fabric + color + width (when shouldCombine is true), or keep articles separate
     const groupsMap = new Map();
 
-            o.fabricConsumptions.forEach((fc, idx) => {
-              const artName = String(fc.article || fc.articleName || '').trim();
-              const fabName = String(fc.fabricQuality || fc.fabricName || '').trim();
-              const roleName = String(fc.role || '').trim();
-              const srcMap = o.articleSourcing && typeof o.articleSourcing === 'object' ? o.articleSourcing : {};
-              const sourcingMode =
-                srcMap[`${artName}___${fabName}___${roleName}`] ||
-                srcMap[`${artName}___${fabName}___`] ||
-                srcMap[`${artName}_${fabName}`] ||
-                srcMap[artName] ||
-                '';
-              const isDyedSourced =
-                String(sourcingMode).toLowerCase() === 'dyed' ||
-                String(fc.source || '').toLowerCase().includes('dyed');
-              if (isDyedSourced) return;
+    o.fabricConsumptions.forEach((fc, idx) => {
+      const artName = String(fc.article || fc.articleName || '').trim();
+      const fabName = String(fc.fabricQuality || fc.fabricName || '').trim();
+      const roleName = String(fc.role || '').trim();
+      const srcMap = o.articleSourcing && typeof o.articleSourcing === 'object' ? o.articleSourcing : {};
+      const sourcingMode =
+        srcMap[`${artName}___${fabName}___${roleName}`] ||
+        srcMap[`${artName}___${fabName}___`] ||
+        srcMap[`${artName}_${fabName}`] ||
+        srcMap[artName] ||
+        '';
+      const isDyedSourced =
+        String(sourcingMode).toLowerCase() === 'dyed' ||
+        String(fc.source || '').toLowerCase().includes('dyed');
+      if (isDyedSourced) return;
 
-              let req = parseFloat(
-                fc.totalFabricMeters ||
-                fc.requiredMeters ||
-                fc.totalGreige ||
-                fc.orderQty ||
-                fc.totalDyed ||
-                fc.meters ||
-                0
-              );
+      let req = parseFloat(
+        fc.totalFabricMeters ||
+        fc.requiredMeters ||
+        fc.totalGreige ||
+        fc.orderQty ||
+        fc.totalDyed ||
+        fc.meters ||
+        0
+      );
 
-              // Fallback calculation if req is 0 but pieces are present
-              if (req <= 0 && fc.pcs && parseInt(fc.pcs, 10) > 0) {
-                const isDup = /dupatta|stole|chunri|scarf/i.test((fc.articleName || fc.article || '').trim());
-                const isBot = /pant|bottom|salwar|trouser|plazo|palazzo/i.test((fc.articleName || fc.article || '').trim());
-                const defDyed = isDup ? 2.25 : (isBot ? (38 * 0.0254) : (45 * 0.0254));
-                const shrink = parseFloat(fc.shrinkPct || fc.shrinkage || 3.5);
-                req = Number((parseInt(fc.pcs, 10) * defDyed * (1 + shrink / 100)).toFixed(2));
-              }
+      // Fallback calculation if req is 0 but pieces are present
+      if (req <= 0 && fc.pcs && parseInt(fc.pcs, 10) > 0) {
+        const isDup = /dupatta|stole|chunri|scarf/i.test((fc.articleName || fc.article || '').trim());
+        const isBot = /pant|bottom|salwar|trouser|plazo|palazzo/i.test((fc.articleName || fc.article || '').trim());
+        const defDyed = isDup ? 2.25 : (isBot ? (38 * 0.0254) : (45 * 0.0254));
+        const shrink = parseFloat(fc.shrinkPct || fc.shrinkage || 3.5);
+        req = Number((parseInt(fc.pcs, 10) * defDyed * (1 + shrink / 100)).toFixed(2));
+      }
 
-              const rec = parseFloat(fc.receivedMeters || 0);
+      const rec = parseFloat(fc.receivedMeters || 0);
 
-              let resolvedWidth = '';
+      let resolvedWidth = '';
 
-              // 1. Check user's designated PO Width in groupPoWidths
-              if (o.groupPoWidths && typeof o.groupPoWidths === 'object') {
-                const kExact = `${artName}___${fabName}___${roleName}`;
-                const kNoRole = `${artName}___${fabName}___`;
-                const kAnyRole = Object.keys(o.groupPoWidths).find(k =>
-                  k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`) ||
-                  k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
-                );
-                const pow = o.groupPoWidths[kExact] || o.groupPoWidths[kNoRole] || (kAnyRole ? o.groupPoWidths[kAnyRole] : null);
-                if (pow && pow !== '—' && pow !== '-') {
-                  resolvedWidth = String(pow);
-                }
-              }
+      // 1. Check user's designated PO Width in groupPoWidths
+      if (o.groupPoWidths && typeof o.groupPoWidths === 'object') {
+        const kExact = `${artName}___${fabName}___${roleName}`;
+        const kNoRole = `${artName}___${fabName}___`;
+        const kAnyRole = Object.keys(o.groupPoWidths).find(k =>
+          k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`) ||
+          k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
+        );
+        const pow = o.groupPoWidths[kExact] || o.groupPoWidths[kNoRole] || (kAnyRole ? o.groupPoWidths[kAnyRole] : null);
+        if (pow && pow !== '—' && pow !== '-') {
+          resolvedWidth = String(pow);
+        }
+      }
 
-              // 2. Check fc.poWidth or fc.width or fc.selectedWidth
-              if (!resolvedWidth) {
-                if (fc.poWidth && fc.poWidth !== '—' && fc.poWidth !== '-') {
-                  resolvedWidth = String(fc.poWidth);
-                } else if (fc.width && fc.width !== '—' && fc.width !== '-') {
-                  resolvedWidth = String(fc.width);
-                } else if (fc.selectedWidth && fc.selectedWidth !== '—' && fc.selectedWidth !== '-') {
-                  resolvedWidth = String(fc.selectedWidth);
-                } else if (Array.isArray(fc.selectedWidths) && fc.selectedWidths.length === 1 && fc.selectedWidths[0] && fc.selectedWidths[0] !== '—') {
-                  resolvedWidth = String(fc.selectedWidths[0]);
-                }
-              }
+      // 2. Check fc.poWidth or fc.width or fc.selectedWidth
+      if (!resolvedWidth) {
+        if (fc.poWidth && fc.poWidth !== '—' && fc.poWidth !== '-') {
+          resolvedWidth = String(fc.poWidth);
+        } else if (fc.width && fc.width !== '—' && fc.width !== '-') {
+          resolvedWidth = String(fc.width);
+        } else if (fc.selectedWidth && fc.selectedWidth !== '—' && fc.selectedWidth !== '-') {
+          resolvedWidth = String(fc.selectedWidth);
+        } else if (Array.isArray(fc.selectedWidths) && fc.selectedWidths.length === 1 && fc.selectedWidths[0] && fc.selectedWidths[0] !== '—') {
+          resolvedWidth = String(fc.selectedWidths[0]);
+        }
+      }
 
-              // 3. Check user's selected width in groupSelectedWidths (only auto-pick if single width is selected)
-              if (!resolvedWidth && o.groupSelectedWidths && typeof o.groupSelectedWidths === 'object') {
-                const kExact = `${artName}___${fabName}___${roleName}`;
-                const kNoRole = `${artName}___${fabName}___`;
-                const kAnyRole = Object.keys(o.groupSelectedWidths).find(k =>
-                  k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`) ||
-                  k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
-                );
-                const gw = o.groupSelectedWidths[kExact] || o.groupSelectedWidths[kNoRole] || (kAnyRole ? o.groupSelectedWidths[kAnyRole] : null);
-                if (Array.isArray(gw) && gw.length === 1 && gw[0] && gw[0] !== '—') {
-                  resolvedWidth = String(gw[0]);
-                } else if (typeof gw === 'string' && gw && gw !== '—') {
-                  resolvedWidth = gw;
-                }
-              }
+      // 3. Check user's selected width in groupSelectedWidths (only auto-pick if single width is selected)
+      if (!resolvedWidth && o.groupSelectedWidths && typeof o.groupSelectedWidths === 'object') {
+        const kExact = `${artName}___${fabName}___${roleName}`;
+        const kNoRole = `${artName}___${fabName}___`;
+        const kAnyRole = Object.keys(o.groupSelectedWidths).find(k =>
+          k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`) ||
+          k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
+        );
+        const gw = o.groupSelectedWidths[kExact] || o.groupSelectedWidths[kNoRole] || (kAnyRole ? o.groupSelectedWidths[kAnyRole] : null);
+        if (Array.isArray(gw) && gw.length === 1 && gw[0] && gw[0] !== '—') {
+          resolvedWidth = String(gw[0]);
+        } else if (typeof gw === 'string' && gw && gw !== '—') {
+          resolvedWidth = gw;
+        }
+      }
 
-              if (!resolvedWidth && Array.isArray(o.articles)) {
-                const artMatch = o.articles.find(a =>
-                  String(a.name || '').toLowerCase() === artName.toLowerCase()
-                );
-                if (artMatch) {
-                  const fabMatch = (artMatch.fabrics || []).find(f =>
-                    String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
-                  ) || artMatch.fabrics?.[0];
-                  if (fabMatch && fabMatch.width) {
-                    resolvedWidth = String(fabMatch.width);
-                  }
-                }
-              }
+      if (!resolvedWidth && Array.isArray(o.articles)) {
+        const artMatch = o.articles.find(a =>
+          String(a.name || '').toLowerCase() === artName.toLowerCase()
+        );
+        if (artMatch) {
+          const fabMatch = (artMatch.fabrics || []).find(f =>
+            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
+          ) || artMatch.fabrics?.[0];
+          if (fabMatch && fabMatch.width) {
+            resolvedWidth = String(fabMatch.width);
+          }
+        }
+      }
 
-              if (!resolvedWidth && o.widthDyedRates && typeof o.widthDyedRates === 'object') {
-                const matchingKey = Object.keys(o.widthDyedRates).find(k =>
-                  k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
-                );
-                if (matchingKey) {
-                  const parts = matchingKey.split('___');
-                  if (parts.length >= 4 && parts[3]) {
-                    resolvedWidth = parts[3];
-                  }
-                }
-              }
+      if (!resolvedWidth && o.widthDyedRates && typeof o.widthDyedRates === 'object') {
+        const matchingKey = Object.keys(o.widthDyedRates).find(k =>
+          k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
+        );
+        if (matchingKey) {
+          const parts = matchingKey.split('___');
+          if (parts.length >= 4 && parts[3]) {
+            resolvedWidth = parts[3];
+          }
+        }
+      }
 
-              const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, '').trim() : '44';
-              const colName = String(fc.color || fc.colorName || '').trim();
-              const itemStyle = fc.styleName || o.styleName || (styles[0] || '');
+      const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, '').trim() : '44';
+      const colName = String(fc.color || fc.colorName || '').trim();
+      const itemStyle = fc.styleName || o.styleName || (styles[0] || '');
 
-              // Composite grouping key: combine by fabric + color + width, or keep articles separate
-              const groupKey = shouldCombine
-                ? `${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}`
-                : `${(artName || '').toLowerCase().trim()}___${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}___${idx}`;
+      // Composite grouping key: combine by fabric + color + width, or keep articles separate
+      const groupKey = shouldCombine
+        ? `${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}`
+        : `${(artName || '').toLowerCase().trim()}___${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}___${idx}`;
 
-              let currentPcs = parseInt(fc.pcs || fc.quantity_pieces || fc.totalPieces || fc.orderQty || 0, 10) || 0;
-              if (currentPcs === 0 && Array.isArray(o.articles)) {
-                const artMatch = o.articles.find(a => String(a.name || '').toLowerCase() === artName.toLowerCase());
-                if (artMatch && (artMatch.totalPieces || artMatch.pieces || artMatch.quantity)) {
-                  currentPcs = parseInt(artMatch.totalPieces || artMatch.pieces || artMatch.quantity, 10) || 0;
-                }
-              }
-              const currentCons = parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
-              const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4.0);
+      let currentPcs = parseInt(fc.pcs || fc.quantity_pieces || fc.totalPieces || fc.orderQty || 0, 10) || 0;
+      if (currentPcs === 0 && Array.isArray(o.articles)) {
+        const artMatch = o.articles.find(a => String(a.name || '').toLowerCase() === artName.toLowerCase());
+        if (artMatch && (artMatch.totalPieces || artMatch.pieces || artMatch.quantity)) {
+          currentPcs = parseInt(artMatch.totalPieces || artMatch.pieces || artMatch.quantity, 10) || 0;
+        }
+      }
+      const currentCons = parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
+      const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4.0);
 
-              // Rate extraction from Order / Consumption / widthDyedRates / customMarketRates
-              let itemRate = 0;
-              if (fc.dyedRate && parseFloat(fc.dyedRate) > 0) {
-                itemRate = parseFloat(fc.dyedRate);
-              } else if (fc.rate && parseFloat(fc.rate) > 0) {
-                itemRate = parseFloat(fc.rate);
-              } else if (fc.fabricRate && parseFloat(fc.fabricRate) > 0) {
-                itemRate = parseFloat(fc.fabricRate);
-              } else if (fc.marketRate && parseFloat(fc.marketRate) > 0) {
-                itemRate = parseFloat(fc.marketRate);
-              } else if (fc.price && parseFloat(fc.price) > 0) {
-                itemRate = parseFloat(fc.price);
-              } else if (fc.cost && parseFloat(fc.cost) > 0) {
-                itemRate = parseFloat(fc.cost);
-              }
+      // Rate extraction from Order / Consumption / widthDyedRates / customMarketRates
+      let itemRate = 0;
+      if (fc.dyedRate && parseFloat(fc.dyedRate) > 0) {
+        itemRate = parseFloat(fc.dyedRate);
+      } else if (fc.rate && parseFloat(fc.rate) > 0) {
+        itemRate = parseFloat(fc.rate);
+      } else if (fc.fabricRate && parseFloat(fc.fabricRate) > 0) {
+        itemRate = parseFloat(fc.fabricRate);
+      } else if (fc.marketRate && parseFloat(fc.marketRate) > 0) {
+        itemRate = parseFloat(fc.marketRate);
+      } else if (fc.price && parseFloat(fc.price) > 0) {
+        itemRate = parseFloat(fc.price);
+      } else if (fc.cost && parseFloat(fc.cost) > 0) {
+        itemRate = parseFloat(fc.cost);
+      }
 
-              if (!itemRate && o.widthDyedRates && typeof o.widthDyedRates === 'object') {
-                const kExact = `${artName}___${fabName}___${roleName}___${cleanWidthStr}`;
-                const kNoRole = `${artName}___${fabName}______${cleanWidthStr}`;
-                const kFuzzy = Object.keys(o.widthDyedRates).find(k => {
-                  const lk = k.toLowerCase();
-                  return lk.includes(artName.toLowerCase()) && lk.includes(cleanWidthStr.toLowerCase());
-                });
-                const rVal = o.widthDyedRates[kExact] ?? o.widthDyedRates[kNoRole] ?? (kFuzzy ? o.widthDyedRates[kFuzzy] : null);
-                if (rVal && parseFloat(rVal) > 0) {
-                  itemRate = parseFloat(rVal);
-                }
-              }
+      if (!itemRate && o.widthDyedRates && typeof o.widthDyedRates === 'object') {
+        const kExact = `${artName}___${fabName}___${roleName}___${cleanWidthStr}`;
+        const kNoRole = `${artName}___${fabName}______${cleanWidthStr}`;
+        const kFuzzy = Object.keys(o.widthDyedRates).find(k => {
+          const lk = k.toLowerCase();
+          return lk.includes(artName.toLowerCase()) && lk.includes(cleanWidthStr.toLowerCase());
+        });
+        const rVal = o.widthDyedRates[kExact] ?? o.widthDyedRates[kNoRole] ?? (kFuzzy ? o.widthDyedRates[kFuzzy] : null);
+        if (rVal && parseFloat(rVal) > 0) {
+          itemRate = parseFloat(rVal);
+        }
+      }
 
-              if (!itemRate && o.customMarketRates && typeof o.customMarketRates === 'object') {
-                const cmVal = o.customMarketRates[`${artName}___${fabName}___${cleanWidthStr}`] ||
-                  o.customMarketRates[`${fabName}_${cleanWidthStr}`] ||
-                  o.customMarketRates[fabName];
-                if (cmVal && parseFloat(cmVal) > 0) {
-                  itemRate = parseFloat(cmVal);
-                }
-              }
+      if (!itemRate && o.customMarketRates && typeof o.customMarketRates === 'object') {
+        const cmVal = o.customMarketRates[`${artName}___${fabName}___${cleanWidthStr}`] ||
+          o.customMarketRates[`${fabName}_${cleanWidthStr}`] ||
+          o.customMarketRates[fabName];
+        if (cmVal && parseFloat(cmVal) > 0) {
+          itemRate = parseFloat(cmVal);
+        }
+      }
 
-              if (!itemRate && Array.isArray(o.articles)) {
-                const artMatch = o.articles.find(a =>
-                  String(a.name || '').toLowerCase() === artName.toLowerCase()
-                );
-                if (artMatch) {
-                  const fabMatch = (artMatch.fabrics || []).find(f =>
-                    String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
-                  ) || artMatch.fabrics?.[0];
-                  if (fabMatch && (fabMatch.rate || fabMatch.price || fabMatch.cost || fabMatch.defaultRate)) {
-                    itemRate = parseFloat(fabMatch.rate || fabMatch.price || fabMatch.cost || fabMatch.defaultRate) || 0;
-                  }
-                }
-              }
+      if (!itemRate && Array.isArray(o.articles)) {
+        const artMatch = o.articles.find(a =>
+          String(a.name || '').toLowerCase() === artName.toLowerCase()
+        );
+        if (artMatch) {
+          const fabMatch = (artMatch.fabrics || []).find(f =>
+            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
+          ) || artMatch.fabrics?.[0];
+          if (fabMatch && (fabMatch.rate || fabMatch.price || fabMatch.cost || fabMatch.defaultRate)) {
+            itemRate = parseFloat(fabMatch.rate || fabMatch.price || fabMatch.cost || fabMatch.defaultRate) || 0;
+          }
+        }
+      }
 
-              if (!groupsMap.has(groupKey)) {
-                groupsMap.set(groupKey, {
-                  id: `${o.id}-IT${idx + 1}`,
-                  style: itemStyle,
-                  fabric: fabName || 'Fabric',
-                  fabricId: fc.fabricId || 'FAB-001',
-                  color: colName,
-                  colorHex: fc.colorHex || '#cbd5e1',
-                  articles: artName ? [artName] : [],
-                  width: cleanWidthStr,
-                  rate: itemRate,
-                  requiredMeters: req,
-                  alreadyReceivedMeters: rec,
-                  pcs: currentPcs,
-                  totalCons: currentCons,
-                  maxShrinkage: currentShrink,
-                  count: 1,
-                  subItems: [fc]
-                });
-              } else {
-                const grp = groupsMap.get(groupKey);
-                grp.requiredMeters += req;
-                grp.alreadyReceivedMeters += rec;
-                if ((!grp.rate || grp.rate === 0) && itemRate) {
-                  grp.rate = itemRate;
-                }
-                if (artName && !grp.articles.includes(artName)) {
-                  grp.articles.push(artName);
-                }
-                // Sum pieces across combined articles
-                grp.pcs += currentPcs;
-                grp.totalCons += currentCons;
-                grp.maxShrinkage = Math.max(grp.maxShrinkage, currentShrink);
-                grp.count += 1;
-                grp.subItems.push(fc);
+      if (!groupsMap.has(groupKey)) {
+        groupsMap.set(groupKey, {
+          id: `${o.id}-IT${idx + 1}`,
+          style: itemStyle,
+          fabric: fabName || 'Fabric',
+          fabricId: fc.fabricId || 'FAB-001',
+          color: colName,
+          colorHex: fc.colorHex || '#cbd5e1',
+          articles: artName ? [artName] : [],
+          width: cleanWidthStr,
+          rate: itemRate,
+          requiredMeters: req,
+          alreadyReceivedMeters: rec,
+          pcs: currentPcs,
+          totalCons: currentCons,
+          maxShrinkage: currentShrink,
+          count: 1,
+          subItems: [fc]
+        });
+      } else {
+        const grp = groupsMap.get(groupKey);
+        grp.requiredMeters += req;
+        grp.alreadyReceivedMeters += rec;
+        if ((!grp.rate || grp.rate === 0) && itemRate) {
+          grp.rate = itemRate;
+        }
+        if (artName && !grp.articles.includes(artName)) {
+          grp.articles.push(artName);
+        }
+        // Sum pieces across combined articles
+        grp.pcs += currentPcs;
+        grp.totalCons += currentCons;
+        grp.maxShrinkage = Math.max(grp.maxShrinkage, currentShrink);
+        grp.count += 1;
+        grp.subItems.push(fc);
+      }
+    });
+
+    groupsMap.forEach((entry) => {
+      const req = Number(entry.requiredMeters.toFixed(2));
+      const rec = Number(entry.alreadyReceivedMeters.toFixed(2));
+      const joinedArticles = entry.articles.join(' + ') || 'General';
+
+      // Use the exact color-wise piece sum (entry.pcs) from fabricConsumptions;
+      // only fall back to article-level totals if entry.pcs is 0
+      let totalPcs = entry.pcs || 0;
+      if (totalPcs === 0 && Array.isArray(o.articles) && entry.articles.length > 0) {
+        const sumFromArticles = entry.articles.reduce((sum, aName) => {
+          const art = o.articles.find(a => String(a.name || '').toLowerCase() === String(aName || '').toLowerCase());
+          return sum + (parseInt(art?.totalPieces || art?.pieces || art?.quantity || 0, 10) || 0);
+        }, 0);
+        if (sumFromArticles > 0) {
+          totalPcs = sumFromArticles;
+        }
+      }
+
+      // Calculate ordered meters from storedPOs for this combined requirement
+      let ord = 0;
+      if (Array.isArray(storedPOs) && storedPOs.length > 0) {
+        storedPOs.forEach(p => {
+          if (p.linked_sales_order_id === o.id && p.status !== 'Cancelled') {
+            (p.items || []).forEach(it => {
+              const itFab = String(it.fabric_name || it.fabric || '').toLowerCase().trim();
+              const grpFab = String(entry.fabric || '').toLowerCase().trim();
+              const itCol = String(it.color_name || it.color || '').toLowerCase().trim();
+              const grpCol = String(entry.color || '').toLowerCase().trim();
+              const itWidth = String(it.width || '').replace(/"/g, '').trim();
+              const grpWidth = String(entry.width || '').replace(/"/g, '').trim();
+              const itArt = String(it.article_name || it.article || '').toLowerCase().trim();
+
+              const fabMatch = !itFab || !grpFab || itFab === grpFab;
+              const colMatch = !itCol || !grpCol || itCol === grpCol;
+              const widthMatch = !itWidth || !grpWidth || itWidth === grpWidth;
+
+              const artMatch = !itArt ||
+                itArt === joinedArticles.toLowerCase() ||
+                entry.articles.some(a => a.toLowerCase().trim() === itArt) ||
+                joinedArticles.toLowerCase().includes(itArt);
+
+              if (fabMatch && colMatch && widthMatch && artMatch) {
+                ord += (parseFloat(it.quantity_meters) || 0);
               }
             });
+          }
+        });
+      }
 
-            groupsMap.forEach((entry) => {
-              const req = Number(entry.requiredMeters.toFixed(2));
-              const rec = Number(entry.alreadyReceivedMeters.toFixed(2));
-              const joinedArticles = entry.articles.join(' + ') || 'General';
+      ord = Number(ord.toFixed(2));
+      const isOrdered = req > 0 ? (ord >= req - 0.01) : (ord > 0);
+      const isPartiallyOrdered = req > 0 && ord > 0.01 && ord < (req - 0.01);
+      const pending = req > 0 ? Math.max(0, Number((req - ord).toFixed(2))) : 0;
 
-              // Use the exact color-wise piece sum (entry.pcs) from fabricConsumptions;
-              // only fall back to article-level totals if entry.pcs is 0
-              let totalPcs = entry.pcs || 0;
-              if (totalPcs === 0 && Array.isArray(o.articles) && entry.articles.length > 0) {
-                const sumFromArticles = entry.articles.reduce((sum, aName) => {
-                  const art = o.articles.find(a => String(a.name || '').toLowerCase() === String(aName || '').toLowerCase());
-                  return sum + (parseInt(art?.totalPieces || art?.pieces || art?.quantity || 0, 10) || 0);
-                }, 0);
-                if (sumFromArticles > 0) {
-                  totalPcs = sumFromArticles;
-                }
-              }
+      // Average consumption per garment piece = required meters / total garment pieces
+      let finalCons = totalPcs > 0
+        ? Number((req / totalPcs).toFixed(3))
+        : (entry.totalCons > 0 ? Number(entry.totalCons.toFixed(3)) : 2.50);
 
-              // Calculate ordered meters from storedPOs for this combined requirement
-              let ord = 0;
-              if (Array.isArray(storedPOs) && storedPOs.length > 0) {
-                storedPOs.forEach(p => {
-                  if (p.linked_sales_order_id === o.id && p.status !== 'Cancelled') {
-                    (p.items || []).forEach(it => {
-                      const itFab = String(it.fabric_name || it.fabric || '').toLowerCase().trim();
-                      const grpFab = String(entry.fabric || '').toLowerCase().trim();
-                      const itCol = String(it.color_name || it.color || '').toLowerCase().trim();
-                      const grpCol = String(entry.color || '').toLowerCase().trim();
-                      const itWidth = String(it.width || '').replace(/"/g, '').trim();
-                      const grpWidth = String(entry.width || '').replace(/"/g, '').trim();
-                      const itArt = String(it.article_name || it.article || '').toLowerCase().trim();
-
-                      const fabMatch = !itFab || !grpFab || itFab === grpFab;
-                      const colMatch = !itCol || !grpCol || itCol === grpCol;
-                      const widthMatch = !itWidth || !grpWidth || itWidth === grpWidth;
-
-                      const artMatch = !itArt ||
-                        itArt === joinedArticles.toLowerCase() ||
-                        entry.articles.some(a => a.toLowerCase().trim() === itArt) ||
-                        joinedArticles.toLowerCase().includes(itArt);
-
-                      if (fabMatch && colMatch && widthMatch && artMatch) {
-                        ord += (parseFloat(it.quantity_meters) || 0);
-                      }
-                    });
-                  }
-                });
-              }
-
-              ord = Number(ord.toFixed(2));
-              const isOrdered = req > 0 ? (ord >= req - 0.01) : (ord > 0);
-              const isPartiallyOrdered = req > 0 && ord > 0.01 && ord < (req - 0.01);
-              const pending = req > 0 ? Math.max(0, Number((req - ord).toFixed(2))) : 0;
-
-              // Average consumption per garment piece = required meters / total garment pieces
-              let finalCons = totalPcs > 0
-                ? Number((req / totalPcs).toFixed(3))
-                : (entry.totalCons > 0 ? Number(entry.totalCons.toFixed(3)) : 2.50);
-
-              items.push({
-                id: entry.id,
-                style: entry.style,
-                fabric: entry.fabric,
-                fabricId: entry.fabricId,
-                color: entry.color,
-                colorHex: entry.colorHex,
-                article: joinedArticles,
-                articlesList: entry.articles,
-                width: entry.width,
-                rate: entry.rate || 0,
-                requiredMeters: req,
-                alreadyReceivedMeters: rec,
-                orderedMeters: ord,
-                pendingMeters: pending,
-                status: isOrdered ? 'Already Ordered' : (isPartiallyOrdered ? 'Partially Ordered' : 'Not Ordered'),
-                consumption: finalCons,
-                shrinkage: entry.maxShrinkage || 4.0,
-                pcs: totalPcs || (finalCons > 0 ? Math.floor(req / finalCons) : 0)
-              });
+      items.push({
+        id: entry.id,
+        style: entry.style,
+        fabric: entry.fabric,
+        fabricId: entry.fabricId,
+        color: entry.color,
+        colorHex: entry.colorHex,
+        article: joinedArticles,
+        articlesList: entry.articles,
+        width: entry.width,
+        rate: entry.rate || 0,
+        requiredMeters: req,
+        alreadyReceivedMeters: rec,
+        orderedMeters: ord,
+        pendingMeters: pending,
+        status: isOrdered ? 'Already Ordered' : (isPartiallyOrdered ? 'Partially Ordered' : 'Not Ordered'),
+        consumption: finalCons,
+        shrinkage: entry.maxShrinkage || 4.0,
+        pcs: totalPcs || (finalCons > 0 ? Math.floor(req / finalCons) : 0)
+      });
     });
     return items;
   };
@@ -373,26 +373,26 @@ export default function ProcessPOForm({
         return stored
           .filter(o => o && String(o.status || '').trim().toLowerCase() === 'confirmed')
           .map(o => {
-          const styles = Array.isArray(o.styles) && o.styles.length > 0
-            ? o.styles
-            : (o.styleName ? [o.styleName] : []);
+            const styles = Array.isArray(o.styles) && o.styles.length > 0
+              ? o.styles
+              : (o.styleName ? [o.styleName] : []);
 
-          const custName = (Array.isArray(o.customerOrders) && o.customerOrders.length > 0)
-            ? o.customerOrders.map(c => c.customerName).filter(Boolean).join(', ')
-            : (o.customerName || o.customer || o.buyerName || '');
+            const custName = (Array.isArray(o.customerOrders) && o.customerOrders.length > 0)
+              ? o.customerOrders.map(c => c.customerName).filter(Boolean).join(', ')
+              : (o.customerName || o.customer || o.buyerName || '');
 
-          return {
-            id: o.id,
-            customer: custName,
-            brand: o.brandName || o.brand || '',
-            styleName: o.styleName || (styles[0] || ''),
-            deliveryDate: o.expectedDelivery || o.deliveryDate || '',
-            status: o.status || '',
-            styles: styles,
-            items: buildOrderItems(o, storedPOs, true),
-            separateItems: buildOrderItems(o, storedPOs, false)
-          };
-        });
+            return {
+              id: o.id,
+              customer: custName,
+              brand: o.brandName || o.brand || '',
+              styleName: o.styleName || (styles[0] || ''),
+              deliveryDate: o.expectedDelivery || o.deliveryDate || '',
+              status: o.status || '',
+              styles: styles,
+              items: buildOrderItems(o, storedPOs, true),
+              separateItems: buildOrderItems(o, storedPOs, false)
+            };
+          });
       }
     } catch (e) { }
     return [];
@@ -1651,13 +1651,26 @@ export default function ProcessPOForm({
                       <span>Sales Order Association</span>
                     </label>
 
-                    <div className="form-check form-switch mb-0 d-flex align-items-center gap-1.5">
+                    <div
+                      className="form-check form-switch mb-0 d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-pill"
+                      style={{
+                        backgroundColor: !isOrderLinked ? '#eef2ff' : '#ffffff',
+                        border: !isOrderLinked ? '1.5px solid #5b47fb' : '1.5px solid #6366f1',
+                        cursor: isSectionEditable('header') ? 'pointer' : 'not-allowed'
+                      }}
+                    >
                       <input
-                        className="form-check-input"
+                        className="form-check-input m-0"
                         type="checkbox"
                         role="switch"
                         id="linkOrderSwitch"
-                        style={{ width: '34px', height: '18px', cursor: 'pointer' }}
+                        style={{
+                          width: '34px',
+                          height: '18px',
+                          cursor: 'pointer',
+                          borderColor: '#5b47fb',
+                          backgroundColor: !isOrderLinked ? '#5b47fb' : '#e2e8f0'
+                        }}
                         checked={!isOrderLinked}
                         disabled={!isSectionEditable('header')}
                         onChange={(e) => {
@@ -1670,10 +1683,11 @@ export default function ProcessPOForm({
                         }}
                       />
                       <label
-                        className="form-check-label fs-11 fw-semibold text-secondary cursor-pointer"
+                        className="form-check-label fs-11 fw-bold cursor-pointer mb-0"
+                        style={{ color: '#4338ca' }}
                         htmlFor="linkOrderSwitch"
                       >
-                        {!isOrderLinked ? 'Custom (No Order)' : 'Link PO (Multiple)'}
+                        {!isOrderLinked ? 'Custom (Without Order)' : 'Without Order (Custom)'}
                       </label>
                     </div>
                   </div>
@@ -1711,11 +1725,10 @@ export default function ProcessPOForm({
                               <span
                                 key={oid}
                                 onClick={() => setLinkedOrderId(oid)}
-                                className={`badge d-inline-flex align-items-center gap-1 px-2.5 py-1.5 rounded-pill fs-11 ${
-                                  isActive
-                                    ? 'bg-primary text-white'
-                                    : 'bg-white text-dark border border-primary-subtle'
-                                }`}
+                                className={`badge d-inline-flex align-items-center gap-1 px-2.5 py-1.5 rounded-pill fs-11 ${isActive
+                                  ? 'bg-primary text-white'
+                                  : 'bg-white text-dark border border-primary-subtle'
+                                  }`}
                                 style={{ cursor: 'pointer' }}
                                 title="Click to view requirements for this order"
                               >
@@ -1898,30 +1911,32 @@ export default function ProcessPOForm({
                     </div>
                   </div>
                   <div className="table-responsive bg-white rounded-2 border" style={{ borderColor: '#cbd5e1' }}>
-                    <table className="table table-sm table-hover align-middle mb-0 fs-12">
-                      <thead style={{ background: '#f8fafc', fontSize: '11px' }}>
+                    <table className="table table-sm table-bordered table-hover align-middle mb-0 fs-12">
+                      <thead style={{ background: '#f8fafc', fontSize: '10.5px' }}>
                         <tr className="text-muted text-uppercase">
-                          <th className="py-2 px-3">Style / Article</th>
+                          <th className="py-2 px-3">Style</th>
                           <th className="py-2 px-3">Fabric Quality</th>
                           <th className="py-2 px-3">Color</th>
+                          <th className="py-2 px-3">Article</th>
                           <th className="py-2 px-3 text-center">Width</th>
-                          <th className="py-2 px-3 text-center">Req. Meters</th>
-                          <th className="py-2 px-3 text-center" style={{ minWidth: '105px' }}>Rate (₹/m)</th>
-                          <th className="py-2 px-3 text-center">Pending</th>
+                          <th className="py-2 px-3 text-center" style={{ minWidth: '110px' }}>Rate (₹)</th>
+                          <th className="py-2 px-3 text-end">Required (M)</th>
+                          <th className="py-2 px-3 text-end">Already Received (M)</th>
+                          <th className="py-2 px-3 text-end">Pending (M)</th>
                           <th className="py-2 px-3 text-center">Status</th>
-                          <th className="py-2 px-3 text-end">Select for PO</th>
+                          <th className="py-2 px-3 text-center">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {ordItems.length === 0 ? (
                           <tr>
-                            <td colSpan={9} className="text-center py-3 text-muted fs-12">
+                            <td colSpan={11} className="text-center py-3 text-muted fs-12">
                               No fabric requirements found in Order {ordObj.id}.
                             </td>
                           </tr>
                         ) : (hideSelectedRequirements && selectedCount === ordItems.length) ? (
                           <tr>
-                            <td colSpan={9} className="text-center py-4 bg-success bg-opacity-10">
+                            <td colSpan={11} className="text-center py-4 bg-success bg-opacity-10">
                               <div className="d-flex flex-column align-items-center gap-1">
                                 <i className="ti ti-circle-check text-success fs-24"></i>
                                 <span className="fw-semibold text-dark fs-13">All fabric requirements for {ordObj.id} have been selected!</span>
@@ -1943,28 +1958,55 @@ export default function ProcessPOForm({
                               (Array.isArray(ordIt.articlesList) && ordIt.articlesList.length > 1) ||
                               String(ordIt.article || '').includes('+')
                             );
+                            const pcsVal = parseInt(ordIt.pcs, 10) || 0;
 
                             return (
                               <tr
                                 key={`${oid}-req-${iIdx}`}
-                                className={isSelected ? 'table-primary bg-opacity-10' : isDone ? 'table-light text-muted' : ''}
-                                style={!isSelected && !isDone && isCombinedRow ? { '--bs-table-bg': '#dcfce7', backgroundColor: '#dcfce7' } : undefined}
+                                className={isDone ? 'table-light text-muted' : 'bg-white'}
                               >
-                                <td className="px-3 py-2 fw-medium text-dark">
-                                  {ordIt.style && (
-                                    <span className="badge bg-light text-secondary border me-1.5 fs-10">{ordIt.style}</span>
-                                  )}
-                                  {ordIt.article}
-                                  {isCombinedRow && (
-                                    <span className="badge bg-success-subtle text-success border border-success-subtle ms-1.5 fs-10">
-                                      Combined
-                                    </span>
-                                  )}
+                                <td className="px-3 py-2 fw-semibold text-dark text-uppercase" style={{ fontSize: '11.5px' }}>
+                                  {ordIt.style || ordObj.styleName || '—'}
                                 </td>
-                                <td className="px-3 py-2">{ordIt.fabric}</td>
-                                <td className="px-3 py-2">{ordIt.color}</td>
-                                <td className="px-3 py-2 text-center">{ordIt.width ? `${ordIt.width}"` : '—'}</td>
-                                <td className="px-3 py-2 text-center fw-semibold">{reqM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 fw-medium text-dark text-uppercase" style={{ fontSize: '11.5px' }}>
+                                  {ordIt.fabric || '—'}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div className="d-inline-flex align-items-center gap-1.5">
+                                    <span
+                                      style={{
+                                        width: '10px',
+                                        height: '10px',
+                                        borderRadius: '2px',
+                                        backgroundColor: ordIt.colorHex || '#cbd5e1',
+                                        border: '1px solid rgba(0,0,0,0.15)',
+                                        display: 'inline-block',
+                                        flexShrink: 0
+                                      }}
+                                    />
+                                    <span className="fw-medium text-dark text-uppercase" style={{ fontSize: '11.5px' }}>
+                                      {ordIt.color || '—'}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div className="d-inline-flex align-items-center gap-1.5 flex-wrap">
+                                    <span
+                                      className={`fw-bold text-uppercase ${isCombinedRow ? 'text-primary' : 'text-dark'}`}
+                                      style={{ fontSize: '11.5px' }}
+                                    >
+                                      {ordIt.article || '—'}
+                                    </span>
+                                    {pcsVal > 0 && (
+                                      <span className="badge bg-light text-secondary border px-1.5 py-0.5 fs-10 fw-semibold">
+                                        {pcsVal} pcs
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2 text-center fw-medium text-dark">
+                                  {ordIt.width ? `${ordIt.width}"` : '—'}
+                                </td>
                                 <td className="px-3 py-2 text-center">
                                   <div className="input-group input-group-sm" style={{ maxWidth: '105px', margin: '0 auto' }}>
                                     <span className="input-group-text bg-white px-1.5 fs-11 text-muted">₹</span>
@@ -1973,7 +2015,7 @@ export default function ProcessPOForm({
                                       step="0.01"
                                       min="0"
                                       placeholder="Rate"
-                                      className="form-control form-control-sm bg-white text-center fs-12 fw-semibold px-1 no-spinner"
+                                      className="form-control form-control-sm bg-white text-end fs-12 fw-semibold px-1.5 no-spinner"
                                       style={{ borderColor: '#cbd5e1', height: '28px' }}
                                       value={orderItemRates[ordIt.id] !== undefined ? orderItemRates[ordIt.id] : ''}
                                       disabled={isLocked || isDone}
@@ -2000,36 +2042,54 @@ export default function ProcessPOForm({
                                     />
                                   </div>
                                 </td>
-                                <td className="px-3 py-2 text-center fw-bold text-primary">{pendM.toFixed(1)}m</td>
+                                <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
+                                  {reqM.toFixed(2)}
+                                </td>
+                                <td className="px-3 py-2 text-end text-secondary font-monospace">
+                                  {procM.toFixed(2)}
+                                </td>
+                                <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
+                                  {pendM.toFixed(2)}
+                                </td>
                                 <td className="px-3 py-2 text-center">
                                   {isDone ? (
-                                    <span className="badge bg-success-subtle text-success fs-11">Completed</span>
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
+                                      ✓ Completed
+                                    </span>
+                                  ) : isSelected ? (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
+                                      ✓ Added to PO
+                                    </span>
                                   ) : procM > 0 ? (
-                                    <span className="badge bg-warning-subtle text-warning fs-11">Partial</span>
+                                    <span className="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
+                                      Partial
+                                    </span>
                                   ) : (
-                                    <span className="badge bg-secondary-subtle text-secondary fs-11">Pending</span>
+                                    <span className="badge bg-light text-secondary border px-2 py-1 fs-11 fw-medium">
+                                      Not Ordered
+                                    </span>
                                   )}
                                 </td>
-                                <td className="px-3 py-2 text-end">
+                                <td className="px-3 py-2 text-center">
                                   {isDone ? (
                                     <span className="text-success fs-11 fw-semibold">✓ Done</span>
                                   ) : isSelected ? (
                                     <button
                                       type="button"
-                                      className="btn btn-sm btn-success py-0 px-2 fs-11 fw-semibold shadow-xs"
+                                      className="btn btn-link btn-sm text-success p-0 text-decoration-none fs-11 fw-bold"
                                       onClick={() => handleDeselectOrderItem(ordIt)}
                                       title="Click to remove from PO items below"
                                     >
-                                      <i className="ti ti-check me-1"></i> Selected
+                                      <i className="ti ti-check me-0.5"></i>Selected
                                     </button>
                                   ) : (
                                     <button
                                       type="button"
-                                      className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
+                                      className="btn btn-sm btn-outline-primary py-0 px-2.5 fs-11 fw-semibold shadow-xs"
                                       onClick={() => handleSelectOrderItem(ordIt)}
                                       title="Select this requirement and add to PO items below"
                                     >
-                                      <i className="ti ti-plus me-1"></i> Select
+                                      <i className="ti ti-plus me-1"></i>Select
                                     </button>
                                   )}
                                 </td>
@@ -2049,56 +2109,56 @@ export default function ProcessPOForm({
 
       {/* ========================================================================= */}
       {/* SECTION: FABRIC & PROCESSING LINE ITEMS (SQUISH-PROOF MIN-WIDTH 1440PX)   */}
-                                {/* ========================================================================= */}
-                                <div className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
-                                  <div className="p-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ background: '#fafbfc' }}>
-                                    <div className="d-flex align-items-center gap-2.5">
-                                      <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: '32px', height: '32px', background: 'rgba(59, 130, 246, 0.1)', color: '#2563eb' }}>
-                                        <i className="ti ti-layers-linked fs-16"></i>
-                                      </div>
-                                      <div>
-                                        <h6 className="mb-0 fw-bold text-dark fs-14">Fabric &amp; Processing Line Items</h6>
-                                        <p className="text-muted fs-11 mb-0">Bi-directional calculation, shrinkage %, dyeing rate recommendation &amp; swatch</p>
-                                      </div>
-                                    </div>
+      {/* ========================================================================= */}
+      <div className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
+        <div className="p-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ background: '#fafbfc' }}>
+          <div className="d-flex align-items-center gap-2.5">
+            <div className="rounded-circle d-flex align-items-center justify-content-center" style={{ width: '32px', height: '32px', background: 'rgba(59, 130, 246, 0.1)', color: '#2563eb' }}>
+              <i className="ti ti-layers-linked fs-16"></i>
+            </div>
+            <div>
+              <h6 className="mb-0 fw-bold text-dark fs-14">Fabric &amp; Processing Line Items</h6>
+              <p className="text-muted fs-11 mb-0">Bi-directional calculation, shrinkage %, dyeing rate recommendation &amp; swatch</p>
+            </div>
+          </div>
 
-                                    <div className="d-flex align-items-center gap-2">
-                                      {!isLocked && isSectionEditable('items') && (
-                                        <button
-                                          type="button"
-                                          className="btn btn-primary btn-sm px-3 rounded-2 d-flex align-items-center gap-1.5 shadow-xs"
-                                          onClick={addItemRow}
-                                        >
-                                          <i className="ti ti-plus fs-14"></i>
-                                          <span>Add Manual Line Item</span>
-                                        </button>
-                                      )}
+          <div className="d-flex align-items-center gap-2">
+            {!isLocked && isSectionEditable('items') && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm px-3 rounded-2 d-flex align-items-center gap-1.5 shadow-xs"
+                onClick={addItemRow}
+              >
+                <i className="ti ti-plus fs-14"></i>
+                <span>Add Manual Line Item</span>
+              </button>
+            )}
 
-                                      {!isLocked && isReadOnly && editingSection !== 'items' && (
-                                        <button
-                                          type="button"
-                                          className="btn btn-light btn-sm border text-dark px-2.5 py-1 rounded fs-12 fw-semibold"
-                                          onClick={() => setEditingSection('items')}
-                                        >
-                                          <i className="ti ti-edit me-1"></i> Edit Items
-                                        </button>
-                                      )}
-                                      {!isLocked && isReadOnly && editingSection === 'items' && (
-                                        <button
-                                          type="button"
-                                          className="btn btn-success btn-sm px-2.5 py-1 rounded fs-12 fw-semibold"
-                                          onClick={() => setEditingSection(null)}
-                                        >
-                                          <i className="ti ti-check me-1"></i> Done
-                                        </button>
-                                      )}
-                                    </div>
-                                  </div>
+            {!isLocked && isReadOnly && editingSection !== 'items' && (
+              <button
+                type="button"
+                className="btn btn-light btn-sm border text-dark px-2.5 py-1 rounded fs-12 fw-semibold"
+                onClick={() => setEditingSection('items')}
+              >
+                <i className="ti ti-edit me-1"></i> Edit Items
+              </button>
+            )}
+            {!isLocked && isReadOnly && editingSection === 'items' && (
+              <button
+                type="button"
+                className="btn btn-success btn-sm px-2.5 py-1 rounded fs-12 fw-semibold"
+                onClick={() => setEditingSection(null)}
+              >
+                <i className="ti ti-check me-1"></i> Done
+              </button>
+            )}
+          </div>
+        </div>
 
-                                  <div className="p-0">
-                                    {/* Table Responsive Wrapper with Min-Width Guarantee */}
-                                    <div className="table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-                                      <style>{`
+        <div className="p-0">
+          {/* Table Responsive Wrapper with Min-Width Guarantee */}
+          <div className="table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+            <style>{`
               .line-items-po-table th,
               .line-items-po-table td {
                 padding: 6px 6px !important;
@@ -2119,269 +2179,282 @@ export default function ProcessPOForm({
                 padding-left: 8px !important;
               }
             `}</style>
-                                      <table
-                                        className="table table-bordered align-middle mb-0 line-items-po-table"
-                                        style={{ minWidth: '1540px', tableLayout: 'fixed', fontSize: '13px' }}
-                                      >
-                                        <thead style={{ background: '#f8fafc' }}>
-                                          <tr style={{ color: '#475569', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                            <th className="text-center py-2" style={{ width: '38px' }}>#</th>
-                                            <th style={{ width: '220px' }}>
-                                              <div className="d-flex align-items-center justify-content-between text-nowrap">
-                                                <span>FABRIC QUALITY *</span>
-                                                {!isLocked && isSectionEditable('items') && (
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
-                                                    onClick={() => setShowInlineFabricModal(true)}
-                                                  >
-                                                    + New
-                                                  </button>
-                                                )}
-                                              </div>
-                                            </th>
-                                            <th style={{ width: '195px' }}>
-                                              <div className="d-flex align-items-center justify-content-between text-nowrap">
-                                                <span>COLOR SHADE *</span>
-                                                {!isLocked && isSectionEditable('items') && (
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
-                                                    onClick={() => {
-                                                      setActiveColorRowIndex(0);
-                                                      setShowInlineColorModal(true);
-                                                    }}
-                                                  >
-                                                    + New
-                                                  </button>
-                                                )}
-                                              </div>
-                                            </th>
-                                            <th style={{ width: '170px' }}>ARTICLE</th>
-                                            <th style={{ width: '110px' }}>WIDTH</th>
-                                            <th style={{ width: '100px' }} className="text-center" title="Consumption per garment piece in metres">CONS (M)</th>
-                                            <th style={{ width: '115px' }} className="text-end text-dark">METRES *</th>
-                                            <th style={{ width: '100px' }} className="text-end text-dark">PIECES *</th>
-                                            <th style={{ width: '100px' }} className="text-end">FAB RATE (₹)</th>
-                                            <th style={{ width: '105px' }} className="text-end">DYE RATE (₹)</th>
-                                            <th style={{ width: '105px' }} className="text-end text-nowrap">TOTAL/M (₹)</th>
-                                            <th style={{ width: '120px' }} className="text-end text-success text-nowrap">TOTAL AMOUNT (₹)</th>
-                                            <th style={{ width: '80px' }} className="text-center text-nowrap">SWATCH</th>
-                                            {!isLocked && isSectionEditable('items') && (
-                                              <th style={{ width: '75px' }} className="text-center text-nowrap">ACTION</th>
-                                            )}
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {items.length === 0 ? (
-                                            <tr>
-                                              <td colSpan={!isLocked && isSectionEditable('items') ? 14 : 13} className="text-center py-5 bg-white">
-                                                <div className="py-4">
-                                                  <div className="rounded-circle bg-light d-inline-flex align-items-center justify-content-center p-3 mb-2 text-muted" style={{ width: '54px', height: '54px' }}>
-                                                    <i className="ti ti-layers-linked fs-24"></i>
-                                                  </div>
-                                                  <h6 className="fw-semibold text-dark fs-14 mb-1">No Line Items Added Yet</h6>
-                                                  <p className="text-muted fs-12 mb-3">Click "+ Add Manual Line Item" or select requirements from a linked Sales Order above.</p>
-                                                  {!isLocked && (
-                                                    <button
-                                                      type="button"
-                                                      className="btn btn-primary btn-sm px-3 shadow-xs"
-                                                      onClick={addItemRow}
-                                                    >
-                                                      <i className="ti ti-plus me-1"></i> Add First Line Item
-                                                    </button>
-                                                  )}
-                                                </div>
-                                              </td>
-                                            </tr>
-                                          ) : (
-                                            items.map((item, idx) => {
-                                              const rowWidthOptions = getAvailableWidthsForItem(item);
-                                              const filteredFabrics = getFilteredFabrics(item);
-                                              const filteredColors = getFilteredColors(item);
-                                              const filteredArticles = getFilteredArticles(item);
+            <table
+              className="table table-bordered align-middle mb-0 line-items-po-table"
+              style={{ minWidth: '1540px', tableLayout: 'fixed', fontSize: '13px' }}
+            >
+              <thead style={{ background: '#f8fafc' }}>
+                <tr style={{ color: '#475569', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <th className="text-center py-2" style={{ width: '38px' }}>#</th>
+                  <th style={{ width: '220px' }}>
+                    <div className="d-flex align-items-center justify-content-between text-nowrap">
+                      <span>FABRIC QUALITY *</span>
+                      {!isLocked && isSectionEditable('items') && (
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
+                          onClick={() => setShowInlineFabricModal(true)}
+                        >
+                          + New
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                  <th style={{ width: '195px' }}>
+                    <div className="d-flex align-items-center justify-content-between text-nowrap">
+                      <span>COLOR SHADE *</span>
+                      {!isLocked && isSectionEditable('items') && (
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
+                          onClick={() => {
+                            setActiveColorRowIndex(0);
+                            setShowInlineColorModal(true);
+                          }}
+                        >
+                          + New
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                  <th style={{ width: '170px' }}>ARTICLE</th>
+                  <th style={{ width: '110px' }}>WIDTH</th>
+                  <th style={{ width: '100px' }} className="text-center" title="Consumption per garment piece in metres">CONS (M)</th>
+                  <th style={{ width: '140px' }} className="text-end text-dark">METRES *</th>
+                  <th style={{ width: '100px' }} className="text-end text-dark">PIECES *</th>
+                  <th style={{ width: '100px' }} className="text-end">FAB RATE (₹)</th>
+                  <th style={{ width: '105px' }} className="text-end">DYE RATE (₹)</th>
+                  <th style={{ width: '105px' }} className="text-end text-nowrap">TOTAL/M (₹)</th>
+                  <th style={{ width: '120px' }} className="text-end text-success text-nowrap">TOTAL AMOUNT (₹)</th>
+                  <th style={{ width: '80px' }} className="text-center text-nowrap">SWATCH</th>
+                  {!isLocked && isSectionEditable('items') && (
+                    <th style={{ width: '75px' }} className="text-center text-nowrap">ACTION</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {items.length === 0 ? (
+                  <tr>
+                    <td colSpan={!isLocked && isSectionEditable('items') ? 14 : 13} className="text-center py-5 bg-white">
+                      <div className="py-4">
+                        <div className="rounded-circle bg-light d-inline-flex align-items-center justify-content-center p-3 mb-2 text-muted" style={{ width: '54px', height: '54px' }}>
+                          <i className="ti ti-layers-linked fs-24"></i>
+                        </div>
+                        <h6 className="fw-semibold text-dark fs-14 mb-1">No Line Items Added Yet</h6>
+                        <p className="text-muted fs-12 mb-3">Click "+ Add Manual Line Item" or select requirements from a linked Sales Order above.</p>
+                        {!isLocked && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm px-3 shadow-xs"
+                            onClick={addItemRow}
+                          >
+                            <i className="ti ti-plus me-1"></i> Add First Line Item
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((item, idx) => {
+                    const rowWidthOptions = getAvailableWidthsForItem(item);
+                    const filteredFabrics = getFilteredFabrics(item);
+                    const filteredColors = getFilteredColors(item);
+                    const filteredArticles = getFilteredArticles(item);
+                    const isOrderRowLocked = Boolean(item.order_item_id && !item.isManual);
+                    const canEditRowDetails = isSectionEditable('items') && !isOrderRowLocked;
 
-                                              return (
-                                                <tr key={item.id || idx}>
-                                                  <td className="text-center fw-bold text-muted">{idx + 1}</td>
+                    return (
+                      <tr key={item.id || idx}>
+                        <td className="text-center fw-bold text-muted">
+                          <div>{idx + 1}</div>
+                          {isOrderRowLocked && (
+                            <span className="badge bg-light text-secondary border px-1 py-0" style={{ fontSize: '9px' }} title="Locked from Sales Order">
+                              <i className="ti ti-lock" style={{ fontSize: '9px' }}></i>
+                            </span>
+                          )}
+                        </td>
 
-                                                  {/* Fabric Quality from Master (Search Narrowing via PDF Section 3.2) */}
-                                                  <td>
-                                                    <select
-                                                      className="form-select form-select-sm fs-13 bg-white w-100 form-select-clean"
-                                                      value={item.fabric_id || ''}
-                                                      disabled={!isSectionEditable('items')}
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      onChange={(e) => {
-                                                        const f = fabricList.find(fab => fab.id === e.target.value);
-                                                        if (f) {
-                                                          updateItem(idx, {
-                                                            fabric_id: f.id,
-                                                            fabric_name: f.name,
-                                                            shrinkage_percent: f.shrinkage || 4.0
-                                                          });
-                                                        } else {
-                                                          updateItem(idx, { fabric_id: '', fabric_name: '' });
-                                                        }
-                                                      }}
-                                                    >
-                                                      <option value="">Select Fabric Quality</option>
-                                                      {item.fabric_id && !filteredFabrics.some(fab => fab.id === item.fabric_id) && (
-                                                        <option value={item.fabric_id}>{item.fabric_name || item.fabric_id}</option>
-                                                      )}
-                                                      {filteredFabrics.map(fab => (
-                                                        <option key={fab.id} value={fab.id}>{fab.name}</option>
-                                                      ))}
-                                                    </select>
-                                                    {selectedStyles.filter(Boolean).length > 1 ? (
-                                                      <div className="d-flex align-items-center gap-1 mt-1 text-nowrap">
-                                                        <span className="text-muted fs-11">Style:</span>
-                                                        <select
-                                                          className="form-select form-select-xs border-0 p-0 fs-11 fw-semibold text-dark bg-transparent"
-                                                          style={{ outline: 'none', cursor: 'pointer', maxWidth: '140px' }}
-                                                          value={item.style_name || selectedStyles[0] || ''}
-                                                          disabled={!isSectionEditable('items')}
-                                                          onChange={(e) => updateItem(idx, { style_name: e.target.value })}
-                                                        >
-                                                          {selectedStyles.filter(Boolean).map(st => (
-                                                            <option key={st} value={st}>{st}</option>
-                                                          ))}
-                                                        </select>
-                                                      </div>
-                                                    ) : (
-                                                      Boolean((item.style_name || selectedStyles[0]) && (item.style_name || selectedStyles[0]) !== 'Standard') && (
-                                                        <div className="text-muted fs-11 mt-1 text-truncate" title={item.style_name || selectedStyles[0]}>
-                                                          Style: <strong className="text-dark">{item.style_name || selectedStyles[0]}</strong>
-                                                        </div>
-                                                      )
-                                                    )}
-                                                  </td>
+                        {/* Fabric Quality from Master (Search Narrowing via PDF Section 3.2) */}
+                        <td>
+                          <select
+                            className={`form-select form-select-sm fs-13 w-100 form-select-clean ${canEditRowDetails ? 'bg-white' : 'bg-light'}`}
+                            value={item.fabric_id || ''}
+                            disabled={!canEditRowDetails}
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            onChange={(e) => {
+                              const f = fabricList.find(fab => fab.id === e.target.value);
+                              if (f) {
+                                updateItem(idx, {
+                                  fabric_id: f.id,
+                                  fabric_name: f.name,
+                                  shrinkage_percent: f.shrinkage || 4.0
+                                });
+                              } else {
+                                updateItem(idx, { fabric_id: '', fabric_name: '' });
+                              }
+                            }}
+                          >
+                            <option value="">Select Fabric Quality</option>
+                            {item.fabric_id && !filteredFabrics.some(fab => fab.id === item.fabric_id) && (
+                              <option value={item.fabric_id}>{item.fabric_name || item.fabric_id}</option>
+                            )}
+                            {filteredFabrics.map(fab => (
+                              <option key={fab.id} value={fab.id}>{fab.name}</option>
+                            ))}
+                          </select>
+                          {selectedStyles.filter(Boolean).length > 1 ? (
+                            <div className="d-flex align-items-center gap-1 mt-1 text-nowrap">
+                              <span className="text-muted fs-11">Style:</span>
+                              <select
+                                className="form-select form-select-xs border-0 p-0 fs-11 fw-semibold text-dark bg-transparent"
+                                style={{ outline: 'none', cursor: 'pointer', maxWidth: '140px' }}
+                                value={item.style_name || selectedStyles[0] || ''}
+                                disabled={!canEditRowDetails}
+                                onChange={(e) => updateItem(idx, { style_name: e.target.value })}
+                              >
+                                {selectedStyles.filter(Boolean).map(st => (
+                                  <option key={st} value={st}>{st}</option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : (
+                            Boolean((item.style_name || selectedStyles[0]) && (item.style_name || selectedStyles[0]) !== 'Standard') && (
+                              <div className="text-muted fs-11 mt-1 text-truncate" title={item.style_name || selectedStyles[0]}>
+                                Style: <strong className="text-dark">{item.style_name || selectedStyles[0]}</strong>
+                              </div>
+                            )
+                          )}
+                        </td>
 
-                                                  {/* Color Shade from Master (Search Narrowing via PDF Section 3.2) */}
-                                                  <td>
-                                                    <div className="d-flex align-items-center bg-white border rounded px-2 w-100" style={{ borderColor: '#cbd5e1', height: '36px' }}>
-                                                      <span style={{ width: '16px', height: '16px', borderRadius: '3px', background: item.color_hex || '#cbd5e1', marginRight: '8px', border: '1px solid #999', flexShrink: 0 }} />
-                                                      <select
-                                                        className="border-0 p-0 fs-13 bg-transparent text-dark fw-medium w-100"
-                                                        style={{ outline: 'none' }}
-                                                        value={item.color_name || ''}
-                                                        disabled={!isSectionEditable('items')}
-                                                        onChange={(e) => {
-                                                          const c = colorList.find(col => col.name === e.target.value);
-                                                          if (c) {
-                                                            updateItem(idx, { color_id: c.id, color_name: c.name, color_hex: c.hex || '#cbd5e1' });
-                                                          } else {
-                                                            updateItem(idx, { color_name: e.target.value });
-                                                          }
-                                                        }}
-                                                      >
-                                                        <option value="">Select Color</option>
-                                                        {filteredColors.map(c => (
-                                                          <option key={c.id || c.name} value={c.name}>{c.name}</option>
-                                                        ))}
-                                                      </select>
-                                                    </div>
-                                                  </td>
+                        {/* Color Shade from Master (Search Narrowing via PDF Section 3.2) */}
+                        <td>
+                          <div className="d-flex align-items-center bg-white border rounded px-2 w-100" style={{ borderColor: '#cbd5e1', height: '36px' }}>
+                            <span style={{ width: '16px', height: '16px', borderRadius: '3px', background: item.color_hex || '#cbd5e1', marginRight: '8px', border: '1px solid #999', flexShrink: 0 }} />
+                            <select
+                              className="border-0 p-0 fs-13 bg-transparent text-dark fw-medium w-100"
+                              style={{ outline: 'none' }}
+                              value={item.color_name || ''}
+                              disabled={!canEditRowDetails}
+                              onChange={(e) => {
+                                const c = colorList.find(col => col.name === e.target.value);
+                                if (c) {
+                                  updateItem(idx, { color_id: c.id, color_name: c.name, color_hex: c.hex || '#cbd5e1' });
+                                } else {
+                                  updateItem(idx, { color_name: e.target.value });
+                                }
+                              }}
+                            >
+                              <option value="">Select Color</option>
+                              {filteredColors.map(c => (
+                                <option key={c.id || c.name} value={c.name}>{c.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </td>
 
-                                                  {/* Article from Master (Search Narrowing via PDF Section 3.2) */}
-                                                  <td>
-                                                    <select
-                                                      className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.article_name || ''}
-                                                      disabled={!isSectionEditable('items')}
-                                                      onChange={(e) => updateItem(idx, { article_name: e.target.value })}
-                                                    >
-                                                      <option value="">Select Article</option>
-                                                      {item.article_name && !filteredArticles.some(a => (a.name || a) === item.article_name) && (
-                                                        <option value={item.article_name}>{item.article_name}</option>
-                                                      )}
-                                                      {filteredArticles.map(a => (
-                                                        <option key={a.id || a.name} value={a.name}>{a.name}</option>
-                                                      ))}
-                                                    </select>
-                                                  </td>
+                        {/* Article from Master (Search Narrowing via PDF Section 3.2) */}
+                        <td>
+                          <select
+                            className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.article_name || ''}
+                            disabled={!canEditRowDetails}
+                            onChange={(e) => updateItem(idx, { article_name: e.target.value })}
+                          >
+                            <option value="">Select Article</option>
+                            {item.article_name && !filteredArticles.some(a => (a.name || a) === item.article_name) && (
+                              <option value={item.article_name}>{item.article_name}</option>
+                            )}
+                            {filteredArticles.map(a => (
+                              <option key={a.id || a.name} value={a.name}>{a.name}</option>
+                            ))}
+                          </select>
+                        </td>
 
-                                                  {/* Width from Fabric Master */}
-                                                  <td>
-                                                    <select
-                                                      className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.width || ''}
-                                                      disabled={!isSectionEditable('items')}
-                                                      onChange={(e) => updateItem(idx, { width: e.target.value })}
-                                                    >
-                                                      <option value="">Width</option>
-                                                      {item.width && !rowWidthOptions.some(w => String(w).replace(/"/g, '') === String(item.width).replace(/"/g, '')) && (
-                                                        <option value={String(item.width).replace(/"/g, '')}>{String(item.width).replace(/"/g, '')}"</option>
-                                                      )}
-                                                      {rowWidthOptions.map(w => {
-                                                        const cleanW = String(w).replace(/"/g, '');
-                                                        return <option key={cleanW} value={cleanW}>{cleanW}"</option>;
-                                                      })}
-                                                    </select>
-                                                  </td>
+                        {/* Width from Fabric Master */}
+                        <td>
+                          <select
+                            className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.width || ''}
+                            disabled={!canEditRowDetails}
+                            onChange={(e) => updateItem(idx, { width: e.target.value })}
+                          >
+                            <option value="">Width</option>
+                            {item.width && !rowWidthOptions.some(w => String(w).replace(/"/g, '') === String(item.width).replace(/"/g, '')) && (
+                              <option value={String(item.width).replace(/"/g, '')}>{String(item.width).replace(/"/g, '')}"</option>
+                            )}
+                            {rowWidthOptions.map(w => {
+                              const cleanW = String(w).replace(/"/g, '');
+                              return <option key={cleanW} value={cleanW}>{cleanW}"</option>;
+                            })}
+                          </select>
+                        </td>
 
-                                                  {/* Dynamic Consumption Formula Input (PDF Section 3.2) */}
-                                                  <td>
-                                                    <input
-                                                      type="number"
-                                                      step="0.01"
-                                                      placeholder="m/pc"
-                                                      className="form-control form-control-sm text-center bg-white fs-13 w-100"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.consumption_per_piece}
-                                                      disabled={!isSectionEditable('items')}
-                                                      title="Fabric consumption per piece in metres (e.g. 2.60)"
-                                                      onChange={(e) => updateItem(idx, { consumption_per_piece: e.target.value })}
-                                                    />
-                                                  </td>
+                        {/* Dynamic Consumption Formula Input (PDF Section 3.2) */}
+                        <td>
+                          <input
+                            type="number"
+                            step="0.01"
+                            placeholder="m/pc"
+                            className="form-control form-control-sm text-center bg-white fs-13 w-100"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.consumption_per_piece}
+                            disabled={!canEditRowDetails}
+                            title="Fabric consumption per piece in metres (e.g. 2.60)"
+                            onChange={(e) => updateItem(idx, { consumption_per_piece: e.target.value })}
+                          />
+                        </td>
 
-                                                  {/* Metres (PDF Section 3.2: entering metres auto-computes pieces) */}
-                                                  <td>
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      placeholder="0.00"
-                                                      className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.quantity_meters}
-                                                      disabled={!isSectionEditable('items')}
-                                                      onChange={(e) => updateItem(idx, { quantity_meters: e.target.value })}
-                                                    />
-                                                    {parseFloat(item.quantity_meters) > 0 && (
-                                                      <div className="text-muted text-end fs-10 mt-0.5 text-nowrap" title="Raw fabric required factoring shrinkage">
-                                                        Raw: {item.raw_fabric_meters}m ({item.shrinkage_percent || 0}%)
-                                                      </div>
-                                                    )}
-                                                  </td>
+                        {/* Metres (PDF Section 3.2: entering metres auto-computes pieces) */}
+                        <td>
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="0.00"
+                            className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.quantity_meters}
+                            disabled={!canEditRowDetails}
+                            onChange={(e) => updateItem(idx, { quantity_meters: e.target.value })}
+                          />
+                          {parseFloat(item.quantity_meters) > 0 && (
+                            <div
+                              className="text-muted text-end mt-1"
+                              style={{ fontSize: '10.5px', lineHeight: 1.2, whiteSpace: 'normal', wordBreak: 'break-word' }}
+                              title="Raw fabric required factoring shrinkage"
+                            >
+                              Raw: <strong>{item.raw_fabric_meters}m</strong> ({item.shrinkage_percent || 0}%)
+                            </div>
+                          )}
+                        </td>
 
-                                                  {/* Pieces (PDF Section 3.2: entering pieces auto-computes metres) */}
-                                                  <td>
-                                                    <input
-                                                      type="number"
-                                                      placeholder="0"
-                                                      className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.quantity_pieces}
-                                                      disabled={!isSectionEditable('items')}
-                                                      onChange={(e) => updateItem(idx, { quantity_pieces: e.target.value })}
-                                                    />
-                                                  </td>
+                        {/* Pieces (PDF Section 3.2: entering pieces auto-computes metres) */}
+                        <td>
+                          <input
+                            type="number"
+                            placeholder="0"
+                            className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.quantity_pieces}
+                            disabled={!canEditRowDetails}
+                            onChange={(e) => updateItem(idx, { quantity_pieces: e.target.value })}
+                          />
+                        </td>
 
-                                                  {/* Fabric Rate */}
-                                                  <td>
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      placeholder="0.00"
-                                                      className="form-control form-control-sm text-end bg-white fs-13 w-100"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px' }}
-                                                      value={item.fabric_rate}
-                                                      disabled={!isSectionEditable('items')}
-                                                      onChange={(e) => updateItem(idx, { fabric_rate: e.target.value })}
-                                                    />
-                                                  </td>
+                        {/* Fabric Rate */}
+                        <td>
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="0.00"
+                            className="form-control form-control-sm text-end bg-white fs-13 w-100"
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
+                            value={item.fabric_rate}
+                            disabled={!isSectionEditable('items')}
+                            onChange={(e) => updateItem(idx, { fabric_rate: e.target.value })}
+                          />
+                        </td>
 
                         {/* Dyeing Rate */}
                         <td>
@@ -2397,27 +2470,27 @@ export default function ProcessPOForm({
                           />
                         </td>
 
-                                                  {/* Total Actual Cost per Metre (PDF: Fabric Rate + Dyeing Rate) in clean box */}
-                                                  <td>
-                                                    <div
-                                                      className="form-control form-control-sm text-end fw-semibold text-dark bg-light d-flex align-items-center justify-content-end fs-13 w-100"
-                                                      style={{ borderColor: '#cbd5e1', height: '36px', minWidth: '90px' }}
-                                                      title="Total Actual Cost per Metre (Fabric Rate + Dyeing Rate)"
-                                                    >
-                                                      ₹{Number(item.total_actual_cost || 0).toFixed(2)}
-                                                    </div>
-                                                  </td>
+                        {/* Total Actual Cost per Metre (PDF: Fabric Rate + Dyeing Rate) in clean box */}
+                        <td>
+                          <div
+                            className="form-control form-control-sm text-end fw-semibold text-dark bg-light d-flex align-items-center justify-content-end fs-13 w-100"
+                            style={{ borderColor: '#cbd5e1', height: '36px', minWidth: '90px' }}
+                            title="Total Actual Cost per Metre (Fabric Rate + Dyeing Rate)"
+                          >
+                            ₹{Number(item.total_actual_cost || 0).toFixed(2)}
+                          </div>
+                        </td>
 
-                                                  {/* Total Line Amount in clean box */}
-                                                  <td>
-                                                    <div
-                                                      className="form-control form-control-sm text-end fw-bold text-success bg-success-subtle d-flex align-items-center justify-content-end fs-13 w-100"
-                                                      style={{ borderColor: '#a7f3d0', height: '36px', minWidth: '100px' }}
-                                                      title="Total Line Item Amount (Metres × Total Cost/m)"
-                                                    >
-                                                      ₹{Number(item.total_amount || 0).toFixed(2)}
-                                                    </div>
-                                                  </td>
+                        {/* Total Line Amount in clean box */}
+                        <td>
+                          <div
+                            className="form-control form-control-sm text-end fw-bold text-success bg-success-subtle d-flex align-items-center justify-content-end fs-13 w-100"
+                            style={{ borderColor: '#a7f3d0', height: '36px', minWidth: '100px' }}
+                            title="Total Line Item Amount (Metres × Total Cost/m)"
+                          >
+                            ₹{Number(item.total_amount || 0).toFixed(2)}
+                          </div>
+                        </td>
 
                         {/* Swatch Photo: Camera Capture or File Chooser (PDF Section 3.2) */}
                         <td className="text-center">
@@ -2480,55 +2553,55 @@ export default function ProcessPOForm({
                           </div>
                         </td>
 
-                                                  {/* Action: Delete Row */}
-                                                  {!isLocked && isSectionEditable('items') && (
-                                                    <td className="text-center">
-                                                      <button
-                                                        type="button"
-                                                        className="btn btn-link btn-sm text-danger p-0 text-decoration-none"
-                                                        title="Delete row"
-                                                        onClick={() => removeItemRow(idx)}
-                                                      >
-                                                        <i className="ti ti-trash fs-14"></i>
-                                                      </button>
-                                                    </td>
-                                                  )}
-                                                </tr>
-                                              );
-                                            })
-                                          )}
-                                        </tbody>
-                                        {items.length > 0 && (
-                                          <tfoot style={{ background: '#f8fafc', fontWeight: 'bold' }}>
-                                            <tr>
-                                              <td colSpan={6} className="text-end text-secondary fs-12 py-2">
-                                                GRAND TOTALS:
-                                              </td>
-                                              <td className="text-end text-dark fs-13 py-2">
-                                                {grandTotalMeters.toFixed(2)} m
-                                              </td>
-                                              <td className="text-end text-dark fs-13 py-2">
-                                                {grandTotalPieces} pcs
-                                              </td>
-                                              <td colSpan={2} className="text-end text-secondary fs-12 py-2">
-                                                Total Actual Job Cost:
-                                              </td>
-                                              <td colSpan={2} className="text-end py-2">
-                                                <div
-                                                  className="form-control form-control-sm text-end fw-bold text-success bg-success-subtle d-inline-flex align-items-center justify-content-end fs-13 px-3"
-                                                  style={{ borderColor: '#a7f3d0', height: '36px', minWidth: '110px' }}
-                                                  title="Grand Total Actual Job Cost"
-                                                >
-                                                  ₹{grandTotalCost.toFixed(2)}
-                                                </div>
-                                              </td>
-                                              <td colSpan={!isLocked && isSectionEditable('items') ? 2 : 1}></td>
-                                            </tr>
-                                          </tfoot>
-                                        )}
-                                      </table>
-                                    </div>
-                                  </div>
+                        {/* Action: Delete Row */}
+                        {!isLocked && isSectionEditable('items') && (
+                          <td className="text-center">
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm text-danger p-0 text-decoration-none"
+                              title="Delete row"
+                              onClick={() => removeItemRow(idx)}
+                            >
+                              <i className="ti ti-trash fs-14"></i>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              {items.length > 0 && (
+                <tfoot style={{ background: '#f8fafc', fontWeight: 'bold' }}>
+                  <tr>
+                    <td colSpan={6} className="text-end text-secondary fs-12 py-2">
+                      GRAND TOTALS:
+                    </td>
+                    <td className="text-end text-dark fs-13 py-2">
+                      {grandTotalMeters.toFixed(2)} m
+                    </td>
+                    <td className="text-end text-dark fs-13 py-2">
+                      {grandTotalPieces} pcs
+                    </td>
+                    <td colSpan={2} className="text-end text-secondary fs-12 py-2">
+                      Total Actual Job Cost:
+                    </td>
+                    <td colSpan={2} className="text-end py-2">
+                      <div
+                        className="form-control form-control-sm text-end fw-bold text-success bg-success-subtle d-inline-flex align-items-center justify-content-end fs-13 px-3"
+                        style={{ borderColor: '#a7f3d0', height: '36px', minWidth: '110px' }}
+                        title="Grand Total Actual Job Cost"
+                      >
+                        ₹{grandTotalCost.toFixed(2)}
+                      </div>
+                    </td>
+                    <td colSpan={!isLocked && isSectionEditable('items') ? 2 : 1}></td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
 
         {/* Running PO Summary Table below items */}
         {items.length > 0 && (
@@ -2554,132 +2627,132 @@ export default function ProcessPOForm({
         )}
       </div>
 
-                                {/* ========================================================================= */}
-                                {/* SECTION: TERMS, SPECIAL INSTRUCTIONS & REMARKS                            */}
-                                {/* ========================================================================= */}
-                                <div className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
-                                  <div className="p-3 px-4 border-bottom d-flex align-items-center justify-content-between" style={{ background: '#fafbfc' }}>
-                                    <div className="d-flex align-items-center gap-2.5">
-                                      <i className="ti ti-notes text-secondary fs-16"></i>
-                                      <h6 className="mb-0 fw-bold text-dark fs-14">Terms, Special Instructions &amp; Remarks</h6>
-                                    </div>
-                                  </div>
-                                  <div className="p-4">
-                                    <textarea
-                                      className="form-control form-control-sm bg-white fs-13"
-                                      rows={3}
-                                      placeholder="Enter terms, tolerance limits, dyeing instructions, or remarks..."
-                                      style={{ borderColor: '#cbd5e1', borderRadius: '6px' }}
-                                      value={terms}
-                                      disabled={isLocked || (!isSectionEditable('terms') && !isSectionEditable('all'))}
-                                      onChange={(e) => setTerms(e.target.value)}
-                                    />
-                                  </div>
-                                </div>
+      {/* ========================================================================= */}
+      {/* SECTION: TERMS, SPECIAL INSTRUCTIONS & REMARKS                            */}
+      {/* ========================================================================= */}
+      <div className="card border mb-4 shadow-sm" style={{ borderRadius: '10px', borderColor: '#e2e8f0', background: '#ffffff' }}>
+        <div className="p-3 px-4 border-bottom d-flex align-items-center justify-content-between" style={{ background: '#fafbfc' }}>
+          <div className="d-flex align-items-center gap-2.5">
+            <i className="ti ti-notes text-secondary fs-16"></i>
+            <h6 className="mb-0 fw-bold text-dark fs-14">Terms, Special Instructions &amp; Remarks</h6>
+          </div>
+        </div>
+        <div className="p-4">
+          <textarea
+            className="form-control form-control-sm bg-white fs-13"
+            rows={3}
+            placeholder="Enter terms, tolerance limits, dyeing instructions, or remarks..."
+            style={{ borderColor: '#cbd5e1', borderRadius: '6px' }}
+            value={terms}
+            disabled={isLocked || (!isSectionEditable('terms') && !isSectionEditable('all'))}
+            onChange={(e) => setTerms(e.target.value)}
+          />
+        </div>
+      </div>
 
-                                {/* ========================================================================= */}
-                                {/* BOTTOM ACTION BAR                                                         */}
-                                {/* ========================================================================= */}
-                                <div className="d-flex align-items-center justify-content-between pb-5">
-                                  <button
-                                    type="button"
-                                    className="btn btn-light border px-4 py-2 text-secondary fs-13 fw-semibold rounded-2"
-                                    onClick={handleExit}
-                                    style={{ borderColor: '#cbd5e1' }}
-                                  >
-                                    {isLocked ? 'Close' : 'Cancel'}
-                                  </button>
+      {/* ========================================================================= */}
+      {/* BOTTOM ACTION BAR                                                         */}
+      {/* ========================================================================= */}
+      <div className="d-flex align-items-center justify-content-between pb-5">
+        <button
+          type="button"
+          className="btn btn-light border px-4 py-2 text-secondary fs-13 fw-semibold rounded-2"
+          onClick={handleExit}
+          style={{ borderColor: '#cbd5e1' }}
+        >
+          {isLocked ? 'Close' : 'Cancel'}
+        </button>
 
-                                  <div className="d-flex align-items-center gap-2">
-                                    {!isLocked && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          className="btn btn-light border px-3.5 py-2 fs-13 fw-semibold rounded-2 shadow-xs d-flex align-items-center gap-1.5"
-                                          style={{ borderColor: '#cbd5e1' }}
-                                          onClick={() => handleSubmit('draft')}
-                                          title="Save as Draft (keep in draft state, not ready for Challan)"
-                                        >
-                                          <i className="ti ti-file-text fs-15 text-muted"></i>
-                                          <span>Save as Draft</span>
-                                        </button>
+        <div className="d-flex align-items-center gap-2">
+          {!isLocked && (
+            <>
+              <button
+                type="button"
+                className="btn btn-light border px-3.5 py-2 fs-13 fw-semibold rounded-2 shadow-xs d-flex align-items-center gap-1.5"
+                style={{ borderColor: '#cbd5e1' }}
+                onClick={() => handleSubmit('draft')}
+                title="Save as Draft (keep in draft state, not ready for Challan)"
+              >
+                <i className="ti ti-file-text fs-15 text-muted"></i>
+                <span>Save as Draft</span>
+              </button>
 
-                                        <button
-                                          type="button"
-                                          className="btn btn-primary px-4 py-2 fs-13 fw-semibold rounded-2 shadow-xs d-flex align-items-center gap-1.5"
-                                          onClick={() => handleSubmit('challan')}
-                                          title="Save PO and immediately create Dispatch Challan"
-                                        >
-                                          <i className="ti ti-truck-delivery fs-15"></i>
-                                          <span>Save &amp; Create Dispatch Challan</span>
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
+              <button
+                type="button"
+                className="btn btn-primary px-4 py-2 fs-13 fw-semibold rounded-2 shadow-xs d-flex align-items-center gap-1.5"
+                onClick={() => handleSubmit('challan')}
+                title="Save PO and immediately create Dispatch Challan"
+              >
+                <i className="ti ti-truck-delivery fs-15"></i>
+                <span>Save &amp; Create Dispatch Challan</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
-                                {/* ========================================================================= */}
-                                {/* INLINE MASTER MODALS                                                      */}
-                                {/* ========================================================================= */}
-                                {showInlineVendorModal && (
-                                  <VendorMasterView
-                                    isInline={true}
-                                    vendors={vendorList}
-                                    defaultTypes={processType && processType !== 'All Processes' ? [processType] : ['Dyeing']}
-                                    onCloseInline={(saved) => {
-                                      if (saved && (saved.name || saved.vendorName)) {
-                                        handleVendorSaved(saved);
-                                      } else {
-                                        setShowInlineVendorModal(false);
-                                      }
-                                    }}
-                                    onSaveVendor={(newVendor) => {
-                                      handleVendorSaved(newVendor);
-                                    }}
-                                  />
-                                )}
+      {/* ========================================================================= */}
+      {/* INLINE MASTER MODALS                                                      */}
+      {/* ========================================================================= */}
+      {showInlineVendorModal && (
+        <VendorMasterView
+          isInline={true}
+          vendors={vendorList}
+          defaultTypes={processType && processType !== 'All Processes' ? [processType] : ['Dyeing']}
+          onCloseInline={(saved) => {
+            if (saved && (saved.name || saved.vendorName)) {
+              handleVendorSaved(saved);
+            } else {
+              setShowInlineVendorModal(false);
+            }
+          }}
+          onSaveVendor={(newVendor) => {
+            handleVendorSaved(newVendor);
+          }}
+        />
+      )}
 
-                                {showInlineFabricModal && (
-                                  <FabricMasterView
-                                    isInline={true}
-                                    onCloseInline={() => setShowInlineFabricModal(false)}
-                                    onSaveFabric={(newFabric) => {
-                                      const formatted = {
-                                        id: newFabric.id,
-                                        name: newFabric.qualityName || newFabric.name,
-                                        widths: newFabric.widths || ['44', '48', '58'],
-                                        shrinkage: parseFloat(newFabric.defaultShrinkage) || 4.0,
-                                        defaultRate: ''
-                                      };
-                                      setFabricList([formatted, ...fabricList]);
-                                      setShowInlineFabricModal(false);
-                                    }}
-                                  />
-                                )}
+      {showInlineFabricModal && (
+        <FabricMasterView
+          isInline={true}
+          onCloseInline={() => setShowInlineFabricModal(false)}
+          onSaveFabric={(newFabric) => {
+            const formatted = {
+              id: newFabric.id,
+              name: newFabric.qualityName || newFabric.name,
+              widths: newFabric.widths || ['44', '48', '58'],
+              shrinkage: parseFloat(newFabric.defaultShrinkage) || 4.0,
+              defaultRate: ''
+            };
+            setFabricList([formatted, ...fabricList]);
+            setShowInlineFabricModal(false);
+          }}
+        />
+      )}
 
-                                {showInlineColorModal && (
-                                  <AddColorModal
-                                    isOpen={showInlineColorModal}
-                                    onClose={() => setShowInlineColorModal(false)}
-                                    onAddColor={(newColor) => {
-                                      const formatted = {
-                                        id: newColor.id,
-                                        name: newColor.name,
-                                        hex: newColor.hex || '#333333'
-                                      };
-                                      setColorList([formatted, ...colorList]);
-                                      if (activeColorRowIndex !== null && items[activeColorRowIndex]) {
-                                        updateItem(activeColorRowIndex, {
-                                          color_id: formatted.id,
-                                          color_name: formatted.name,
-                                          color_hex: formatted.hex
-                                        });
-                                      }
-                                      setShowInlineColorModal(false);
-                                    }}
-                                  />
-                                )}
-                              </div>
-                            );
+      {showInlineColorModal && (
+        <AddColorModal
+          isOpen={showInlineColorModal}
+          onClose={() => setShowInlineColorModal(false)}
+          onAddColor={(newColor) => {
+            const formatted = {
+              id: newColor.id,
+              name: newColor.name,
+              hex: newColor.hex || '#333333'
+            };
+            setColorList([formatted, ...colorList]);
+            if (activeColorRowIndex !== null && items[activeColorRowIndex]) {
+              updateItem(activeColorRowIndex, {
+                color_id: formatted.id,
+                color_name: formatted.name,
+                color_hex: formatted.hex
+              });
+            }
+            setShowInlineColorModal(false);
+          }}
+        />
+      )}
+    </div>
+  );
 }
-                    
+

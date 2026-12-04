@@ -1216,12 +1216,8 @@ export default function ProcessChallanForm({
     return Array.from(targetMap.values());
   };
 
-  const isColorMatchForTarget = (rollColorRaw, targetColorNorm) => {
-    if (!targetColorNorm) return true;
-    const rc = String(rollColorRaw || '').trim().toLowerCase();
-    if (!rc) return true;
-    return rc === targetColorNorm;
-  };
+  // Color matching condition removed for warehouse picking: match strictly by Fabric Quality + Width only
+  const isColorMatchForTarget = () => true;
 
   const getDispatchedForTarget = (target) => {
     if (!target) return 0;

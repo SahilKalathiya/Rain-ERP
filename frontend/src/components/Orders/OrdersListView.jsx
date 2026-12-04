@@ -14,6 +14,38 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
+  const [colFilters, setColFilters] = useState({
+    id: '',
+    style: '',
+    orderDate: '',
+    expectedDelivery: '',
+    totalPcs: '',
+    fabricGreige: '',
+    priority: '',
+    status: ''
+  });
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'All' ||
+    priorityFilter !== 'All' ||
+    Object.values(colFilters).some((v) => Boolean(String(v || '').trim()));
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('All');
+    setPriorityFilter('All');
+    setColFilters({
+      id: '',
+      style: '',
+      orderDate: '',
+      expectedDelivery: '',
+      totalPcs: '',
+      fabricGreige: '',
+      priority: '',
+      status: ''
+    });
+  };
 
   useEffect(() => {
     if (propOrders && propOrders.length > 0) {
@@ -43,7 +75,25 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
     const matchesStatus = statusFilter === 'All' || effectiveStatus === statusFilter;
     const matchesPriority = priorityFilter === 'All' || o.priority === priorityFilter;
 
-    return matchesSearch && matchesStatus && matchesPriority;
+    const oId = String(o.id || '').toLowerCase();
+    const oStyle = `${o.styleName || ''} ${o.sizeSeriesName || ''}`.toLowerCase();
+    const oDate = String(o.orderDate || '');
+    const oDeliv = String(o.expectedDelivery || '');
+    const oPcs = String(o.totalGarments || 0);
+    const oGreige = String(o.totalFabricGreige || '');
+    const oPrio = String(o.priority || '');
+
+    const matchesCol =
+      (!colFilters.id || oId.includes(colFilters.id.toLowerCase())) &&
+      (!colFilters.style || oStyle.includes(colFilters.style.toLowerCase())) &&
+      (!colFilters.orderDate || oDate.includes(colFilters.orderDate)) &&
+      (!colFilters.expectedDelivery || oDeliv.includes(colFilters.expectedDelivery)) &&
+      (!colFilters.totalPcs || oPcs.includes(colFilters.totalPcs.trim())) &&
+      (!colFilters.fabricGreige || oGreige.includes(colFilters.fabricGreige.trim())) &&
+      (!colFilters.priority || oPrio === colFilters.priority) &&
+      (!colFilters.status || effectiveStatus === colFilters.status);
+
+    return matchesSearch && matchesStatus && matchesPriority && matchesCol;
   });
 
   return (
@@ -96,8 +146,19 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
               <option value="Urgent">Urgent</option>
             </select>
           </div>
-          <div className="col-md-1 text-end">
-            <span className="badge bg-light text-secondary border p-2 rounded-3">
+          <div className="col-md-1 text-end d-flex align-items-center justify-content-end gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="btn btn-outline-danger btn-xs px-2 py-1 fw-semibold d-flex align-items-center gap-1 text-nowrap"
+                title="Clear all filters"
+              >
+                <i className="ti ti-filter-off fs-13"></i>
+                <span>Clear</span>
+              </button>
+            )}
+            <span className="badge bg-light text-secondary border p-2 rounded-3 text-nowrap">
               {filteredOrders.length} Orders
             </span>
           </div>
@@ -109,6 +170,104 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0">
             <thead className="bg-light">
+              {/* Aligned Multi-Field Filter Row (directly above each matching column) */}
+              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>ORDER ID</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm bg-white px-2"
+                    style={{ fontSize: '11px' }}
+                    placeholder="e.g. RD-2612..."
+                    value={colFilters.id}
+                    onChange={(e) => setColFilters({ ...colFilters, id: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>STYLE NAME</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm bg-white px-2"
+                    style={{ fontSize: '11px' }}
+                    placeholder="Style name..."
+                    value={colFilters.style}
+                    onChange={(e) => setColFilters({ ...colFilters, style: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>ORDER DATE</label>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm bg-white px-1.5"
+                    style={{ fontSize: '11px' }}
+                    value={colFilters.orderDate}
+                    onChange={(e) => setColFilters({ ...colFilters, orderDate: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>EXPECTED DELIVERY</label>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm bg-white px-1.5"
+                    style={{ fontSize: '11px' }}
+                    value={colFilters.expectedDelivery}
+                    onChange={(e) => setColFilters({ ...colFilters, expectedDelivery: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>TOTAL PCS</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm bg-white px-2"
+                    style={{ fontSize: '11px' }}
+                    placeholder="e.g. 2600"
+                    value={colFilters.totalPcs}
+                    onChange={(e) => setColFilters({ ...colFilters, totalPcs: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>FABRIC GREIGE</label>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm bg-white px-2"
+                    style={{ fontSize: '11px' }}
+                    placeholder="e.g. 4523"
+                    value={colFilters.fabricGreige}
+                    onChange={(e) => setColFilters({ ...colFilters, fabricGreige: e.target.value })}
+                  />
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center" style={{ fontSize: '10px' }}>PRIORITY</label>
+                  <select
+                    className="form-select form-select-sm bg-white fw-medium px-2"
+                    style={{ fontSize: '11px' }}
+                    value={colFilters.priority}
+                    onChange={(e) => setColFilters({ ...colFilters, priority: e.target.value })}
+                  >
+                    <option value="">All Priorities</option>
+                    <option value="Normal">Normal</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center" style={{ fontSize: '10px' }}>STATUS</label>
+                  <select
+                    className="form-select form-select-sm bg-white fw-medium px-2"
+                    style={{ fontSize: '11px' }}
+                    value={colFilters.status}
+                    onChange={(e) => setColFilters({ ...colFilters, status: e.target.value })}
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Pending Confirmation">Pending Confirmation</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="In Production">In Production</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </th>
+                <th style={{ padding: '8px 6px', fontWeight: 'normal' }} className="text-end"></th>
+              </tr>
               <tr>
                 <th className="py-3 px-3 text-muted small fw-bold">ORDER ID</th>
                 <th className="py-3 px-3 text-muted small fw-bold">STYLE NAME</th>

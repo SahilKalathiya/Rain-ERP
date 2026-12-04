@@ -34,7 +34,7 @@ import {
   initialRejectedStock,
   initialAuditLogs
 } from '../../data/procurementData';
-import { initialSalesOrders, getStoredData } from '../../data/salesOrderData';
+import { initialSalesOrders, getStoredData, getStoredColorsMaster, setStoredColorsMaster } from '../../data/salesOrderData';
 
 import { api } from '../../services/api';
 
@@ -144,6 +144,20 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
         }
         if (cRes.status === 'fulfilled' && cRes.value?.success && cRes.value.data?.length > 0) {
           setColors(cRes.value.data);
+          setColors((prevLocal) => {
+            const backendData = (cRes.value.data || []).filter(Boolean);
+            const merged = [...backendData];
+            (prevLocal || []).filter(Boolean).forEach((locItem) => {
+              const locName = String(locItem.name || '').trim().toLowerCase();
+              const exists = merged.some(
+                (b) => b.id === locItem.id || (locName && String(b.name || '').trim().toLowerCase() === locName)
+              );
+              if (!exists) {
+                merged.push(locItem);
+              }
+            });
+            return merged;
+          });
         }
         if (tRes.status === 'fulfilled' && tRes.value?.success) {
           setTransporters(tRes.value.data || []);
@@ -237,8 +251,11 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
   }, [fabrics]);
 
   // Colors State (Color Master)
+  // Colors State (Color Master - synced with erp_colors_master_v1 & raindrop_colors_v1)
   const [colors, setColors] = useState(() => {
     try {
+      const masterColors = getStoredColorsMaster();
+      if (Array.isArray(masterColors) && masterColors.length > 0) return masterColors;
       const s = localStorage.getItem('raindrop_colors_v1');
       if (s) return JSON.parse(s);
     } catch (e) { }
@@ -248,8 +265,25 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
   useEffect(() => {
     try {
       localStorage.setItem('raindrop_colors_v1', JSON.stringify(colors));
+      setStoredColorsMaster(colors);
     } catch (e) { }
   }, [colors]);
+
+  useEffect(() => {
+    const syncColorsFromMaster = () => {
+      try {
+        const masterColors = getStoredColorsMaster();
+        if (Array.isArray(masterColors)) {
+          setColors((prev) => {
+            if (JSON.stringify(prev) === JSON.stringify(masterColors)) return prev;
+            return masterColors;
+          });
+        }
+      } catch (e) { }
+    };
+    window.addEventListener('erp_colors_updated', syncColorsFromMaster);
+    return () => window.removeEventListener('erp_colors_updated', syncColorsFromMaster);
+  }, []);
 
   // 3. Transporters State
   const [transporters, setTransporters] = useState(() => {
@@ -297,7 +331,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
           const parsed = JSON.parse(s);
           if (Array.isArray(parsed) && parsed.length > 0) setVendors(parsed);
         }
-      } catch (e) {}
+      } catch (e) { }
     };
     window.addEventListener('storage', handleSyncOrders);
     window.addEventListener('erp_sales_order_updated', handleSyncOrders);
@@ -364,7 +398,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
     setActivePoView('list');
     try {
       sessionStorage.removeItem('erp_route_extra_data');
-    } catch (e) {}
+    } catch (e) { }
     if (onNavigate) {
       onNavigate('/procurement-pos', null);
     }
@@ -912,7 +946,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
           fabricBatches.push({
             fabricName: fLbl,
             fabricId: matchingFabric?.id || matchedPoItem?.fabricId || '',
-            colorName: matchedPoItem?.colorName || matchedPoItem?.color || enrichedGRN.colorName || 'Grey / Natural',
+            colorName: matchedPoItem?.colorName || matchedPoItem?.color || (enrichedGRN.colorName && enrichedGRN.colorName !== 'Natural' ? enrichedGRN.colorName : ''),
             expectedWidth: expWidth,
             expectedFold: expFold,
             totalReceivedMeters: Math.round(data.meters * 100) / 100,
@@ -954,7 +988,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
         fabricBatches.push({
           fabricName: singleFabricName || 'Grey Cotton Fabrics (100*100)',
           fabricId: enrichedGRN.fabricId || '',
-          colorName: singleColorName || 'Grey / Natural',
+          colorName: singleColorName && singleColorName !== 'Natural' ? singleColorName : '',
           expectedWidth: expWidth,
           expectedFold: expFold,
           totalReceivedMeters: Number(enrichedGRN.declaredTotalMeters) || Number(enrichedGRN.totalQty) || 2000,
@@ -1073,7 +1107,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
               againstRef: linkedPO?.id || targetGrn?.poId || '',
               fabricName: it.fabricName || it.fabricQuality || `Fabric Quality ${idx + 1}`,
               fabricId: it.fabricId || '',
-              colorName: it.color || it.colorName || it.shade || 'Grey / Natural',
+              colorName: it.color || it.colorName || it.shade || '',
               expectedWidth: String(it.width || '44'),
               expectedFold: String(it.fold || '100'),
               totalReceivedMeters: sMeters,
@@ -1543,12 +1577,22 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
               }}
               colors={colors}
               onSaveColor={(c) => {
+                const normalizedColor = {
+                  ...c,
+                  hex: c.hex || c.hexCode || '#333333',
+                  hexCode: c.hexCode || c.hex || '#333333',
+                  pantone: c.pantone || c.pantoneCode || '',
+                  pantoneCode: c.pantoneCode || c.pantone || '',
+                  active: c.active !== false
+                };
                 setColors((prev) => {
-                  const exists = prev.some((item) => item.id === c.id);
-                  return exists ? prev.map((item) => (item.id === c.id ? c : item)) : [c, ...prev];
+                  const exists = prev.some((item) => item.id === normalizedColor.id);
+                  const next = exists ? prev.map((item) => (item.id === normalizedColor.id ? normalizedColor : item)) : [normalizedColor, ...prev];
+                  setStoredColorsMaster(next);
+                  return next;
                 });
-                api.saveColor(c).catch((e) => console.warn('Color save sync error:', e));
-                addAuditLog('Save', 'Color Master', c.id, 'Color Definition', 'Record', c.name);
+                api.saveColor(normalizedColor).catch((e) => console.warn('Color save sync error:', e));
+                addAuditLog('Save', 'Color Master', normalizedColor.id, 'Color Definition', 'Record', normalizedColor.name);
               }}
             />
           )}
@@ -2062,7 +2106,17 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
 
       {/* TAB: THREAD MASTER */}
       {activeTab === 'thread_master' && (
-        <ThreadMasterView />
+        <ThreadMasterView
+          vendors={vendors}
+          onSaveVendor={(v) => {
+            setVendors((prev) => {
+              const exists = prev.some((item) => item.id === v.id);
+              return exists ? prev.map((item) => (item.id === v.id ? v : item)) : [v, ...prev];
+            });
+            api.saveVendor(v).catch((e) => console.warn('Vendor save sync error:', e));
+            addAuditLog('Save', 'Vendor Master', v.id, 'Vendor Details', 'Record', v.name);
+          }}
+        />
       )}
 
       {/* MODAL: Global Activity History & Audit Trail (9.4) */}

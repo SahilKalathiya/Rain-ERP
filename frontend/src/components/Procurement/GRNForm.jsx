@@ -1281,8 +1281,8 @@ export default function GRNForm({
     const fabricItem = firstPoItem
       ? firstPoItem.fabricName || firstPoItem.fabricQuality
       : (formData.fabricName || (fabrics[0]?.qualityName || 'Fabric'));
-    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || 'Natural';
-    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '#ffffff';
+    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || '';
+    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '';
     const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || '';
     const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, '').trim() : (formData.width || '44');
     const foldVal = firstPoItem?.fold !== undefined && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, '').trim() : (formData.fold || formData.fabricFolding || '100');
@@ -1426,8 +1426,8 @@ export default function GRNForm({
     const fabricItem = firstPoItem
       ? firstPoItem.fabricName || firstPoItem.fabricQuality
       : (formData.fabricName || (fabrics[0]?.qualityName || 'Fabric'));
-    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || 'Natural';
-    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '#ffffff';
+    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || '';
+    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '';
     const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || '';
     const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, '').trim() : (formData.width || '44');
     const foldVal = firstPoItem?.fold !== undefined && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, '').trim() : (formData.fold || formData.fabricFolding || '100');
@@ -1552,8 +1552,8 @@ export default function GRNForm({
     const fabricItem = firstPoItem
       ? firstPoItem.fabricName || firstPoItem.fabricQuality
       : (formData.fabricName || (fabrics[0]?.qualityName || 'Fabric'));
-    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || 'Natural';
-    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '#ffffff';
+    const colorVal = firstPoItem?.colorName || firstPoItem?.color || formData.colorName || '';
+    const colorHexVal = firstPoItem?.colorHex || formData.colorHex || '';
     const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || '';
     const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, '').trim() : (formData.width || '44');
     const foldVal = firstPoItem?.fold !== undefined && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, '').trim() : (formData.fold || formData.fabricFolding || '100');
