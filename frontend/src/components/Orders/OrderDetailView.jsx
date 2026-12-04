@@ -963,25 +963,37 @@ export default function OrderDetailView({
     const defaultBuffer = getAccessoryMasterBuffer(item, articleName);
 
     if (item.articleRows && Array.isArray(item.articleRows[articleName]) && item.articleRows[articleName].length > 0) {
-      // Deduplicate rows according to article color (eliminating duplicates caused by multiple fabrics)
-      const seen = new Set();
+      // Group rows by article color: sum garment pcs when multiple rows share the same color,
+      // while preserving underlying _mergedRows so changing color back splits them again.
+      const byKey = new Map();
       const deduped = [];
       item.articleRows[articleName].forEach(r => {
         const raw = (r.articleColor || '').trim();
         const base = raw.replace(/\s*\(\d+\s*pcs\)/i, '').trim().toLowerCase();
         const key = base || raw.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          const matchedOpt = colorOpts.find(co => co.color.toLowerCase() === key || co.display.toLowerCase() === raw.toLowerCase());
-          const hasUserEdited = r._userEditedBuffer === true;
-          const resolvedBuffer = (r.bufferPct !== undefined && r.bufferPct !== null && r.bufferPct !== '' && hasUserEdited)
-            ? r.bufferPct
-            : '';
-          deduped.push({
-            ...r,
-            bufferPct: resolvedBuffer,
-            totalQty: matchedOpt ? matchedOpt.qty : (key === 'all colours' ? totalAllQty : r.totalQty)
-          });
+        const matchedOpt = colorOpts.find(co => co.color.toLowerCase() === key || co.display.toLowerCase() === raw.toLowerCase());
+        const hasUserEdited = r._userEditedBuffer === true;
+        const resolvedBuffer = (r.bufferPct !== undefined && r.bufferPct !== null && r.bufferPct !== '' && hasUserEdited)
+          ? r.bufferPct
+          : '';
+        const rowQty = matchedOpt ? (Number(matchedOpt.qty) || 0) : (key === 'all colours' ? totalAllQty : (Number(r.totalQty) || 0));
+        const normalizedRow = {
+          ...r,
+          bufferPct: resolvedBuffer,
+          totalQty: rowQty
+        };
+
+        if (!byKey.has(key)) {
+          const entry = {
+            ...normalizedRow,
+            _mergedRows: [normalizedRow]
+          };
+          byKey.set(key, entry);
+          deduped.push(entry);
+        } else {
+          const existing = byKey.get(key);
+          existing.totalQty = (Number(existing.totalQty) || 0) + rowQty;
+          existing._mergedRows.push(normalizedRow);
         }
       });
       if (deduped.length > 0) {
@@ -1059,28 +1071,53 @@ export default function OrderDetailView({
               custom[field] = true;
             }
           }
+          const updatedSubRows = Array.isArray(r._mergedRows)
+            ? r._mergedRows.map(sr => ({
+                ...sr,
+                [field]: finalValue,
+                ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {}),
+                customized: custom
+              }))
+            : undefined;
           return {
             ...r,
             [field]: finalValue,
             ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {}),
-            customized: custom
+            customized: custom,
+            ...(updatedSubRows ? { _mergedRows: updatedSubRows } : {})
           };
         }
 
         if (isAllColoursRow) {
+          const updatedSubRows = Array.isArray(r._mergedRows)
+            ? r._mergedRows.map(sr => ({
+                ...sr,
+                [field]: finalValue,
+                ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {})
+              }))
+            : undefined;
           return {
             ...r,
             [field]: finalValue,
-            ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {})
+            ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {}),
+            ...(updatedSubRows ? { _mergedRows: updatedSubRows } : {})
           };
         }
 
         return r;
       });
 
+      const flattenedRows = updatedRows.flatMap(r => {
+        if (Array.isArray(r._mergedRows) && r._mergedRows.length > 0) {
+          return r._mergedRows.map(({ _mergedRows, ...rest }) => rest);
+        }
+        const { _mergedRows, ...rest } = r;
+        return [rest];
+      });
+
       const newArticleRows = {
         ...(item.articleRows || {}),
-        [articleName]: updatedRows
+        [articleName]: flattenedRows
       };
 
       return {
@@ -1108,21 +1145,34 @@ export default function OrderDetailView({
       const totalArtQty = (artObj?.totalPieces !== undefined && artObj?.totalPieces !== null) ? Number(artObj.totalPieces) : (Number(order?.totalGarments) || 0);
       const totalAllQty = colorOpts.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
 
-      const updatedRows = currentRows.map((r, rIdx) => {
-        if (rIdx !== rowIndex) return r;
-        if (newColorDisplay === 'All colours') {
-          return {
-            ...r,
-            articleColor: 'All colours',
-            totalQty: totalAllQty
-          };
+      const updatedRows = currentRows.flatMap((r, rIdx) => {
+        if (rIdx !== rowIndex) {
+          if (Array.isArray(r._mergedRows) && r._mergedRows.length > 0) {
+            return r._mergedRows.map(({ _mergedRows, ...rest }) => rest);
+          }
+          const { _mergedRows, ...rest } = r;
+          return [rest];
         }
+
         const matchedOpt = colorOpts.find(co => co.display === newColorDisplay);
-        return {
-          ...r,
+        const resolvedQty = newColorDisplay === 'All colours' ? totalAllQty : (matchedOpt?.qty || 100);
+
+        if (Array.isArray(r._mergedRows) && r._mergedRows.length > 1) {
+          const [firstSub, ...restSubs] = r._mergedRows;
+          const updatedFirst = {
+            ...firstSub,
+            articleColor: newColorDisplay,
+            totalQty: resolvedQty
+          };
+          return [updatedFirst, ...restSubs].map(({ _mergedRows, ...rest }) => rest);
+        }
+
+        const { _mergedRows, ...rest } = r;
+        return [{
+          ...rest,
           articleColor: newColorDisplay,
-          totalQty: matchedOpt?.qty || 100
-        };
+          totalQty: resolvedQty
+        }];
       });
 
       return {

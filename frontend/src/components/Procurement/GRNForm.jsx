@@ -1181,17 +1181,30 @@ export default function GRNForm({
 
   // Calculate live total meters entered across all pieces in all bales
   const totalMetersEntered = Math.round(
-    (formData.bales || []).reduce((sum, b) => sum + (Number(b.totalLength) || 0), 0) * 100
+    (formData.bales || []).reduce((sum, b) => {
+      const piecesArr = Array.isArray(b?.pieces) ? b.pieces : [];
+      const pLen = piecesArr.reduce((ps, p) => ps + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+      return sum + pLen;
+    }, 0) * 100
+  ) / 100;
+
+  // Calculate live total of Declared Bale Qty (m) across all containers
+  const totalDeclaredBaleMeters = Math.round(
+    (formData.bales || []).reduce((sum, b) => sum + (parseFloat(b.declaredBaleMeters) || 0), 0) * 100
   ) / 100;
 
   // Declared total meters from header
   const declaredTotal = Number(formData.declaredTotalMeters || formData.totalQty || 0);
 
-  const isMatch = declaredTotal > 0 && Math.abs(totalMetersEntered - declaredTotal) < 0.01;
   const hasBaleEntries = (formData.bales || []).some((b) => (b.pieces || []).length > 0);
+  const hasDeclaredBaleEntries = (formData.bales || []).some((b) => (parseFloat(b.declaredBaleMeters) || 0) > 0);
+  const isBaleQtyMatch = declaredTotal > 0 && Math.abs(totalDeclaredBaleMeters - declaredTotal) < 0.01;
+  const isMatch = declaredTotal > 0 && Math.abs(totalMetersEntered - declaredTotal) < 0.01;
 
   // Requirement 57: Effective GRN meters for real-time FIFO allocation calculation
-  const effectiveGrnMeters = totalMetersEntered > 0 ? totalMetersEntered : (declaredTotal > 0 ? declaredTotal : 0);
+  const effectiveGrnMeters = totalMetersEntered > 0
+    ? totalMetersEntered
+    : (totalDeclaredBaleMeters > 0 ? totalDeclaredBaleMeters : (declaredTotal > 0 ? declaredTotal : 0));
 
   // Requirement 57: Live FIFO (First-In, First-Out) PO Allocation
   const fifoPoAllocations = useMemo(() => {
@@ -1306,7 +1319,9 @@ export default function GRNForm({
           poId: piecePoId
         };
       });
-      const bTotal = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+      const bTotal = normPieces.length > 0
+        ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0)
+        : (parseFloat(b.declaredBaleMeters) || 0);
       const hasCustom = Boolean(b.hasCustomBaleNo || (b.baleNo && String(b.baleNo).trim() !== '' && String(b.baleNo).trim() !== String(idx + 1)));
       const baleNoVal = hasCustom ? String(b.baleNo).trim() : '';
       const bAssignedLabel = isMixed ? 'MIXED_FABRIC' : (b.fabricItemLabel || defaultFabricLabel);
@@ -1532,8 +1547,9 @@ export default function GRNForm({
       const targetBale = (formData.bales || [])[specificBaleIdx];
       if (targetBale) {
         const decBale = parseFloat(targetBale.declaredBaleMeters) || 0;
+        const hasPieces = (targetBale.pieces || []).length > 0;
         const actBale = (targetBale.pieces || []).reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
-        if (decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
+        if (hasPieces && decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
           showToast(
             `Container #${specificBaleIdx + 1}: Piece total (${actBale}m) does not match Declared Bale Qty (${decBale}m)!`,
             'danger'
@@ -1580,7 +1596,9 @@ export default function GRNForm({
           poId: piecePoId
         };
       });
-      const bTotal = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+      const bTotal = normPieces.length > 0
+        ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0)
+        : (parseFloat(b.declaredBaleMeters) || 0);
       const isTarget = isSingle ? (idx === specificBaleIdx) : true;
       const hasCustom = Boolean(b.hasCustomBaleNo || (b.baleNo && String(b.baleNo).trim() !== '' && String(b.baleNo).trim() !== String(idx + 1)));
       const baleNoVal = hasCustom ? String(b.baleNo).trim() : '';
@@ -1679,10 +1697,14 @@ export default function GRNForm({
       const bName = targetBale?.baleNo ? `Bale ${targetBale.baleNo}` : `Container #${specificBaleIdx + 1}`;
       const pLen = (targetBale?.pieces || []).length;
       const bTot = targetBale?.totalLength || 0;
-      showToast(`${bName} saved successfully! (${pLen} piece${pLen === 1 ? '' : 's'}, ${bTot}m entered)`, 'success');
+      if (pLen > 0) {
+        showToast(`${bName} saved successfully! (${pLen} piece${pLen === 1 ? '' : 's'}, ${bTot}m entered)`, 'success');
+      } else {
+        showToast(`${bName} saved successfully! (Bale Qty: ${bTot}m)`, 'success');
+      }
     } else {
       const totalCount = normalizedBales.length;
-      const configuredCount = normalizedBales.filter((b) => (b.pieces || []).length > 0 && Number(b.totalLength) > 0).length;
+      const configuredCount = normalizedBales.filter((b) => Number(b.totalLength) > 0).length;
       showToast(`All ${totalCount} Bales saved successfully! (${configuredCount} configured, ${liveTotalMeters}m entered)`, 'success');
     }
   };
@@ -1724,22 +1746,61 @@ export default function GRNForm({
 
     // Over-inwarding allowed as per user workflow
 
-    // STRICT VALIDATION: Entered piece length total MUST match declared quantity exactly!
-    if (Math.abs(totalMetersEntered - declaredTotal) >= 0.01) {
-      const diff = Math.round((declaredTotal - totalMetersEntered) * 100) / 100;
-      if (diff > 0) {
-        showToast(
-          `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) is less than declared quantity (${declaredTotal}m). Remaining ${diff}m needs to be entered in bales first.`,
-          'danger'
-        );
-      } else {
-        showToast(
-          `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(diff)}m. Please correct bale measurements.`,
-          'danger'
-        );
+    // Check 1: Bales Qty total must match declared quantity (when Bale Qty is entered or no pieces are entered)
+    if (hasDeclaredBaleEntries || !hasBaleEntries) {
+      if (Math.abs(totalDeclaredBaleMeters - declaredTotal) >= 0.01) {
+        const baleDiff = Math.round((declaredTotal - totalDeclaredBaleMeters) * 100) / 100;
+        if (baleDiff > 0) {
+          showToast(
+            `Cannot submit to QC! Bales Qty total (${totalDeclaredBaleMeters}m) is less than declared quantity (${declaredTotal}m). Remaining ${baleDiff}m needs to be entered in Bale Qty.`,
+            'danger'
+          );
+        } else {
+          showToast(
+            `Cannot submit to QC! Bales Qty total (${totalDeclaredBaleMeters}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(baleDiff)}m. Please correct Bale Qty.`,
+            'danger'
+          );
+        }
+        return;
       }
-      return;
     }
+
+    // Check 2: If pieces are entered, piece-wise total must also match each Bale Qty and declared quantity
+    if (hasBaleEntries) {
+      for (let bIdx = 0; bIdx < (formData.bales || []).length; bIdx++) {
+        const b = formData.bales[bIdx];
+        const decBale = parseFloat(b.declaredBaleMeters) || 0;
+        const bPieces = Array.isArray(b.pieces) ? b.pieces : [];
+        if (bPieces.length > 0 && decBale > 0) {
+          const actBale = bPieces.reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+          if (Math.abs(actBale - decBale) >= 0.01) {
+            showToast(
+              `Cannot submit to QC! Container #${bIdx + 1} piece total (${actBale}m) does not match its Bale Qty (${decBale}m).`,
+              'danger'
+            );
+            return;
+          }
+        }
+      }
+
+      if (Math.abs(totalMetersEntered - declaredTotal) >= 0.01) {
+        const diff = Math.round((declaredTotal - totalMetersEntered) * 100) / 100;
+        if (diff > 0) {
+          showToast(
+            `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) is less than declared quantity (${declaredTotal}m). Remaining ${diff}m needs to be entered in pieces.`,
+            'danger'
+          );
+        } else {
+          showToast(
+            `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(diff)}m. Please correct piece measurements.`,
+            'danger'
+          );
+        }
+        return;
+      }
+    }
+
+    const finalTotalMeters = hasBaleEntries ? totalMetersEntered : totalDeclaredBaleMeters;
 
     const selectedPO = purchaseOrders.find((p) => p.id === formData.poId);
     const firstPoItem = selectedPO?.items?.[0];
@@ -1752,10 +1813,15 @@ export default function GRNForm({
     const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, '').trim() : (formData.width || '');
     const foldVal = firstPoItem?.fold !== undefined && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, '').trim() : (formData.fold || formData.fabricFolding || '');
 
-    const finalBales = (formData.bales || []).map((b, idx) => ({
-      ...b,
-      baleNo: (b.baleNo && String(b.baleNo).trim()) ? String(b.baleNo).trim() : ''
-    }));
+    const finalBales = (formData.bales || []).map((b) => {
+      const bPieces = Array.isArray(b.pieces) ? b.pieces : [];
+      const bPieceLen = bPieces.reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+      return {
+        ...b,
+        baleNo: (b.baleNo && String(b.baleNo).trim()) ? String(b.baleNo).trim() : '',
+        totalLength: bPieces.length > 0 ? bPieceLen : (parseFloat(b.declaredBaleMeters) || 0)
+      };
+    });
 
     const payload = {
       ...formData,
@@ -1776,7 +1842,7 @@ export default function GRNForm({
       totalQty: declaredTotal > 0 ? String(declaredTotal) : (formData.totalQty || ''),
       lrNumber: formData.lrNo || formData.lrNumber || '',
       lrNo: formData.lrNo || formData.lrNumber || '',
-      totalMetersEntered,
+      totalMetersEntered: finalTotalMeters,
       poAllocations: poAllocationsMap,
       bales: finalBales
     };
@@ -1792,7 +1858,7 @@ export default function GRNForm({
 
     if (onSaveGRN) {
       onSaveGRN(payload, true);
-      showToast(`GRN ${formData.id} (${totalMetersEntered}m) submitted successfully and sent to Quality Check (QC)!`, 'success');
+      showToast(`GRN ${formData.id} (${finalTotalMeters}m) submitted successfully and sent to Quality Check (QC)!`, 'success');
     }
   };
 
@@ -2960,20 +3026,35 @@ export default function GRNForm({
                             BALE TOTAL
                           </div>
                           <div className="d-flex align-items-center gap-1.5 flex-wrap">
-                            <span className="fw-bold text-dark fs-14 font-monospace">
-                              {(Number(bale.totalLength) || 0) > 0 ? `${Number(bale.totalLength).toLocaleString()}m` : '—'}
-                            </span>
-                            {(parseFloat(bale.declaredBaleMeters) || 0) > 0 && (
-                              Math.abs((Number(bale.totalLength) || 0) - parseFloat(bale.declaredBaleMeters)) <= 0.01 ? (
-                                <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
-                                  ✓ {Number(bale.declaredBaleMeters)}m
-                                </span>
-                              ) : (
-                                <span className="badge bg-danger-subtle text-danger border border-danger-subtle fs-10">
-                                  vs {Number(bale.declaredBaleMeters)}m
-                                </span>
-                              )
-                            )}
+                            {(() => {
+                              const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+                              const hasPieces = (bale.pieces && bale.pieces.length > 0);
+                              const actBale = Number(bale.totalLength) || 0;
+                              const displayTot = hasPieces ? actBale : (actBale > 0 ? actBale : decBale);
+                              return (
+                                <>
+                                  <span className="fw-bold text-dark fs-14 font-monospace">
+                                    {displayTot > 0 ? `${displayTot.toLocaleString()}m` : '—'}
+                                  </span>
+                                  {decBale > 0 && hasPieces && (
+                                    Math.abs(actBale - decBale) <= 0.01 ? (
+                                      <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
+                                        ✓ {decBale}m
+                                      </span>
+                                    ) : (
+                                      <span className="badge bg-danger-subtle text-danger border border-danger-subtle fs-10">
+                                        vs {decBale}m
+                                      </span>
+                                    )
+                                  )}
+                                  {decBale > 0 && !hasPieces && (
+                                    <span className="badge bg-success-subtle text-success border border-success-subtle fs-10">
+                                      ✓ Bale Qty
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -3196,8 +3277,17 @@ export default function GRNForm({
                         <div className="d-flex align-items-center gap-2 flex-wrap">
                           {(() => {
                             const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+                            const hasPieces = (bale.pieces || []).length > 0;
                             const actBale = Number(bale.totalLength) || 0;
                             if (decBale <= 0) return null;
+                            if (!hasPieces) {
+                              return (
+                                <span className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fs-11 fw-semibold">
+                                  <i className="ti ti-circle-check me-1"></i>
+                                  Bale Qty ({decBale}m)
+                                </span>
+                              );
+                            }
                             const diff = actBale - decBale;
                             return Math.abs(diff) <= 0.01 ? (
                               <span className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fs-11 fw-semibold">
@@ -3213,7 +3303,13 @@ export default function GRNForm({
                           })()}
                           <span className="text-secondary fs-12 fw-medium">Bale Total:</span>
                           <span className="fs-14 fw-bold text-dark font-monospace px-2.5 py-0.5 rounded bg-light border">
-                            {(Number(bale.totalLength) || 0) > 0 ? `${(Number(bale.totalLength) || 0).toFixed(2).replace(/\.00$/, '')} m` : '—'}
+                            {(() => {
+                              const hasPieces = (bale.pieces || []).length > 0;
+                              const actBale = Number(bale.totalLength) || 0;
+                              const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+                              const displayTot = hasPieces ? actBale : (actBale > 0 ? actBale : decBale);
+                              return displayTot > 0 ? `${displayTot.toFixed(2).replace(/\.00$/, '')} m` : '—';
+                            })()}
                           </span>
                           {/* Save button moved to bale footer */}
                           {!isQcActioned && !isPoAlreadyCompleted && (
@@ -3277,24 +3373,52 @@ export default function GRNForm({
               </div>
             )}
 
-            {/* Verification Bar: Entered total vs Declared total */}
-            {(hasBaleEntries || declaredTotal > 0) && (
+            {/* Verification Bar 1: Bales Qty total vs Declared total */}
+            {(hasDeclaredBaleEntries || declaredTotal > 0) && (
               <div
                 className="p-3 px-4 rounded-3 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-3 border shadow-sm"
                 style={{
-                  backgroundColor: isMatch ? '#f0fdf4' : '#fef2f2',
-                  borderColor: isMatch ? '#bbf7d0' : '#fecaca',
-                  color: isMatch ? '#166534' : '#991b1b',
+                  backgroundColor: isBaleQtyMatch ? '#f0fdf4' : '#fef2f2',
+                  borderColor: isBaleQtyMatch ? '#bbf7d0' : '#fecaca',
+                  color: isBaleQtyMatch ? '#166534' : '#991b1b',
                   borderRadius: '10px'
                 }}
               >
                 <div className="d-flex align-items-center gap-2 fs-13 fw-semibold">
-                  <i className={`ti ${isMatch ? 'ti-circle-check fs-18' : 'ti-alert-triangle fs-18'}`}></i>
+                  <i className={`ti ${isBaleQtyMatch ? 'ti-circle-check fs-18' : 'ti-alert-triangle fs-18'}`}></i>
                   <span>
-                    Entered total: <strong>{totalMetersEntered}m</strong> vs. Declared total:{' '}
+                    Bales Qty total: <strong>{totalDeclaredBaleMeters}m</strong> vs. Declared total:{' '}
                     <strong>{declaredTotal}m</strong>
                     {' '}&mdash;{' '}
-                    {isMatch ? 'Matches declared quantity' : 'Does not match, recheck entries'}
+                    {isBaleQtyMatch ? 'Matches declared quantity' : 'Does not match, recheck Bale Qty entries'}
+                  </span>
+                </div>
+                <div className="fs-15 fw-bold font-monospace">
+                  {totalDeclaredBaleMeters} m total
+                </div>
+              </div>
+            )}
+
+            {/* Verification Bar 2: Piece-wise Entered total vs Declared total */}
+            {(hasBaleEntries || declaredTotal > 0) && (
+              <div
+                className="p-3 px-4 rounded-3 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-3 border shadow-sm"
+                style={{
+                  backgroundColor: !hasBaleEntries ? '#f8fafc' : (isMatch ? '#f0fdf4' : '#fef2f2'),
+                  borderColor: !hasBaleEntries ? '#e2e8f0' : (isMatch ? '#bbf7d0' : '#fecaca'),
+                  color: !hasBaleEntries ? '#475569' : (isMatch ? '#166534' : '#991b1b'),
+                  borderRadius: '10px'
+                }}
+              >
+                <div className="d-flex align-items-center gap-2 fs-13 fw-semibold">
+                  <i className={`ti ${!hasBaleEntries ? 'ti-info-circle fs-18' : (isMatch ? 'ti-circle-check fs-18' : 'ti-alert-triangle fs-18')}`}></i>
+                  <span>
+                    Piece-wise total: <strong>{totalMetersEntered}m</strong> vs. Declared total:{' '}
+                    <strong>{declaredTotal}m</strong>
+                    {' '}&mdash;{' '}
+                    {!hasBaleEntries
+                      ? 'Optional (No pieces entered)'
+                      : (isMatch ? 'Matches declared quantity' : 'Does not match, recheck entries')}
                   </span>
                 </div>
                 <div className="fs-15 fw-bold font-monospace">

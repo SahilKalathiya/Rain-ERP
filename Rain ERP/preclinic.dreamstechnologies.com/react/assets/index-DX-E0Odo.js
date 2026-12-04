@@ -22334,22 +22334,32 @@
       const totalAllQty = colorOpts.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
       const defaultBuffer = getAccessoryMasterBuffer(item, articleName);
       if (item.articleRows && Array.isArray(item.articleRows[articleName]) && item.articleRows[articleName].length > 0) {
-        const seen = /* @__PURE__ */ new Set();
+        const byKey = /* @__PURE__ */ new Map();
         const deduped = [];
         item.articleRows[articleName].forEach((r) => {
           const raw = (r.articleColor || "").trim();
           const base = raw.replace(/\s*\(\d+\s*pcs\)/i, "").trim().toLowerCase();
           const key = base || raw.toLowerCase();
-          if (!seen.has(key)) {
-            seen.add(key);
-            const matchedOpt = colorOpts.find((co) => co.color.toLowerCase() === key || co.display.toLowerCase() === raw.toLowerCase());
-            const hasUserEdited = r._userEditedBuffer === true;
-            const resolvedBuffer = r.bufferPct !== void 0 && r.bufferPct !== null && r.bufferPct !== "" && hasUserEdited ? r.bufferPct : "";
-            deduped.push({
-              ...r,
-              bufferPct: resolvedBuffer,
-              totalQty: matchedOpt ? matchedOpt.qty : key === "all colours" ? totalAllQty : r.totalQty
-            });
+          const matchedOpt = colorOpts.find((co) => co.color.toLowerCase() === key || co.display.toLowerCase() === raw.toLowerCase());
+          const hasUserEdited = r._userEditedBuffer === true;
+          const resolvedBuffer = r.bufferPct !== void 0 && r.bufferPct !== null && r.bufferPct !== "" && hasUserEdited ? r.bufferPct : "";
+          const rowQty = matchedOpt ? Number(matchedOpt.qty) || 0 : key === "all colours" ? totalAllQty : Number(r.totalQty) || 0;
+          const normalizedRow = {
+            ...r,
+            bufferPct: resolvedBuffer,
+            totalQty: rowQty
+          };
+          if (!byKey.has(key)) {
+            const entry = {
+              ...normalizedRow,
+              _mergedRows: [normalizedRow]
+            };
+            byKey.set(key, entry);
+            deduped.push(entry);
+          } else {
+            const existing = byKey.get(key);
+            existing.totalQty = (Number(existing.totalQty) || 0) + rowQty;
+            existing._mergedRows.push(normalizedRow);
           }
         });
         if (deduped.length > 0) {
@@ -22422,25 +22432,45 @@
                 custom[field] = true;
               }
             }
+            const updatedSubRows = Array.isArray(r._mergedRows) ? r._mergedRows.map((sr) => ({
+              ...sr,
+              [field]: finalValue,
+              ...field === "bufferPct" ? { _userEditedBuffer: true } : {},
+              customized: custom
+            })) : void 0;
             return {
               ...r,
               [field]: finalValue,
               ...field === "bufferPct" ? { _userEditedBuffer: true } : {},
-              customized: custom
+              customized: custom,
+              ...updatedSubRows ? { _mergedRows: updatedSubRows } : {}
             };
           }
           if (isAllColoursRow) {
+            const updatedSubRows = Array.isArray(r._mergedRows) ? r._mergedRows.map((sr) => ({
+              ...sr,
+              [field]: finalValue,
+              ...field === "bufferPct" ? { _userEditedBuffer: true } : {}
+            })) : void 0;
             return {
               ...r,
               [field]: finalValue,
-              ...field === "bufferPct" ? { _userEditedBuffer: true } : {}
+              ...field === "bufferPct" ? { _userEditedBuffer: true } : {},
+              ...updatedSubRows ? { _mergedRows: updatedSubRows } : {}
             };
           }
           return r;
         });
+        const flattenedRows = updatedRows.flatMap((r) => {
+          if (Array.isArray(r._mergedRows) && r._mergedRows.length > 0) {
+            return r._mergedRows.map(({ _mergedRows: _mergedRows2, ...rest2 }) => rest2);
+          }
+          const { _mergedRows, ...rest } = r;
+          return [rest];
+        });
         const newArticleRows = {
           ...item.articleRows || {},
-          [articleName]: updatedRows
+          [articleName]: flattenedRows
         };
         return {
           ...item,
@@ -22463,21 +22493,31 @@
         const artObj = (orderArticles || []).find((a) => (a.name || "").toLowerCase() === (articleName || "").toLowerCase()) || (order?.articles || []).find((a) => (a.name || "").toLowerCase() === (articleName || "").toLowerCase());
         const totalArtQty = artObj?.totalPieces !== void 0 && artObj?.totalPieces !== null ? Number(artObj.totalPieces) : Number(order?.totalGarments) || 0;
         const totalAllQty = colorOpts.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
-        const updatedRows = currentRows.map((r, rIdx) => {
-          if (rIdx !== rowIndex) return r;
-          if (newColorDisplay === "All colours") {
-            return {
-              ...r,
-              articleColor: "All colours",
-              totalQty: totalAllQty
-            };
+        const updatedRows = currentRows.flatMap((r, rIdx) => {
+          if (rIdx !== rowIndex) {
+            if (Array.isArray(r._mergedRows) && r._mergedRows.length > 0) {
+              return r._mergedRows.map(({ _mergedRows: _mergedRows3, ...rest3 }) => rest3);
+            }
+            const { _mergedRows: _mergedRows2, ...rest2 } = r;
+            return [rest2];
           }
           const matchedOpt = colorOpts.find((co) => co.display === newColorDisplay);
-          return {
-            ...r,
+          const resolvedQty = newColorDisplay === "All colours" ? totalAllQty : matchedOpt?.qty || 100;
+          if (Array.isArray(r._mergedRows) && r._mergedRows.length > 1) {
+            const [firstSub, ...restSubs] = r._mergedRows;
+            const updatedFirst = {
+              ...firstSub,
+              articleColor: newColorDisplay,
+              totalQty: resolvedQty
+            };
+            return [updatedFirst, ...restSubs].map(({ _mergedRows: _mergedRows2, ...rest2 }) => rest2);
+          }
+          const { _mergedRows, ...rest } = r;
+          return [{
+            ...rest,
             articleColor: newColorDisplay,
-            totalQty: matchedOpt?.qty || 100
-          };
+            totalQty: resolvedQty
+          }];
         });
         return {
           ...item,
@@ -41057,12 +41097,21 @@
       setSavedBaleMap((prev) => ({ ...prev, [baleIdx]: false }));
     };
     const totalMetersEntered = Math.round(
-      (formData.bales || []).reduce((sum, b) => sum + (Number(b.totalLength) || 0), 0) * 100
+      (formData.bales || []).reduce((sum, b) => {
+        const piecesArr = Array.isArray(b?.pieces) ? b.pieces : [];
+        const pLen = piecesArr.reduce((ps, p) => ps + (Number(typeof p === "object" && p !== null ? p.length : p) || 0), 0);
+        return sum + pLen;
+      }, 0) * 100
+    ) / 100;
+    const totalDeclaredBaleMeters = Math.round(
+      (formData.bales || []).reduce((sum, b) => sum + (parseFloat(b.declaredBaleMeters) || 0), 0) * 100
     ) / 100;
     const declaredTotal = Number(formData.declaredTotalMeters || formData.totalQty || 0);
-    const isMatch = declaredTotal > 0 && Math.abs(totalMetersEntered - declaredTotal) < 0.01;
     const hasBaleEntries = (formData.bales || []).some((b) => (b.pieces || []).length > 0);
-    const effectiveGrnMeters = totalMetersEntered > 0 ? totalMetersEntered : declaredTotal > 0 ? declaredTotal : 0;
+    const hasDeclaredBaleEntries = (formData.bales || []).some((b) => (parseFloat(b.declaredBaleMeters) || 0) > 0);
+    const isBaleQtyMatch = declaredTotal > 0 && Math.abs(totalDeclaredBaleMeters - declaredTotal) < 0.01;
+    const isMatch = declaredTotal > 0 && Math.abs(totalMetersEntered - declaredTotal) < 0.01;
+    const effectiveGrnMeters = totalMetersEntered > 0 ? totalMetersEntered : totalDeclaredBaleMeters > 0 ? totalDeclaredBaleMeters : declaredTotal > 0 ? declaredTotal : 0;
     const fifoPoAllocations = (0, import_react26.useMemo)(() => {
       if (!linkedPOObjects || linkedPOObjects.length === 0) return [];
       const priorGrns = (grns || []).filter((g) => g && g.id !== formData.id);
@@ -41163,7 +41212,7 @@
             poId: piecePoId
           };
         });
-        const bTotal = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+        const bTotal = normPieces.length > 0 ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0) : parseFloat(b.declaredBaleMeters) || 0;
         const hasCustom = Boolean(b.hasCustomBaleNo || b.baleNo && String(b.baleNo).trim() !== "" && String(b.baleNo).trim() !== String(idx + 1));
         const baleNoVal = hasCustom ? String(b.baleNo).trim() : "";
         const bAssignedLabel = isMixed ? "MIXED_FABRIC" : b.fabricItemLabel || defaultFabricLabel;
@@ -41362,8 +41411,9 @@
         const targetBale = (formData.bales || [])[specificBaleIdx];
         if (targetBale) {
           const decBale = parseFloat(targetBale.declaredBaleMeters) || 0;
+          const hasPieces = (targetBale.pieces || []).length > 0;
           const actBale = (targetBale.pieces || []).reduce((s, p) => s + (Number(typeof p === "object" && p !== null ? p.length : p) || 0), 0);
-          if (decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
+          if (hasPieces && decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
             showToast(
               `Container #${specificBaleIdx + 1}: Piece total (${actBale}m) does not match Declared Bale Qty (${decBale}m)!`,
               "danger"
@@ -41400,7 +41450,7 @@
             poId: piecePoId
           };
         });
-        const bTotal = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+        const bTotal = normPieces.length > 0 ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0) : parseFloat(b.declaredBaleMeters) || 0;
         const isTarget = isSingle ? idx === specificBaleIdx : true;
         const hasCustom = Boolean(b.hasCustomBaleNo || b.baleNo && String(b.baleNo).trim() !== "" && String(b.baleNo).trim() !== String(idx + 1));
         const baleNoVal = hasCustom ? String(b.baleNo).trim() : "";
@@ -41490,10 +41540,14 @@
         const bName = targetBale?.baleNo ? `Bale ${targetBale.baleNo}` : `Container #${specificBaleIdx + 1}`;
         const pLen = (targetBale?.pieces || []).length;
         const bTot = targetBale?.totalLength || 0;
-        showToast(`${bName} saved successfully! (${pLen} piece${pLen === 1 ? "" : "s"}, ${bTot}m entered)`, "success");
+        if (pLen > 0) {
+          showToast(`${bName} saved successfully! (${pLen} piece${pLen === 1 ? "" : "s"}, ${bTot}m entered)`, "success");
+        } else {
+          showToast(`${bName} saved successfully! (Bale Qty: ${bTot}m)`, "success");
+        }
       } else {
         const totalCount = normalizedBales.length;
-        const configuredCount = normalizedBales.filter((b) => (b.pieces || []).length > 0 && Number(b.totalLength) > 0).length;
+        const configuredCount = normalizedBales.filter((b) => Number(b.totalLength) > 0).length;
         showToast(`All ${totalCount} Bales saved successfully! (${configuredCount} configured, ${liveTotalMeters}m entered)`, "success");
       }
     };
@@ -41527,21 +41581,56 @@
         showToast("Please generate at least one bale and enter piece meters before submitting.", "warning");
         return;
       }
-      if (Math.abs(totalMetersEntered - declaredTotal) >= 0.01) {
-        const diff = Math.round((declaredTotal - totalMetersEntered) * 100) / 100;
-        if (diff > 0) {
-          showToast(
-            `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) is less than declared quantity (${declaredTotal}m). Remaining ${diff}m needs to be entered in bales first.`,
-            "danger"
-          );
-        } else {
-          showToast(
-            `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(diff)}m. Please correct bale measurements.`,
-            "danger"
-          );
+      if (hasDeclaredBaleEntries || !hasBaleEntries) {
+        if (Math.abs(totalDeclaredBaleMeters - declaredTotal) >= 0.01) {
+          const baleDiff = Math.round((declaredTotal - totalDeclaredBaleMeters) * 100) / 100;
+          if (baleDiff > 0) {
+            showToast(
+              `Cannot submit to QC! Bales Qty total (${totalDeclaredBaleMeters}m) is less than declared quantity (${declaredTotal}m). Remaining ${baleDiff}m needs to be entered in Bale Qty.`,
+              "danger"
+            );
+          } else {
+            showToast(
+              `Cannot submit to QC! Bales Qty total (${totalDeclaredBaleMeters}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(baleDiff)}m. Please correct Bale Qty.`,
+              "danger"
+            );
+          }
+          return;
         }
-        return;
       }
+      if (hasBaleEntries) {
+        for (let bIdx = 0; bIdx < (formData.bales || []).length; bIdx++) {
+          const b = formData.bales[bIdx];
+          const decBale = parseFloat(b.declaredBaleMeters) || 0;
+          const bPieces = Array.isArray(b.pieces) ? b.pieces : [];
+          if (bPieces.length > 0 && decBale > 0) {
+            const actBale = bPieces.reduce((s, p) => s + (Number(typeof p === "object" && p !== null ? p.length : p) || 0), 0);
+            if (Math.abs(actBale - decBale) >= 0.01) {
+              showToast(
+                `Cannot submit to QC! Container #${bIdx + 1} piece total (${actBale}m) does not match its Bale Qty (${decBale}m).`,
+                "danger"
+              );
+              return;
+            }
+          }
+        }
+        if (Math.abs(totalMetersEntered - declaredTotal) >= 0.01) {
+          const diff = Math.round((declaredTotal - totalMetersEntered) * 100) / 100;
+          if (diff > 0) {
+            showToast(
+              `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) is less than declared quantity (${declaredTotal}m). Remaining ${diff}m needs to be entered in pieces.`,
+              "danger"
+            );
+          } else {
+            showToast(
+              `Cannot submit to QC! Piece-wise total (${totalMetersEntered}m) exceeds declared quantity (${declaredTotal}m) by ${Math.abs(diff)}m. Please correct piece measurements.`,
+              "danger"
+            );
+          }
+          return;
+        }
+      }
+      const finalTotalMeters = hasBaleEntries ? totalMetersEntered : totalDeclaredBaleMeters;
       const selectedPO = purchaseOrders.find((p) => p.id === formData.poId);
       const firstPoItem = selectedPO?.items?.[0];
       const fabricItem = firstPoItem ? firstPoItem.fabricName || firstPoItem.fabricQuality : formData.fabricName || "";
@@ -41550,10 +41639,15 @@
       const fabricIdVal = firstPoItem?.fabricId || formData.fabricId || "";
       const widthVal = firstPoItem?.width ? String(firstPoItem.width).replace(/"/g, "").trim() : formData.width || "";
       const foldVal = firstPoItem?.fold !== void 0 && firstPoItem?.fold !== null ? String(firstPoItem.fold).replace(/%/g, "").trim() : formData.fold || formData.fabricFolding || "";
-      const finalBales = (formData.bales || []).map((b, idx) => ({
-        ...b,
-        baleNo: b.baleNo && String(b.baleNo).trim() ? String(b.baleNo).trim() : ""
-      }));
+      const finalBales = (formData.bales || []).map((b) => {
+        const bPieces = Array.isArray(b.pieces) ? b.pieces : [];
+        const bPieceLen = bPieces.reduce((s, p) => s + (Number(typeof p === "object" && p !== null ? p.length : p) || 0), 0);
+        return {
+          ...b,
+          baleNo: b.baleNo && String(b.baleNo).trim() ? String(b.baleNo).trim() : "",
+          totalLength: bPieces.length > 0 ? bPieceLen : parseFloat(b.declaredBaleMeters) || 0
+        };
+      });
       const payload = {
         ...formData,
         status: "Completed",
@@ -41574,7 +41668,7 @@
         totalQty: declaredTotal > 0 ? String(declaredTotal) : formData.totalQty || "",
         lrNumber: formData.lrNo || formData.lrNumber || "",
         lrNo: formData.lrNo || formData.lrNumber || "",
-        totalMetersEntered,
+        totalMetersEntered: finalTotalMeters,
         poAllocations: poAllocationsMap,
         bales: finalBales
       };
@@ -41588,7 +41682,7 @@
       setIsHeaderEditing(false);
       if (onSaveGRN) {
         onSaveGRN(payload, true);
-        showToast(`GRN ${formData.id} (${totalMetersEntered}m) submitted successfully and sent to Quality Check (QC)!`, "success");
+        showToast(`GRN ${formData.id} (${finalTotalMeters}m) submitted successfully and sent to Quality Check (QC)!`, "success");
       }
     };
     return /* @__PURE__ */ import_react26.default.createElement("div", { className: "container-fluid p-0" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-3" }, /* @__PURE__ */ import_react26.default.createElement(
@@ -42097,7 +42191,13 @@
           /* @__PURE__ */ import_react26.default.createElement("div", { className: "px-4 px-md-4 py-3.5" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "row g-4 fs-13 pt-1" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-6 col-sm-4 col-md-2", style: { minWidth: "100px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "BALE NO."), /* @__PURE__ */ import_react26.default.createElement("div", { className: "fw-bold text-dark fs-13 font-monospace" }, bale.baleNo ? bale.baleNo : "\u2014")), /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-12 col-sm-6 col-md-3", style: { minWidth: "170px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "FABRIC QUALITY"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "fw-bold text-dark fs-13 text-truncate", title: bale.fabricItemLabel || currentFabricLabel }, bale.isMixedFabric ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-primary fw-semibold" }, "\u{1F500} Mixed Bale") : bale.fabricItemLabel || currentFabricLabel)), /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-6 col-sm-4 col-md-2", style: { minWidth: "110px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "NO. OF PIECES"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "fw-bold text-dark fs-13" }, bale.pieces && bale.pieces.length > 0 ? `${bale.pieces.length} Piece${bale.pieces.length !== 1 ? "s" : ""}` : "\u2014")), /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-12 col-sm-6 col-md-3", style: { minWidth: "180px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "PIECE DETAILS"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex flex-wrap gap-1.5 align-items-center" }, bale.pieces && bale.pieces.length > 0 ? bale.pieces.map((p, pIdx) => {
             const pLen = typeof p === "object" && p !== null ? p.length : p;
             return /* @__PURE__ */ import_react26.default.createElement("span", { key: pIdx, className: "badge bg-light text-dark border px-2 py-0.5 fs-11 font-monospace fw-semibold" }, "Pc ", pIdx + 1, ": ", pLen || 0, "m");
-          }) : /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-muted fs-12" }, "\u2014"))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-6 col-sm-4 col-md-2", style: { minWidth: "140px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "BALE TOTAL"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "fw-bold text-dark fs-14 font-monospace" }, (Number(bale.totalLength) || 0) > 0 ? `${Number(bale.totalLength).toLocaleString()}m` : "\u2014"), (parseFloat(bale.declaredBaleMeters) || 0) > 0 && (Math.abs((Number(bale.totalLength) || 0) - parseFloat(bale.declaredBaleMeters)) <= 0.01 ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle fs-10" }, "\u2713 ", Number(bale.declaredBaleMeters), "m") : /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-danger-subtle text-danger border border-danger-subtle fs-10" }, "vs ", Number(bale.declaredBaleMeters), "m"))))))
+          }) : /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-muted fs-12" }, "\u2014"))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-6 col-sm-4 col-md-2", style: { minWidth: "140px" } }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "text-secondary fs-11 text-uppercase fw-semibold mb-1", style: { letterSpacing: "0.04em" } }, "BALE TOTAL"), /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-1.5 flex-wrap" }, (() => {
+            const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+            const hasPieces = bale.pieces && bale.pieces.length > 0;
+            const actBale = Number(bale.totalLength) || 0;
+            const displayTot = hasPieces ? actBale : actBale > 0 ? actBale : decBale;
+            return /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("span", { className: "fw-bold text-dark fs-14 font-monospace" }, displayTot > 0 ? `${displayTot.toLocaleString()}m` : "\u2014"), decBale > 0 && hasPieces && (Math.abs(actBale - decBale) <= 0.01 ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle fs-10" }, "\u2713 ", decBale, "m") : /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-danger-subtle text-danger border border-danger-subtle fs-10" }, "vs ", decBale, "m")), decBale > 0 && !hasPieces && /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle fs-10" }, "\u2713 Bale Qty"));
+          })()))))
         ) : (
           /* EDITING FORM INPUTS (Image 1) */
           /* @__PURE__ */ import_react26.default.createElement("div", { className: "px-4 px-md-4 py-3.5" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "row g-3 align-items-start mb-3" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "col-6 col-sm-2", style: { minWidth: "100px" } }, /* @__PURE__ */ import_react26.default.createElement("label", { className: "form-label fs-12 fw-semibold text-secondary mb-1.5" }, "Bale No."), /* @__PURE__ */ import_react26.default.createElement(
@@ -42218,11 +42318,21 @@
             ));
           })()) : /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-secondary text-truncate" }, "Assigned: ", /* @__PURE__ */ import_react26.default.createElement("strong", { className: "text-dark" }, bale.fabricItemLabel || currentFabricLabel))), /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-2 flex-wrap" }, (() => {
             const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+            const hasPieces = (bale.pieces || []).length > 0;
             const actBale = Number(bale.totalLength) || 0;
             if (decBale <= 0) return null;
+            if (!hasPieces) {
+              return /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fs-11 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "ti ti-circle-check me-1" }), "Bale Qty (", decBale, "m)");
+            }
             const diff = actBale - decBale;
             return Math.abs(diff) <= 0.01 ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fs-11 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "ti ti-circle-check me-1" }), "Tallied (", decBale, "m)") : /* @__PURE__ */ import_react26.default.createElement("span", { className: "badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 fs-11 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: "ti ti-alert-triangle me-1" }), "Mismatch: ", actBale, "m vs ", decBale, "m (", diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2), "m)");
-          })(), /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-secondary fs-12 fw-medium" }, "Bale Total:"), /* @__PURE__ */ import_react26.default.createElement("span", { className: "fs-14 fw-bold text-dark font-monospace px-2.5 py-0.5 rounded bg-light border" }, (Number(bale.totalLength) || 0) > 0 ? `${(Number(bale.totalLength) || 0).toFixed(2).replace(/\.00$/, "")} m` : "\u2014"), !isQcActioned && !isPoAlreadyCompleted && /* @__PURE__ */ import_react26.default.createElement(
+          })(), /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-secondary fs-12 fw-medium" }, "Bale Total:"), /* @__PURE__ */ import_react26.default.createElement("span", { className: "fs-14 fw-bold text-dark font-monospace px-2.5 py-0.5 rounded bg-light border" }, (() => {
+            const hasPieces = (bale.pieces || []).length > 0;
+            const actBale = Number(bale.totalLength) || 0;
+            const decBale = parseFloat(bale.declaredBaleMeters) || 0;
+            const displayTot = hasPieces ? actBale : actBale > 0 ? actBale : decBale;
+            return displayTot > 0 ? `${displayTot.toFixed(2).replace(/\.00$/, "")} m` : "\u2014";
+          })()), !isQcActioned && !isPoAlreadyCompleted && /* @__PURE__ */ import_react26.default.createElement(
             "button",
             {
               type: "button",
@@ -42258,18 +42368,31 @@
         /* @__PURE__ */ import_react26.default.createElement("span", { className: "fw-bold font-monospace", style: { color: "#5b47fb" } }, data.totalMeters.toFixed(2).replace(/\.00$/, ""), " m"),
         /* @__PURE__ */ import_react26.default.createElement("span", { className: "text-secondary fs-11" }, "(", data.baleCount, " bale", data.baleCount > 1 ? "s" : "", ", ", data.pieceCount, " pc", data.pieceCount !== 1 ? "s" : "", ")")
       )))
+    ), (hasDeclaredBaleEntries || declaredTotal > 0) && /* @__PURE__ */ import_react26.default.createElement(
+      "div",
+      {
+        className: "p-3 px-4 rounded-3 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-3 border shadow-sm",
+        style: {
+          backgroundColor: isBaleQtyMatch ? "#f0fdf4" : "#fef2f2",
+          borderColor: isBaleQtyMatch ? "#bbf7d0" : "#fecaca",
+          color: isBaleQtyMatch ? "#166534" : "#991b1b",
+          borderRadius: "10px"
+        }
+      },
+      /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-2 fs-13 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: `ti ${isBaleQtyMatch ? "ti-circle-check fs-18" : "ti-alert-triangle fs-18"}` }), /* @__PURE__ */ import_react26.default.createElement("span", null, "Bales Qty total: ", /* @__PURE__ */ import_react26.default.createElement("strong", null, totalDeclaredBaleMeters, "m"), " vs. Declared total:", " ", /* @__PURE__ */ import_react26.default.createElement("strong", null, declaredTotal, "m"), " ", "\u2014", " ", isBaleQtyMatch ? "Matches declared quantity" : "Does not match, recheck Bale Qty entries")),
+      /* @__PURE__ */ import_react26.default.createElement("div", { className: "fs-15 fw-bold font-monospace" }, totalDeclaredBaleMeters, " m total")
     ), (hasBaleEntries || declaredTotal > 0) && /* @__PURE__ */ import_react26.default.createElement(
       "div",
       {
         className: "p-3 px-4 rounded-3 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-3 border shadow-sm",
         style: {
-          backgroundColor: isMatch ? "#f0fdf4" : "#fef2f2",
-          borderColor: isMatch ? "#bbf7d0" : "#fecaca",
-          color: isMatch ? "#166534" : "#991b1b",
+          backgroundColor: !hasBaleEntries ? "#f8fafc" : isMatch ? "#f0fdf4" : "#fef2f2",
+          borderColor: !hasBaleEntries ? "#e2e8f0" : isMatch ? "#bbf7d0" : "#fecaca",
+          color: !hasBaleEntries ? "#475569" : isMatch ? "#166534" : "#991b1b",
           borderRadius: "10px"
         }
       },
-      /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-2 fs-13 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: `ti ${isMatch ? "ti-circle-check fs-18" : "ti-alert-triangle fs-18"}` }), /* @__PURE__ */ import_react26.default.createElement("span", null, "Entered total: ", /* @__PURE__ */ import_react26.default.createElement("strong", null, totalMetersEntered, "m"), " vs. Declared total:", " ", /* @__PURE__ */ import_react26.default.createElement("strong", null, declaredTotal, "m"), " ", "\u2014", " ", isMatch ? "Matches declared quantity" : "Does not match, recheck entries")),
+      /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex align-items-center gap-2 fs-13 fw-semibold" }, /* @__PURE__ */ import_react26.default.createElement("i", { className: `ti ${!hasBaleEntries ? "ti-info-circle fs-18" : isMatch ? "ti-circle-check fs-18" : "ti-alert-triangle fs-18"}` }), /* @__PURE__ */ import_react26.default.createElement("span", null, "Piece-wise total: ", /* @__PURE__ */ import_react26.default.createElement("strong", null, totalMetersEntered, "m"), " vs. Declared total:", " ", /* @__PURE__ */ import_react26.default.createElement("strong", null, declaredTotal, "m"), " ", "\u2014", " ", !hasBaleEntries ? "Optional (No pieces entered)" : isMatch ? "Matches declared quantity" : "Does not match, recheck entries")),
       /* @__PURE__ */ import_react26.default.createElement("div", { className: "fs-15 fw-bold font-monospace" }, totalMetersEntered, " m total")
     ), /* @__PURE__ */ import_react26.default.createElement("p", { className: "text-muted fs-12 mt-2 mb-0" }, isQcActioned ? "All items in this GRN have been QC-actioned \u2014 bale entries are now locked." : "Bales for items still awaiting Quality Check remain editable. Once QC is actioned on an item, its bales lock automatically."))), isQcActioned ? /* @__PURE__ */ import_react26.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-3 pt-1 mb-5" }, /* @__PURE__ */ import_react26.default.createElement(
       "button",
