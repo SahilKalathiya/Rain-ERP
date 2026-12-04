@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
 import VendorMasterView from './VendorMasterView';
+import { getVendorTypes } from '../../utils/vendorUtils';
 
 // ============================================================
 // ThreadMasterView — 3 Sections:
@@ -1122,17 +1123,26 @@ export default function ThreadMasterView({ vendors: propVendors, onSaveVendor } 
                               style={{ borderColor: '#cbd5e1' }}
                             >
                               <option value="">Select vendor from Vendor Master...</option>
-                              {masterVendors.map((vnd, vIdx) => {
-                                const vName = vnd.name || vnd.vendorName || vnd.companyName;
-                                return (
-                                  <option key={vnd.id || `${vName}_${vIdx}`} value={vName}>
-                                    {vName} {vnd.type ? `(${vnd.type})` : ''} {vnd.city ? `• ${vnd.city}` : ''}
-                                  </option>
+                              {(() => {
+                                const threadVendors = masterVendors.filter(vnd =>
+                                  getVendorTypes(vnd).some(t => /thread/i.test(String(t)))
                                 );
-                              })}
-                              {v && !masterVendors.some(m => (m.name || m.vendorName || m.companyName) === v) && (
-                                <option value={v}>{v}</option>
-                              )}
+                                return (
+                                  <>
+                                    {threadVendors.map((vnd, vIdx) => {
+                                      const vName = vnd.name || vnd.vendorName || vnd.companyName;
+                                      return (
+                                        <option key={vnd.id || `${vName}_${vIdx}`} value={vName}>
+                                          {vName} {vnd.type ? `(${vnd.type})` : ''} {vnd.city ? `• ${vnd.city}` : ''}
+                                        </option>
+                                      );
+                                    })}
+                                    {v && !threadVendors.some(m => (m.name || m.vendorName || m.companyName) === v) && (
+                                      <option value={v}>{v}</option>
+                                    )}
+                                  </>
+                                );
+                              })()}
                               <option value="__CUSTOM__">✍️ + Type Custom Vendor Name...</option>
                             </select>
                           )}

@@ -1204,36 +1204,36 @@ export default function PurchaseOrderForm({
       return;
     }
 
-    if (!formData.vendorId) {
-      alert('Please select a vendor.');
-      return;
-    }
-
-    // Line items validation
-    for (let i = 0; i < formData.items.length; i++) {
-      const it = formData.items[i];
-      const curFab = fabrics.find(
-        (f) => f.id === it.fabricId || (f.qualityName && f.qualityName.toLowerCase() === (it.fabricName || '').toLowerCase())
-      );
-      const isRaw = isRawFabricQuality(it.fabricName, curFab);
-
-      if (!it.fabricId && !it.fabricName) {
-        alert(`Line ${i + 1}: Please select a fabric quality.`);
-        return;
-      }
-      if (!it.quantity || Number(it.quantity) <= 0) {
-        alert(`Line ${i + 1}: Please enter a valid quantity in meters.`);
-        return;
-      }
-      if (!it.rate || Number(it.rate) <= 0) {
-        alert(`Line ${i + 1}: Please enter a valid rate per meter.`);
-        return;
-      }
-      // Requirement 14: While creating a Purchase Order, if ordering raw fabric, the Color column should not be required.
-      // Color is purely optional across all fabric types and is never a required field.
-    }
-
     const nextStatus = finalStatus || formData.status || 'Draft';
+    const isDraftSave = nextStatus === 'Draft';
+
+    if (!isDraftSave) {
+      if (!formData.vendorId) {
+        alert('Please select a vendor.');
+        return;
+      }
+
+      // Line items validation
+      for (let i = 0; i < formData.items.length; i++) {
+        const it = formData.items[i];
+
+        if (!it.fabricId && !it.fabricName) {
+          alert(`Line ${i + 1}: Please select a fabric quality.`);
+          return;
+        }
+        if (!it.quantity || Number(it.quantity) <= 0) {
+          alert(`Line ${i + 1}: Please enter a valid quantity in meters.`);
+          return;
+        }
+        if (!it.rate || Number(it.rate) <= 0) {
+          alert(`Line ${i + 1}: Please enter a valid rate per meter.`);
+          return;
+        }
+        // Requirement 14: While creating a Purchase Order, if ordering raw fabric, the Color column should not be required.
+        // Color is purely optional across all fabric types and is never a required field.
+      }
+    }
+
     const isNowSent = nextStatus === 'Sent' || nextStatus === 'Sent to Vendor';
     const todayDate = new Date().toISOString().split('T')[0];
 
@@ -1250,7 +1250,7 @@ export default function PurchaseOrderForm({
         const isRaw = isRawFabricQuality(it.fabricName, curFab);
         return {
           ...it,
-          fabricName: it.fabricName || (curFab?.qualityName || 'Fabric'),
+          fabricName: it.fabricName || (curFab?.qualityName || (isDraftSave ? '' : 'Fabric')),
           fabricType: it.fabricType || (isRaw ? 'Greige Fabric' : 'Process'),
           colorName: it.fabricType === 'Greige Fabric' ? '' : (it.colorName ? it.colorName.trim() : ''),
           quantity: Number(it.quantity) || 0,

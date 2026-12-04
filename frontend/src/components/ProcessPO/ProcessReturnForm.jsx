@@ -262,7 +262,8 @@ export default function ProcessReturnForm({
         ...p,
         po_ref: p.po_ref || initialReturn?.linked_po_id || '',
         challan_ref: p.challan_ref || initialReturn?.linked_challan_id || '',
-        folding: isExistingSavedReturn ? (p.folding || '') : (initialReturn.folding_standard || '')
+        folding: isExistingSavedReturn ? (p.folding || '') : (initialReturn.folding_standard || ''),
+        width: p.width || initialReturn?.width || ''
       }));
     }
     return [];
@@ -275,11 +276,10 @@ export default function ProcessReturnForm({
   const greyReturnedNum = parseFloat(greyFabricReturned) || 0;
   const totalReturnedWithGrey = calculatedTotalMeters + greyReturnedNum;
 
-  const openLotCount = Math.max(1, new Set(pieces.map(p => `${String(p.po_ref || linkedPoId || 'General').trim()}___${String(p.color_name || 'Standard').trim()}`)).size);
   const statedMeters = parseFloat(vendorDeclaredMeters) || 0;
   const statedPieces = parseInt(vendorDeclaredPieces, 10) || 0;
   const isMeterMismatch = statedMeters > 0 && Math.abs(calculatedTotalMeters - statedMeters) > 0.05;
-  const isPieceCountMismatch = statedPieces > 0 && filledPieces.length !== statedPieces && filledPieces.length !== statedPieces * openLotCount;
+  const isPieceCountMismatch = statedPieces > 0 && filledPieces.length !== statedPieces;
   const meterDifference = statedMeters > 0 ? (calculatedTotalMeters - statedMeters).toFixed(2) : 0;
 
   // Selected PO(s) total meters validation
@@ -307,6 +307,7 @@ export default function ProcessReturnForm({
       const baseCh = overrides.challan_ref !== undefined ? overrides.challan_ref : (last?.challan_ref || linkedChallanId || '');
       const baseCol = overrides.color_name !== undefined ? overrides.color_name : (last?.color_name || '');
       const baseFold = overrides.folding !== undefined ? overrides.folding : (foldingStandard || '');
+      const baseWidth = overrides.width !== undefined ? overrides.width : (last?.width || width || '');
       const newRows = [];
       for (let i = 0; i < count; i++) {
         newRows.push({
@@ -316,7 +317,8 @@ export default function ProcessReturnForm({
           po_ref: basePo,
           challan_ref: baseCh,
           color_name: baseCol,
-          folding: baseFold
+          folding: baseFold,
+          width: baseWidth
         });
       }
       return [...prev, ...newRows];
@@ -346,13 +348,14 @@ export default function ProcessReturnForm({
             po_ref: linkedPoId || '',
             challan_ref: linkedChallanId || '',
             color_name: '',
-            folding: foldingStandard || ''
+            folding: foldingStandard || '',
+            width: width || ''
           });
         }
         return extra;
       }
 
-      // Apply target row count to EVERY open Lot so Lot 1, Lot 2, etc. all get the same number of piece boxes
+      // Adjust TOTAL piece boxes across all open Lots to match `capped` (instead of `capped` per Lot)
       const lotOrder = [];
       const lotBuckets = new Map();
       prev.forEach(p => {
@@ -364,30 +367,50 @@ export default function ProcessReturnForm({
         lotBuckets.get(k).push(p);
       });
 
-      const rebuilt = [];
-      lotOrder.forEach((k, lotIdx) => {
-        const bucket = lotBuckets.get(k);
-        if (bucket.length < capped) {
-          const sample = bucket[bucket.length - 1];
-          for (let i = bucket.length; i < capped; i++) {
-            bucket.push({
-              id: Date.now() + Math.random() + lotIdx * 1000 + i,
-              piece_no: 0,
-              meters: '',
-              po_ref: sample.po_ref || linkedPoId || '',
-              challan_ref: sample.challan_ref || linkedChallanId || '',
-              color_name: sample.color_name || '',
-              folding: sample.folding || foldingStandard || ''
-            });
-          }
-        } else if (bucket.length > capped) {
-          for (let i = bucket.length - 1; i >= 0 && bucket.length > capped; i--) {
+      let totalCount = prev.length;
+      if (totalCount < capped) {
+        const needed = capped - totalCount;
+        const lastKey = lotOrder[lotOrder.length - 1];
+        const targetBucket = lotBuckets.get(lastKey);
+        const sample = targetBucket[targetBucket.length - 1];
+        for (let i = 0; i < needed; i++) {
+          targetBucket.push({
+            id: Date.now() + Math.random() + i,
+            piece_no: 0,
+            meters: '',
+            po_ref: sample.po_ref || linkedPoId || '',
+            challan_ref: sample.challan_ref || linkedChallanId || '',
+            color_name: sample.color_name || '',
+            folding: sample.folding || foldingStandard || '',
+            width: sample.width || width || ''
+          });
+        }
+      } else if (totalCount > capped) {
+        // First pass: trim empty rows from buckets with > 1 row (last lot backwards)
+        for (let lIdx = lotOrder.length - 1; lIdx >= 0 && totalCount > capped; lIdx--) {
+          const bucket = lotBuckets.get(lotOrder[lIdx]);
+          for (let i = bucket.length - 1; i >= 0 && bucket.length > 1 && totalCount > capped; i--) {
             if (!(parseFloat(bucket[i].meters) > 0)) {
               bucket.splice(i, 1);
+              totalCount--;
             }
           }
         }
-        rebuilt.push(...bucket);
+        // Second pass: if still over capped, trim any remaining empty rows from last lot backwards
+        for (let lIdx = lotOrder.length - 1; lIdx >= 0 && totalCount > capped; lIdx--) {
+          const bucket = lotBuckets.get(lotOrder[lIdx]);
+          for (let i = bucket.length - 1; i >= 0 && totalCount > capped; i--) {
+            if (!(parseFloat(bucket[i].meters) > 0)) {
+              bucket.splice(i, 1);
+              totalCount--;
+            }
+          }
+        }
+      }
+
+      const rebuilt = [];
+      lotOrder.forEach(k => {
+        rebuilt.push(...lotBuckets.get(k));
       });
 
       return rebuilt.map((p, i) => ({ ...p, piece_no: i + 1 }));
@@ -484,7 +507,7 @@ export default function ProcessReturnForm({
       linked_challan_ids: selectedChallanIds.length > 0 ? selectedChallanIds : (linkedChallanId ? [linkedChallanId] : []),
       received_date: receivedDate,
       fabric_quality: fabricQuality,
-      width,
+      width: width || filledPieces[0]?.width || '',
       weight: parseFloat(weight) || 0,
       folding_standard: foldingStandard,
       total_pieces: filledPieces.length,
@@ -506,6 +529,7 @@ export default function ProcessReturnForm({
         ...p,
         piece_no: idx + 1,
         folding: p.folding || foldingStandard || '',
+        width: p.width || width || '',
         meters: parseFloat(p.meters) || 0,
         qc_status: p.qc_status || 'Pending'
       }))
@@ -795,6 +819,11 @@ export default function ProcessReturnForm({
                                             setPieces(prev => prev.map(p => ({ ...p, folding: p.folding || resolvedFold })));
                                           }
                                         }
+                                        const resolvedPoWidth = po.width || po.pannaWidth || po.items?.[0]?.width || po.items?.[0]?.pannaWidth || '';
+                                        if (resolvedPoWidth) {
+                                          if (!width) setWidth(String(resolvedPoWidth));
+                                          setPieces(prev => prev.map(p => ({ ...p, width: p.width || String(resolvedPoWidth) })));
+                                        }
                                       }
                                     }}
                                   >
@@ -930,6 +959,14 @@ export default function ProcessReturnForm({
                                           setPieces(prev => prev.map(p => ({
                                             ...p,
                                             folding: p.folding || ch.folding_notation
+                                          })));
+                                        }
+                                        const resolvedChWidth = ch.width || ch.pannaWidth || ch.items?.[0]?.width || ch.items?.[0]?.pannaWidth || '';
+                                        if (resolvedChWidth) {
+                                          if (!width) setWidth(String(resolvedChWidth));
+                                          setPieces(prev => prev.map(p => ({
+                                            ...p,
+                                            width: p.width || String(resolvedChWidth)
                                           })));
                                         }
                                       }
@@ -1141,26 +1178,8 @@ export default function ProcessReturnForm({
                   </div>
                 </div>
 
-                {/* Validation Status Badges + Edit Pieces Button */}
+                {/* Validation Status Badges */}
                 <div className="d-flex align-items-center gap-2 flex-wrap">
-                  {(isReadOnly || isLocked) && editingSection !== 'pieces' && (
-                    <button
-                      type="button"
-                      className="btn btn-light btn-sm border text-dark px-2.5 py-1.5 rounded fs-12 fw-semibold"
-                      onClick={() => setEditingSection('pieces')}
-                    >
-                      <i className="ti ti-edit me-1"></i> Edit Pieces
-                    </button>
-                  )}
-                  {(isReadOnly || isLocked) && editingSection === 'pieces' && (
-                    <button
-                      type="button"
-                      className="btn btn-success btn-sm px-2.5 py-1.5 rounded fs-12 fw-semibold"
-                      onClick={() => setEditingSection(null)}
-                    >
-                      <i className="ti ti-check me-1"></i> Done
-                    </button>
-                  )}
                   {(statedMeters > 0 || statedPieces > 0) && (
                     (isMeterMismatch || isPieceCountMismatch) ? (
                       <div className="badge bg-danger-subtle text-danger border border-danger-subtle p-2 fs-12 d-flex align-items-center gap-1.5">
@@ -1258,7 +1277,7 @@ export default function ProcessReturnForm({
                                               challan_ref: linkedChallanId || '',
                                               color_name: cName,
                                               folding: foldingStandard || ''
-                                            }, statedPieces > 0 ? statedPieces : 1);
+                                            }, 1);
                                           }
                                         }
                                       }}
@@ -1287,8 +1306,9 @@ export default function ProcessReturnForm({
                                   po_ref: pit.po_ref,
                                   challan_ref: linkedChallanId || '',
                                   color_name: pit.color_name,
-                                  folding: foldingStandard || ''
-                                }, statedPieces > 0 ? statedPieces : 1);
+                                  folding: foldingStandard || '',
+                                  width: pit.width || width || ''
+                                }, 1);
                               }
                             });
                           }}
@@ -1355,8 +1375,9 @@ export default function ProcessReturnForm({
                                   po_ref: pit.po_ref,
                                   challan_ref: linkedChallanId || '',
                                   color_name: pit.color_name,
-                                  folding: foldingStandard || ''
-                                }, statedPieces > 0 ? statedPieces : 1);
+                                  folding: foldingStandard || '',
+                                  width: pit.width || width || ''
+                                }, 1);
                               }}
                               title={isLotAlreadyOpen ? 'Already added to slip below' : 'Add piece rows for this PO & Color'}
                             >
@@ -1504,6 +1525,37 @@ export default function ProcessReturnForm({
                                         ));
                                       }}
                                     />
+                                    <input
+                                      type="text"
+                                      className="form-control form-control-sm text-center fw-semibold bg-white px-2 py-0"
+                                      style={{ width: '80px', height: '32px', fontSize: '12px' }}
+                                      value={(() => {
+                                        const firstPiece = grp.entries[0]?.piece;
+                                        if (firstPiece?._userEditedWidth && firstPiece?.width !== undefined && firstPiece?.width !== '') {
+                                          return firstPiece.width;
+                                        }
+                                        const matchedPoItem = pendingPoItems.find(pit =>
+                                          String(pit.po_ref || '') === String(grp.po_ref || '') &&
+                                          (!grp.color_name || !pit.color_name || String(pit.color_name).trim().toLowerCase() === String(grp.color_name).trim().toLowerCase())
+                                        ) || pendingPoItems.find(pit => String(pit.po_ref || '') === String(grp.po_ref || ''));
+                                        if (matchedPoItem?.width) return String(matchedPoItem.width);
+                                        if (firstPiece?.width !== undefined && firstPiece?.width !== '') return firstPiece.width;
+                                        const matchedCh = availableChallans.find(c => String(c.challan_number || c.id) === String(grp.challan_ref || ''));
+                                        const chW = matchedCh?.width || matchedCh?.pannaWidth || matchedCh?.items?.[0]?.width || matchedCh?.items?.[0]?.pannaWidth;
+                                        if (chW) return String(chW);
+                                        return width || '';
+                                      })()}
+                                      disabled={!isSectionEditable('pieces')}
+                                      placeholder="Width"
+                                      title="Fabric Width (applied to all pieces in this lot)"
+                                      onChange={(e) => {
+                                        const newWidth = e.target.value;
+                                        setWidth(newWidth);
+                                        setPieces(prev => prev.map((p, pIdx) =>
+                                          grp.entries.some(en => en.idx === pIdx) ? { ...p, width: newWidth, _userEditedWidth: true } : p
+                                        ));
+                                      }}
+                                    />
                                   </div>
                                 </div>
 
@@ -1579,7 +1631,8 @@ export default function ProcessReturnForm({
                                                         po_ref: grp.po_ref,
                                                         challan_ref: grp.challan_ref,
                                                         color_name: grp.color_name,
-                                                        folding: grp.entries[0]?.piece?.folding || foldingStandard || ''
+                                                        folding: grp.entries[0]?.piece?.folding || foldingStandard || '',
+                                                        width: grp.entries[0]?.piece?.width || width || ''
                                                       }, 1)}
                                                     >
                                                       + Add Row
@@ -1605,6 +1658,31 @@ export default function ProcessReturnForm({
                                     <span className="fw-bold text-primary fs-13 font-monospace">{subTotalMeters.toFixed(2)} m</span>
                                   </div>
                                 )}
+                                <div className="p-2 px-3 bg-white border-top d-flex justify-content-end align-items-center gap-2">
+                                  {(isReadOnly || isLocked) && editingSection !== 'pieces' ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-light btn-sm border text-dark px-3 py-1 fs-12 fw-semibold d-inline-flex align-items-center gap-1"
+                                      onClick={() => setEditingSection('pieces')}
+                                    >
+                                      <i className="ti ti-edit fs-13"></i>
+                                      <span>Edit</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm px-3 py-1 fs-12 fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
+                                      style={{ background: '#4f46e5', borderColor: '#4f46e5' }}
+                                      onClick={(e) => {
+                                        handleSubmit(e, false);
+                                        if (isReadOnly || isLocked) setEditingSection(null);
+                                      }}
+                                    >
+                                      <i className="ti ti-device-floppy fs-13"></i>
+                                      <span>Save</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           );

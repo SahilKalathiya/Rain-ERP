@@ -2632,7 +2632,7 @@ export default function OrderDetailView({
     const rows = Array.isArray(order?.fabricConsumptions) ? order.fabricConsumptions : [];
     rows.forEach(r => {
       const k = `${r.articleName}___${r.fabricQuality || ''}___${r.role || ''}`;
-      if (!initial[k] && r.poWidth && r.poWidth !== '—' && r.poWidth !== '-') {
+      if (!initial[k] && r._userSelectedWidth && r.poWidth && r.poWidth !== '—' && r.poWidth !== '-') {
         initial[k] = r.poWidth;
       }
     });
@@ -4704,9 +4704,6 @@ export default function OrderDetailView({
                 <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
                   Amount<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹)</span>
                 </th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#166534', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center', backgroundColor: '#f0fdf4' }}>
-                  Select for PO<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#15803d' }}>(Print / Process PO)</span>
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -4936,24 +4933,36 @@ export default function OrderDetailView({
                                           key={w}
                                           className="d-inline-flex align-items-center justify-content-between font-monospace fw-bold"
                                           style={{
-                                            minWidth: '72px',
+                                            minWidth: '88px',
                                             height: '28px',
                                             padding: '2px 6px',
                                             fontSize: '12px',
-                                            color: '#334155',
-                                            backgroundColor: '#f8fafc',
-                                            border: '1px solid #cbd5e1',
+                                            color: isPoW ? '#15803d' : '#334155',
+                                            backgroundColor: isPoW ? '#dcfce7' : '#f8fafc',
+                                            border: isPoW ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
                                             borderRadius: '4px',
-                                            gap: '4px'
+                                            gap: '5px'
                                           }}
                                         >
-                                          <div
-                                            className="d-inline-flex align-items-center gap-1"
-                                            style={{ cursor: 'pointer' }}
-                                            onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
-                                            title="Click to change width"
-                                          >
-                                            <span>{w}</span>
+                                          <div className="d-inline-flex align-items-center gap-1.5">
+                                            <input
+                                              type="checkbox"
+                                              className="form-check-input mt-0"
+                                              checked={isPoW}
+                                              onChange={(e) => {
+                                                e.stopPropagation();
+                                                handleSetPOWidthForGroup(group.articleName, group.fabricQuality, group.role, w);
+                                              }}
+                                              style={{ width: '13px', height: '13px', cursor: 'pointer', accentColor: '#16a34a' }}
+                                              title={isPoW ? `Selected ${w} for Dyeing / Printing PO (click to unselect)` : `Select ${w} for Dyeing / Printing PO`}
+                                            />
+                                            <span
+                                              style={{ cursor: 'pointer' }}
+                                              onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
+                                              title="Click to change width"
+                                            >
+                                              {w}
+                                            </span>
                                           </div>
                                           <div className="d-flex align-items-center gap-1">
                                             <button
@@ -5444,71 +5453,7 @@ export default function OrderDetailView({
                           </div>
                         </td>
 
-                        {/* 11. SELECT FOR PO (Last Column) */}
-                        {isFirstRow && (() => {
-                          const currentPoWidths = getPOWidthsForGroup(group);
-                          return (
-                            <td
-                              rowSpan={group.rows.length}
-                              style={{
-                                verticalAlign: 'middle',
-                                textAlign: 'center',
-                                padding: '4px 3px',
-                                backgroundColor: '#fcfdfd',
-                                borderLeft: '1px solid #e2e8f0'
-                              }}
-                            >
-                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                {widthsToRender.map((w, wIdx) => {
-                                  const isPoW = currentPoWidths.includes(w);
-                                  if (!w) {
-                                    return (
-                                      <div key={`no_w_${wIdx}`} className="text-muted font-monospace" style={{ height: '26px', display: 'flex', alignItems: 'center' }}>
-                                        —
-                                      </div>
-                                    );
-                                  }
-                                  return (
-                                    <div
-                                      key={w || `po_${wIdx}`}
-                                      role={isConsumptionEditing ? "button" : undefined}
-                                      tabIndex={isConsumptionEditing ? 0 : undefined}
-                                      className="d-inline-flex align-items-center gap-1.5 font-monospace fw-semibold transition-all"
-                                      style={{
-                                        minWidth: '74px',
-                                        height: '25px',
-                                        padding: '0 5px',
-                                        borderRadius: '4px',
-                                        backgroundColor: isPoW ? '#dcfce7' : '#ffffff',
-                                        border: isPoW ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                                        color: isPoW ? '#15803d' : '#64748b',
-                                        fontSize: '10.5px',
-                                        cursor: isConsumptionEditing ? 'pointer' : 'default',
-                                        opacity: (!isConsumptionEditing && !isPoW) ? 0.65 : 1,
-                                        userSelect: 'none'
-                                      }}
-                                      onClick={() => {
-                                        if (!isConsumptionEditing) return;
-                                        handleSetPOWidthForGroup(group.articleName, group.fabricQuality, group.role, w);
-                                      }}
-                                      title={
-                                        !isConsumptionEditing
-                                          ? (isPoW ? `Selected for Purchase Order (${w}) — Click Edit to change` : 'Click Edit to select width for PO')
-                                          : (isPoW ? `Selected for Purchase Order (${w})` : `Click to select ${w} for Print / Process PO`)
-                                      }
-                                    >
-                                      <i
-                                        className={isPoW ? "ti ti-circle-check-filled text-success" : "ti ti-circle text-muted"}
-                                        style={{ fontSize: '13px' }}
-                                      />
-                                      <span>{isPoW ? `PO (${w})` : `Use ${w}`}</span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </td>
-                          );
-                        })()}
+                        {/* 10. AMOUNT (₹) */}
                       </tr>
                     );
                   });
@@ -5665,7 +5610,6 @@ export default function OrderDetailView({
                       </div>
                     </div>
                   </td>
-                  <td className="text-center text-muted small py-2">—</td>
                 </tr>
               )}
             </tbody>

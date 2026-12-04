@@ -108,7 +108,10 @@ export default function ProcessPOForm({
           k.toLowerCase().startsWith(`${artName.toLowerCase()}___`)
         );
         const pow = o.groupPoWidths[kExact] || o.groupPoWidths[kNoRole] || (kAnyRole ? o.groupPoWidths[kAnyRole] : null);
-        if (pow && pow !== '—' && pow !== '-') {
+        if (Array.isArray(pow)) {
+          const valid = pow.filter(w => w && w !== '—' && w !== '-');
+          if (valid.length > 0) resolvedWidth = valid.join(', ');
+        } else if (pow && pow !== '—' && pow !== '-') {
           resolvedWidth = String(pow);
         }
       }
@@ -932,8 +935,11 @@ export default function ProcessPOForm({
         Object.entries(selectedWidthsMap).forEach(([k, arr]) => {
           if (activeGroupKeys.size > 0 && !activeGroupKeys.has(k)) return;
           const matchingFc = fcList.find(fc => `${fc.articleName}___${fc.fabricQuality || ''}___${fc.role || ''}` === k);
+          const poVal = poWidthsMap[k];
           const hasPoWidth = Boolean(
-            (poWidthsMap[k] && String(poWidthsMap[k]).trim() && poWidthsMap[k] !== '—') ||
+            (Array.isArray(poVal)
+              ? poVal.some(w => w && String(w).trim() && w !== '—' && w !== '-')
+              : (poVal && String(poVal).trim() && poVal !== '—' && poVal !== '-')) ||
             (matchingFc?.poWidth && String(matchingFc.poWidth).trim() && matchingFc.poWidth !== '—' && matchingFc.poWidth !== '-')
           );
           if (!hasPoWidth && Array.isArray(arr) && arr.length > 0) {
@@ -1358,15 +1364,15 @@ export default function ProcessPOForm({
       alert('Please enter a Process PO Number.');
       return;
     }
-    if (!vendorName) {
-      alert('Please select or specify a Job Work Vendor.');
-      return;
-    }
-    if (items.length === 0) {
-      alert('Please add at least one fabric line item.');
-      return;
-    }
     if (andCreateChallan !== 'draft') {
+      if (!vendorName) {
+        alert('Please select or specify a Job Work Vendor.');
+        return;
+      }
+      if (items.length === 0) {
+        alert('Please add at least one fabric line item.');
+        return;
+      }
       const missingRate = items.some(it => (parseFloat(it.fabric_rate) || 0) <= 0 && (parseFloat(it.dyeing_rate) || 0) <= 0);
       if (missingRate) {
         alert('Please enter Rate (Fabric Rate or Dyeing Rate) for all line items before saving.');
@@ -1709,11 +1715,14 @@ export default function ProcessPOForm({
                         {availableSalesOrders.length === 0 ? (
                           <option value="" disabled>No active sales orders found</option>
                         ) : (
-                          availableSalesOrders.map(ord => (
-                            <option key={ord.id} value={ord.id} disabled={linkedOrderIds.includes(ord.id)}>
-                              {ord.id}{ord.customer ? ` — ${ord.customer}` : ''}{ord.styleName ? ` • ${ord.styleName}` : ''}{linkedOrderIds.includes(ord.id) ? ' ✓' : ''}
-                            </option>
-                          ))
+                          availableSalesOrders.map(ord => {
+                            const styleLabel = ord.styleName || (Array.isArray(ord.styles) ? ord.styles.filter(Boolean).join(', ') : '') || ord.id;
+                            return (
+                              <option key={ord.id} value={ord.id} disabled={linkedOrderIds.includes(ord.id)}>
+                                {styleLabel}{ord.customer ? ` — ${ord.customer}` : ''}{linkedOrderIds.includes(ord.id) ? ' ✓' : ''}
+                              </option>
+                            );
+                          })
                         )}
                       </select>
                       {linkedOrderIds.length > 0 && (
@@ -1732,7 +1741,7 @@ export default function ProcessPOForm({
                                 style={{ cursor: 'pointer' }}
                                 title="Click to view requirements for this order"
                               >
-                                <span>{oid}{ord?.customer ? ` (${ord.customer})` : ''}</span>
+                                <span>{ord?.styleName || (Array.isArray(ord?.styles) && ord.styles.filter(Boolean).join(', ')) || ord?.customer || oid}</span>
                                 {isSectionEditable('header') && (
                                   <i
                                     className="ti ti-x ms-1"
