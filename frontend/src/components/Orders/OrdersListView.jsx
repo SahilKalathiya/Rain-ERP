@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { initialSalesOrders, getStoredData } from '../../data/salesOrderData';
+import { initialSalesOrders, getStoredData, setStoredData } from '../../data/salesOrderData';
 
 const autoCapitalizeWords = (str) => {
   if (!str) return '';
   return str.replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
-export default function OrdersListView({ orders: propOrders, onNewOrder, onViewOrder, onEditOrder }) {
+export default function OrdersListView({ orders: propOrders, onNewOrder, onViewOrder, onEditOrder, onDeleteOrder }) {
   const [orders, setOrders] = useState(() => {
     if (propOrders && propOrders.length > 0) return propOrders;
     return getStoredData('erp_sales_orders_v1', initialSalesOrders);
@@ -24,12 +24,22 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
     priority: '',
     status: ''
   });
+  const [sortConfig, setSortConfig] = useState({ key: 'default', dir: 'desc' });
+
+  const toggleSort = (key, dir) => {
+    setSortConfig((prev) =>
+      prev.key === key && prev.dir === dir
+        ? { key: 'default', dir: 'desc' }
+        : { key, dir }
+    );
+  };
 
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     statusFilter !== 'All' ||
     priorityFilter !== 'All' ||
-    Object.values(colFilters).some((v) => Boolean(String(v || '').trim()));
+    Object.values(colFilters).some((v) => Boolean(String(v || '').trim())) ||
+    sortConfig.key !== 'default';
 
   const clearAllFilters = () => {
     setSearchQuery('');
@@ -45,6 +55,19 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
       priority: '',
       status: ''
     });
+    setSortConfig({ key: 'default', dir: 'desc' });
+  };
+
+  const handleDeleteOrder = (ord) => {
+    if (!window.confirm(`Are you sure you want to delete order "${ord.styleName || ord.id}" (${ord.id})?`)) return;
+    const nextOrders = orders.filter((o) => o.id !== ord.id);
+    setOrders(nextOrders);
+    setStoredData('erp_sales_orders_v1', nextOrders);
+    try {
+      window.dispatchEvent(new Event('erp_sales_order_updated'));
+      window.dispatchEvent(new Event('storage'));
+    } catch (e) { }
+    if (onDeleteOrder) onDeleteOrder(ord.id);
   };
 
   useEffect(() => {
@@ -94,6 +117,30 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
       (!colFilters.status || effectiveStatus === colFilters.status);
 
     return matchesSearch && matchesStatus && matchesPriority && matchesCol;
+  });
+
+  const parseDateVal = (d) => {
+    if (!d) return 0;
+    const t = new Date(d).getTime();
+    return Number.isNaN(t) ? 0 : t;
+  };
+
+  const sortedOrders = [...filteredOrders].sort((a, b) => {
+    if (sortConfig.key === 'style') {
+      const sA = String(a.styleName || '').toLowerCase();
+      const sB = String(b.styleName || '').toLowerCase();
+      const cmp = sA.localeCompare(sB);
+      if (cmp !== 0) return sortConfig.dir === 'asc' ? cmp : -cmp;
+    } else if (sortConfig.key === 'orderDate') {
+      const tA = parseDateVal(a.orderDate);
+      const tB = parseDateVal(b.orderDate);
+      if (tA !== tB) return sortConfig.dir === 'asc' ? tA - tB : tB - tA;
+    } else if (sortConfig.key === 'expectedDelivery') {
+      const tA = parseDateVal(a.expectedDelivery);
+      const tB = parseDateVal(b.expectedDelivery);
+      if (tA !== tB) return sortConfig.dir === 'asc' ? tA - tB : tB - tA;
+    }
+    return 0;
   });
 
   return (
@@ -167,98 +214,87 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
 
       {/* Orders Table */}
       <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div className="table-responsive">
-          <table className="table table-hover align-middle mb-0">
+        <div className="w-100">
+          <table className="table table-hover align-middle mb-0 w-100" style={{ fontSize: '12px', tableLayout: 'fixed' }}>
             <thead className="bg-light">
               {/* Aligned Multi-Field Filter Row (directly above each matching column) */}
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>ORDER ID</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '12%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-nowrap" style={{ fontSize: '9.5px' }}>ORDER ID</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm bg-white px-2"
-                    style={{ fontSize: '11px' }}
-                    placeholder="e.g. RD-2612..."
+                    className="form-control form-control-sm bg-white px-1.5"
+                    style={{ fontSize: '10.5px' }}
+                    placeholder="RD-2612"
                     value={colFilters.id}
                     onChange={(e) => setColFilters({ ...colFilters, id: e.target.value })}
                   />
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>STYLE NAME</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '14%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-nowrap" style={{ fontSize: '9.5px' }}>STYLE NAME</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm bg-white px-2"
-                    style={{ fontSize: '11px' }}
-                    placeholder="Style name..."
+                    className="form-control form-control-sm bg-white px-1.5"
+                    style={{ fontSize: '10.5px' }}
+                    placeholder="Style..."
                     value={colFilters.style}
                     onChange={(e) => setColFilters({ ...colFilters, style: e.target.value })}
                   />
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>ORDER DATE</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '12%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-nowrap" style={{ fontSize: '9.5px' }}>ORDER DATE</label>
                   <input
                     type="date"
-                    className="form-control form-control-sm bg-white px-1.5"
-                    style={{ fontSize: '11px' }}
+                    className="form-control form-control-sm bg-white px-1"
+                    style={{ fontSize: '10px', paddingTop: '3px', paddingBottom: '3px' }}
                     value={colFilters.orderDate}
                     onChange={(e) => setColFilters({ ...colFilters, orderDate: e.target.value })}
                   />
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>EXPECTED DELIVERY</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '12%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-nowrap" style={{ fontSize: '9.5px' }}>EXP. DELIVERY</label>
                   <input
                     type="date"
-                    className="form-control form-control-sm bg-white px-1.5"
-                    style={{ fontSize: '11px' }}
+                    className="form-control form-control-sm bg-white px-1"
+                    style={{ fontSize: '10px', paddingTop: '3px', paddingBottom: '3px' }}
                     value={colFilters.expectedDelivery}
                     onChange={(e) => setColFilters({ ...colFilters, expectedDelivery: e.target.value })}
                   />
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>TOTAL PCS</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '9%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-nowrap" style={{ fontSize: '9.5px' }}>TOTAL PCS</label>
                   <input
                     type="text"
-                    className="form-control form-control-sm bg-white px-2"
-                    style={{ fontSize: '11px' }}
-                    placeholder="e.g. 2600"
+                    className="form-control form-control-sm bg-white px-1.5"
+                    style={{ fontSize: '10.5px' }}
+                    placeholder="2600"
                     value={colFilters.totalPcs}
                     onChange={(e) => setColFilters({ ...colFilters, totalPcs: e.target.value })}
                   />
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block" style={{ fontSize: '10px' }}>FABRIC GREIGE</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm bg-white px-2"
-                    style={{ fontSize: '11px' }}
-                    placeholder="e.g. 4523"
-                    value={colFilters.fabricGreige}
-                    onChange={(e) => setColFilters({ ...colFilters, fabricGreige: e.target.value })}
-                  />
-                </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center" style={{ fontSize: '10px' }}>PRIORITY</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '10%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center text-nowrap" style={{ fontSize: '9.5px' }}>PRIORITY</label>
                   <select
-                    className="form-select form-select-sm bg-white fw-medium px-2"
-                    style={{ fontSize: '11px' }}
+                    className="form-select form-select-sm bg-white fw-medium"
+                    style={{ fontSize: '10.5px', paddingLeft: '6px', paddingRight: '22px' }}
                     value={colFilters.priority}
                     onChange={(e) => setColFilters({ ...colFilters, priority: e.target.value })}
                   >
-                    <option value="">All Priorities</option>
+                    <option value="">All</option>
                     <option value="Normal">Normal</option>
                     <option value="High">High</option>
                     <option value="Urgent">Urgent</option>
                   </select>
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }}>
-                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center" style={{ fontSize: '10px' }}>STATUS</label>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '18%' }}>
+                  <label className="form-label text-secondary fw-semibold mb-1 d-block text-center text-nowrap" style={{ fontSize: '9.5px' }}>STATUS</label>
                   <select
-                    className="form-select form-select-sm bg-white fw-medium px-2"
-                    style={{ fontSize: '11px' }}
+                    className="form-select form-select-sm bg-white fw-medium"
+                    style={{ fontSize: '10.5px', paddingLeft: '6px', paddingRight: '22px' }}
                     value={colFilters.status}
                     onChange={(e) => setColFilters({ ...colFilters, status: e.target.value })}
                   >
-                    <option value="">All Statuses</option>
+                    <option value="">All Status</option>
                     <option value="Draft">Draft</option>
                     <option value="Pending Confirmation">Pending Confirmation</option>
                     <option value="Confirmed">Confirmed</option>
@@ -266,22 +302,45 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
                     <option value="Completed">Completed</option>
                   </select>
                 </th>
-                <th style={{ padding: '8px 6px', fontWeight: 'normal' }} className="text-end"></th>
+                <th style={{ padding: '6px 4px', fontWeight: 'normal', width: '13%' }} className="text-end"></th>
               </tr>
               <tr>
-                <th className="py-3 px-3 text-muted small fw-bold">ORDER ID</th>
-                <th className="py-3 px-3 text-muted small fw-bold">STYLE NAME</th>
-                <th className="py-3 px-3 text-muted small fw-bold">ORDER DATE</th>
-                <th className="py-3 px-3 text-muted small fw-bold">EXPECTED DELIVERY</th>
-                <th className="py-3 px-3 text-muted small fw-bold">TOTAL PCS</th>
-                <th className="py-3 px-3 text-muted small fw-bold">FABRIC GREIGE</th>
-                <th className="py-3 px-3 text-muted small fw-bold text-center">PRIORITY</th>
-                <th className="py-3 px-3 text-muted small fw-bold text-center">STATUS</th>
-                <th className="py-3 px-3 text-muted small fw-bold text-end">ACTIONS</th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-nowrap" style={{ fontSize: '11px' }}>ORDER ID</th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-nowrap" style={{ fontSize: '11px' }}>
+                  <div className="d-inline-flex align-items-center gap-1">
+                    <span>STYLE NAME</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Style Name A-Z" onClick={() => toggleSort('style', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'style' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Style Name Z-A" onClick={() => toggleSort('style', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'style' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-nowrap" style={{ fontSize: '11px' }}>
+                  <div className="d-inline-flex align-items-center gap-1">
+                    <span>ORDER DATE</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Order Date Ascending" onClick={() => toggleSort('orderDate', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'orderDate' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Order Date Descending" onClick={() => toggleSort('orderDate', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'orderDate' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-nowrap" style={{ fontSize: '11px' }}>
+                  <div className="d-inline-flex align-items-center gap-1">
+                    <span>EXP. DELIVERY</span>
+                    <span className="d-inline-flex align-items-center">
+                      <button type="button" title="Sort Expected Delivery Ascending" onClick={() => toggleSort('expectedDelivery', 'asc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'expectedDelivery' && sortConfig.dir === 'asc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-up"></i></button>
+                      <button type="button" title="Sort Expected Delivery Descending" onClick={() => toggleSort('expectedDelivery', 'desc')} className={`btn btn-xs p-0 border-0 ${sortConfig.key === 'expectedDelivery' && sortConfig.dir === 'desc' ? 'text-primary fw-bold' : 'text-muted opacity-75'}`} style={{ lineHeight: 1, fontSize: '12px' }}><i className="ti ti-arrow-down"></i></button>
+                    </span>
+                  </div>
+                </th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-nowrap" style={{ fontSize: '11px' }}>TOTAL PCS</th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-center text-nowrap" style={{ fontSize: '11px' }}>PRIORITY</th>
+                <th className="py-2.5 px-1.5 text-muted fw-bold text-center text-nowrap" style={{ fontSize: '11px' }}>STATUS</th>
+                <th className="py-2.5 px-2 text-muted fw-bold text-end text-nowrap" style={{ fontSize: '11px' }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
-              {filteredOrders.map((ord) => {
+              {sortedOrders.map((ord) => {
                 const isInitialDraft = ord.status === 'Draft' && !ord.hasProceededToNextStep;
                 const isPending = ord.status === 'Pending Confirmation';
                 const isConfirmed = ord.status === 'Confirmed' || ord.stage === 'Confirmed';
@@ -297,20 +356,19 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
                       }
                     }}
                   >
-                    <td className="px-3 fw-bold text-primary font-monospace">{ord.id}</td>
-                    <td className="px-3">
+                    <td className="px-2 fw-bold text-primary font-monospace text-nowrap">{ord.id}</td>
+                    <td className="px-2">
                       <div className="fw-semibold text-dark">{autoCapitalizeWords(ord.styleName || '—')}</div>
                       <div className="text-muted small">{ord.sizeSeriesName || 'Alphabetic Series'}</div>
                     </td>
-                    <td className="px-3 text-muted">{ord.orderDate}</td>
-                    <td className="px-3 text-dark fw-medium">{ord.expectedDelivery || '—'}</td>
-                    <td className="px-3">
+                    <td className="px-2 text-muted text-nowrap">{ord.orderDate}</td>
+                    <td className="px-2 text-dark fw-medium text-nowrap">{ord.expectedDelivery || '—'}</td>
+                    <td className="px-2 text-nowrap">
                       <span className="badge bg-primary-subtle text-primary px-2 py-1 fs-7">
                         {ord.totalGarments || 0} pcs
                       </span>
                     </td>
-                    <td className="px-3 font-monospace">{ord.totalFabricGreige ? `${ord.totalFabricGreige} m` : '—'}</td>
-                    <td className="px-3 text-center">
+                    <td className="px-2 text-center">
                       <span
                         className={`badge ${
                           ord.priority === 'Urgent'
@@ -323,9 +381,9 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
                         {ord.priority}
                       </span>
                     </td>
-                    <td className="px-3 text-center">
+                    <td className="px-2 text-center">
                       <span
-                        className={`badge px-2.5 py-1 rounded-pill fw-medium ${
+                        className={`badge px-2 py-1 rounded-pill fw-medium ${
                           ord.status === 'Draft'
                             ? 'bg-secondary-subtle text-secondary border border-secondary-subtle'
                             : isPending
@@ -344,7 +402,7 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
                         {ord.status || 'Confirmed'}
                       </span>
                     </td>
-                    <td className="px-3 text-end" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-2 text-end text-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button
                         className="btn btn-sm btn-light text-primary me-1"
                         title="View Details"
@@ -376,6 +434,14 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
                           <i className="ti ti-lock"></i>
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-light text-danger ms-1"
+                        title="Delete Order"
+                        onClick={() => handleDeleteOrder(ord)}
+                      >
+                        <i className="ti ti-trash"></i>
+                      </button>
                     </td>
                   </tr>
                 );
@@ -383,7 +449,7 @@ export default function OrdersListView({ orders: propOrders, onNewOrder, onViewO
 
               {filteredOrders.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center py-5 text-muted">
+                  <td colSpan={8} className="text-center py-5 text-muted">
                     <i className="ti ti-shopping-bag-off fs-1 d-block mb-2 text-secondary opacity-50"></i>
                     No sales orders found matching your search.
                   </td>

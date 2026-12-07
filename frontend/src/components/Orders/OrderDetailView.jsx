@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   getStoredData,
   setStoredData,
+  getStoredColorsMaster,
   initialAccessoryMasters,
   getStoredAccessoriesMaster,
   getStoredAccessoryCategories,
@@ -18,6 +19,65 @@ import AccessoriesMasterView from '../Masters/AccessoriesMasterView';
 const autoCapitalizeWords = (str) => {
   if (!str) return '';
   return str.replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+const FABRIC_COLOR_HEX_FALLBACK = {
+  red: '#ef4444',
+  blue: '#3b82f6',
+  'navy blue': '#1e3a8a',
+  'navye blue': '#1e3a8a',
+  green: '#22c55e',
+  yellow: '#facc15',
+  black: '#0f172a',
+  white: '#ffffff',
+  'off white': '#f8fafc',
+  offwhite: '#f8fafc',
+  ivory: '#fffff0',
+  maroon: '#800000',
+  mustard: '#ca8a04',
+  pink: '#ec4899',
+  charcoal: '#333333',
+  rust: '#b7410e',
+  'pastel red': '#ff6961',
+  'rama green': '#20b2aa',
+  'sea green': '#2e8b57',
+  teal: '#008080',
+  wine: '#722f37',
+  grey: '#64748b',
+  gray: '#64748b',
+  beige: '#f5f5dc',
+  cream: '#fffdd0',
+  orange: '#f97316',
+  purple: '#9333ea'
+};
+
+const resolveFabricColorHex = (colorName, existingHex) => {
+  const key = String(colorName || '').trim().toLowerCase();
+  try {
+    const masterCols = getStoredColorsMaster() || [];
+    const m = masterCols.find(mc => (mc.name || '').trim().toLowerCase() === key);
+    if (m?.hex || m?.hexCode) return m.hex || m.hexCode;
+  } catch (e) { }
+  if (FABRIC_COLOR_HEX_FALLBACK[key]) return FABRIC_COLOR_HEX_FALLBACK[key];
+  if (existingHex && existingHex !== '#94a3b8' && existingHex !== '#6366f1') return existingHex;
+  return '#64748b';
+};
+
+const isLightHexColor = (hex) => {
+  const clean = String(hex || '').replace('#', '').trim();
+  let r = 100, g = 116, b = 139;
+  if (clean.length === 3) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  } else if (clean.length === 6) {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
+  }
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62;
 };
 
 // Preset Master Fabrics with genuine fabric master properties
@@ -56,7 +116,7 @@ export default function OrderDetailView({
   const getCustomerPcs = useCallback((artName, colName) => {
     let sum = 0;
     if (Array.isArray(order?.customerOrders)) {
-      const matchingArt = (order?.articles || []).find(a => 
+      const matchingArt = (order?.articles || []).find(a =>
         (a.name || '').trim().toLowerCase() === (artName || '').trim().toLowerCase() ||
         (a.id || '').trim().toLowerCase() === (artName || '').trim().toLowerCase()
       );
@@ -141,6 +201,34 @@ export default function OrderDetailView({
 
   // Width Dropdown active article state
   const [activeWidthDropdown, setActiveWidthDropdown] = useState(null);
+
+  // Article Details & Fabric Setup (Excel Step 2: Length + Fabric Role + Quality + Colour + First Process)
+  const [articleSetupList, setArticleSetupList] = useState(() => {
+    const arts = Array.isArray(order?.articles) ? order.articles : [];
+    return arts.map((a, idx) => ({
+      id: a.id || `ART-${idx + 1}`,
+      name: a.name || `Article ${idx + 1}`,
+      avgLengthIn: a.avgLength || a.avgGarmentLength || '',
+      roles: Array.isArray(a.fabrics) && a.fabrics.length > 0
+        ? a.fabrics.map((f, fi) => ({
+          id: f.id || `role-${idx}-${fi}-${Date.now()}`,
+          role: f.role || f.pieceLabel || '',
+          quality: f.fabricQuality || f.fabricName || f.quality || '',
+          colour: f.color || f.colorName || 'Self',
+          process: f.process || '',
+          isCustomQualityInput: false
+        }))
+        : [{
+          id: `role-${idx}-0-${Date.now()}`,
+          role: '',
+          quality: a.fabricQuality || '',
+          colour: 'Self',
+          process: '',
+          isCustomQualityInput: false
+        }]
+    }));
+  });
+  const [newFabricQualityInputs, setNewFabricQualityInputs] = useState({});
 
   useEffect(() => {
     const handleFabricsUpdate = () => {
@@ -1073,11 +1161,11 @@ export default function OrderDetailView({
           }
           const updatedSubRows = Array.isArray(r._mergedRows)
             ? r._mergedRows.map(sr => ({
-                ...sr,
-                [field]: finalValue,
-                ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {}),
-                customized: custom
-              }))
+              ...sr,
+              [field]: finalValue,
+              ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {}),
+              customized: custom
+            }))
             : undefined;
           return {
             ...r,
@@ -1091,10 +1179,10 @@ export default function OrderDetailView({
         if (isAllColoursRow) {
           const updatedSubRows = Array.isArray(r._mergedRows)
             ? r._mergedRows.map(sr => ({
-                ...sr,
-                [field]: finalValue,
-                ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {})
-              }))
+              ...sr,
+              [field]: finalValue,
+              ...(field === 'bufferPct' ? { _userEditedBuffer: true } : {})
+            }))
             : undefined;
           return {
             ...r,
@@ -1377,7 +1465,20 @@ export default function OrderDetailView({
 
     const updatedArticles = Array.isArray(order.articles) ? order.articles.map(art => {
       const artName = art.name;
-      const updatedFabrics = Array.isArray(art.fabrics) ? art.fabrics.map(f => {
+      const setupMatch = articleSetupList.find(s => s.id === art.id || (s.name || '').toLowerCase() === (artName || '').toLowerCase());
+      const sourceFabrics = setupMatch
+        ? setupMatch.roles.map(r => ({
+          id: r.id,
+          role: r.role || '',
+          pieceLabel: r.role || '',
+          fabricQuality: r.quality || '',
+          fabricName: r.quality || '',
+          color: r.colour || 'Self',
+          colorName: r.colour || 'Self',
+          process: r.process || ''
+        }))
+        : (art.fabrics || []);
+      const updatedFabrics = sourceFabrics.map(f => {
         const matchRow = consumptionRows.find(r =>
           (r.articleName || '').toLowerCase() === (artName || '').toLowerCase() &&
           (!f.fabricQuality || (r.fabricQuality || '').toLowerCase() === (f.fabricQuality || '').toLowerCase())
@@ -1386,8 +1487,14 @@ export default function OrderDetailView({
           return { ...f, width: matchRow.width };
         }
         return f;
-      }) : art.fabrics;
-      return { ...art, fabrics: updatedFabrics };
+      });
+      return {
+        ...art,
+        avgLength: setupMatch ? setupMatch.avgLengthIn : art.avgLength,
+        avgGarmentLength: setupMatch ? setupMatch.avgLengthIn : art.avgGarmentLength,
+        fabricQuality: updatedFabrics[0]?.fabricQuality || art.fabricQuality || '',
+        fabrics: updatedFabrics
+      };
     }) : order.articles;
 
     const updatedOrder = {
@@ -1979,7 +2086,7 @@ export default function OrderDetailView({
     const getCustomerPcs = (artName, colName) => {
       let sum = 0;
       if (Array.isArray(order?.customerOrders)) {
-        const matchingArt = (order?.articles || []).find(a => 
+        const matchingArt = (order?.articles || []).find(a =>
           (a.name || '').trim().toLowerCase() === (artName || '').trim().toLowerCase() ||
           (a.id || '').trim().toLowerCase() === (artName || '').trim().toLowerCase()
         );
@@ -2077,7 +2184,7 @@ export default function OrderDetailView({
 
           const rawPcs = fc.pcs !== undefined ? fc.pcs : fc.pieces;
           const parsedPcs = rawPcs !== undefined && rawPcs !== null && rawPcs !== '' ? parseInt(rawPcs, 10) : NaN;
-          
+
           let finalPcs = 0;
           if (fc._userEditedPcs && !isNaN(parsedPcs)) {
             finalPcs = parsedPcs;
@@ -2135,6 +2242,20 @@ export default function OrderDetailView({
           artFabrics.forEach((artFab, fIdx) => {
             const fabName = artFab.fabricQuality || artFab.fabricName || artFab.quality || '';
             const role = autoCapitalizeWords(artFab.pieceLabel || artFab.role || (fIdx === 0 ? 'Main' : 'Outer'));
+            const fabCol = (artFab.color || artFab.colorName || '').trim();
+            const isExplicitFabCol = fabCol && fabCol !== 'Self' && fabCol !== 'All Colours' && fabCol !== 'All';
+
+            // Fix any existing 'Standard' row when Article Details specifies an explicit fabric colour
+            if (isExplicitFabCol) {
+              existingRows.forEach(r => {
+                if ((r.articleName || '').toLowerCase() === artName.toLowerCase() &&
+                    (r.colorName === 'Standard' || !r.colorName) &&
+                    ((r.fabricQuality || '').toLowerCase() === fabName.toLowerCase() || (r.role || '').toLowerCase() === role.toLowerCase())) {
+                  r.colorName = fabCol;
+                  r.colorHex = colorHexMap[fabCol] || r.colorHex || '#94a3b8';
+                }
+              });
+            }
 
             const hasFabricRow = existingRows.some(r =>
               (r.articleName || '').toLowerCase() === artName.toLowerCase() &&
@@ -2146,12 +2267,17 @@ export default function OrderDetailView({
 
             if (!hasFabricRow && fabName) {
               const existingArtRows = existingRows.filter(r => (r.articleName || '').toLowerCase() === artName.toLowerCase());
-              const colsToUse = existingArtRows.length > 0
-                ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
+              const buyerArtCols = colors.filter(c => getCustomerPcs(artName, c) > 0);
+              const colsToUse = isExplicitFabCol
+                ? [{ colorName: fabCol, colorHex: colorHexMap[fabCol] || '#94a3b8' }]
+                : (existingArtRows.length > 0
+                  ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
                     const found = existingArtRows.find(r => r.colorName === cName);
                     return { colorName: cName, colorHex: found?.colorHex || colorHexMap[cName] || '#94a3b8' };
                   })
-                : [{ colorName: 'Standard', colorHex: '#94a3b8' }];
+                  : (buyerArtCols.length > 0
+                    ? buyerArtCols.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
+                    : [{ colorName: 'Standard', colorHex: '#94a3b8' }]));
 
               colsToUse.forEach((cObj, cIdx) => {
                 const custPcs = getCustomerPcs(artName, cObj.colorName);
@@ -2240,20 +2366,28 @@ export default function OrderDetailView({
           ? artFab.consumption
           : (art.consumption !== undefined && art.consumption !== null && art.consumption !== '' && art.consumption !== 1.5 && art.consumption !== '1.5' ? art.consumption : '');
 
-        // Dupatta might only have 1 color in sample
-        const artColors = artName.toLowerCase().includes('dupatta') ? [colors[0] || 'Standard'] : colors;
-        const fabricColor = artFab.color || artFab.colorName;
-        const colorsForThisFab = (fabricColor && fabricColor !== 'All Colours' && fabricColor !== 'All')
+        // If fabricColor is 'Self' / 'All Colours' / empty, expand to buyer colors; otherwise use the explicit fabricColor
+        const fabricColor = (artFab.color || artFab.colorName || '').trim();
+        const isSelfColor = !fabricColor || fabricColor === 'Self' || fabricColor === 'All Colours' || fabricColor === 'All';
+        const artColors = colors.filter(c => getCustomerPcs(artName, c) > 0);
+        const colorsForThisFab = !isSelfColor
           ? [fabricColor]
-          : artColors;
+          : (artColors.length > 0 ? artColors : [colors[0] || 'Standard']);
+
+        const masterCols = getStoredColorsMaster() || [];
+        const resolveColorHex = (cName) => {
+          const m = masterCols.find(mc => (mc.name || '').trim().toLowerCase() === (cName || '').trim().toLowerCase());
+          if (m?.hex || m?.hexCode) return m.hex || m.hexCode;
+          return colorHexMap[cName] || '#94a3b8';
+        };
 
         colorsForThisFab.forEach((col, cIdx) => {
           const custPcs = getCustomerPcs(artName, col);
-          if (custPcs <= 0 && colorsForThisFab.length > 0) return;
+          if (isSelfColor && custPcs <= 0 && artColors.length > 0) return;
           const isMainFabric = fIdx === 0 || (role || '').toLowerCase() === 'main';
           const pcsVal = (artFab.pcs !== undefined && artFab.pcs !== null && artFab.pcs !== '')
             ? (parseInt(artFab.pcs, 10) || 0)
-            : (custPcs > 0 ? custPcs : (art.totalPieces || 0));
+            : (isSelfColor ? (custPcs > 0 ? custPcs : (art.totalPieces || 0)) : (art.totalPieces || custPcs || 0));
 
           rows.push({
             key: `${artName}_${fabName}_${role}_${col}_${fIdx}_${cIdx}`,
@@ -2266,7 +2400,7 @@ export default function OrderDetailView({
             source: source,
             width: initialWidth,
             colorName: col,
-            colorHex: colorHexMap[col] || '#94a3b8',
+            colorHex: resolveColorHex(col),
             dyedRate: defaultDyed,
             shrinkPct: shrinkVal,
             bufferPct: bufferVal,
@@ -2485,7 +2619,20 @@ export default function OrderDetailView({
 
     const updatedArticles = Array.isArray(order.articles) ? order.articles.map(art => {
       const artName = art.name;
-      const updatedFabrics = Array.isArray(art.fabrics) ? art.fabrics.map(f => {
+      const setupMatch = articleSetupList.find(s => s.id === art.id || (s.name || '').toLowerCase() === (artName || '').toLowerCase());
+      const sourceFabrics = setupMatch
+        ? setupMatch.roles.map(r => ({
+          id: r.id,
+          role: r.role || '',
+          pieceLabel: r.role || '',
+          fabricQuality: r.quality || '',
+          fabricName: r.quality || '',
+          color: r.colour || 'Self',
+          colorName: r.colour || 'Self',
+          process: r.process || ''
+        }))
+        : (art.fabrics || []);
+      const updatedFabrics = sourceFabrics.map(f => {
         const matchRow = consumptionRows.find(r =>
           (r.articleName || '').toLowerCase() === (artName || '').toLowerCase() &&
           (!f.fabricQuality || (r.fabricQuality || '').toLowerCase() === (f.fabricQuality || '').toLowerCase())
@@ -2494,8 +2641,14 @@ export default function OrderDetailView({
           return { ...f, width: matchRow.width };
         }
         return f;
-      }) : art.fabrics;
-      return { ...art, fabrics: updatedFabrics };
+      });
+      return {
+        ...art,
+        avgLength: setupMatch ? setupMatch.avgLengthIn : art.avgLength,
+        avgGarmentLength: setupMatch ? setupMatch.avgLengthIn : art.avgGarmentLength,
+        fabricQuality: updatedFabrics[0]?.fabricQuality || art.fabricQuality || '',
+        fabrics: updatedFabrics
+      };
     }) : order.articles;
 
     const updatedOrder = {
@@ -2530,6 +2683,77 @@ export default function OrderDetailView({
     setToastMessage('Fabric consumption details saved successfully!');
     setShowToast(true);
     setTimeout(() => setShowToast(false), 3000);
+  };
+
+  const syncConsumptionRowsFromArticleSetup = (nextSetup) => {
+    setArticleSetupList(nextSetup);
+
+    const orderColors = [];
+    if (Array.isArray(order?.customerOrders)) {
+      order.customerOrders.forEach(c => {
+        (c.selectedColors || []).forEach(col => {
+          if (col && !orderColors.includes(col)) orderColors.push(col);
+        });
+      });
+    }
+    if (orderColors.length === 0) orderColors.push('Standard');
+
+    setConsumptionRows(prevRows => {
+      const nextRows = [];
+      nextSetup.forEach(artCfg => {
+        const artName = artCfg.name || 'Article';
+        const avgIn = parseFloat(artCfg.avgLengthIn) || 0;
+        const autoDyed = avgIn > 0 ? Number((avgIn / 39.37).toFixed(2)) : 0;
+
+        (artCfg.roles || []).forEach(roleObj => {
+          const fabQuality = (roleObj.quality || '').trim();
+          if (!fabQuality) return;
+
+          const roleName = (roleObj.role || '').trim();
+          const roleColour = (roleObj.colour || 'Self').trim();
+          const isSelf = !roleColour || roleColour === 'Self' || roleColour === 'All Colours';
+          const targetColors = isSelf
+            ? orderColors.filter(col => getCustomerPcs(artName, col) > 0 || orderColors.length === 1)
+            : [roleColour];
+          const finalColors = targetColors.length > 0 ? targetColors : orderColors;
+
+          finalColors.forEach(colName => {
+            const existing = prevRows.find(r =>
+              (r.articleName || '').toLowerCase() === artName.toLowerCase() &&
+              (r.colorName || '').toLowerCase() === colName.toLowerCase() &&
+              ((r.roleId && r.roleId === roleObj.id) ||
+                ((r.fabricQuality || '').toLowerCase() === fabQuality.toLowerCase() &&
+                  (r.role || '').toLowerCase() === roleName.toLowerCase()))
+            );
+            const pcs = getCustomerPcs(artName, colName) || (finalColors.length === 1 ? (Number(order?.articles?.find(a => a.name === artName)?.totalPieces) || 0) : 0);
+            const existingDyed = parseFloat(existing?.dyedRate) || 0;
+            const dyedRate = autoDyed > 0 ? autoDyed : existingDyed;
+            const masterShrink = getFabricMasterShrinkage(fabQuality);
+            const greigeRate = Number((dyedRate * (1 + masterShrink / 100)).toFixed(2));
+
+            nextRows.push({
+              ...(existing || {}),
+              key: existing?.key || `${artName}_${roleObj.id}_${colName}`,
+              roleId: roleObj.id,
+              articleName: artName,
+              fabricQuality: fabQuality,
+              role: roleName,
+              process: roleObj.process || '',
+              colorName: colName,
+              colorHex: existing?.colorHex || '#6366f1',
+              width: existing?.width || '',
+              pcs,
+              dyedRate,
+              dyedPerPiece: dyedRate,
+              greigeRate,
+              totalDyed: Number((dyedRate * pcs).toFixed(2)),
+              totalGreige: Number((greigeRate * pcs).toFixed(2))
+            });
+          });
+        });
+      });
+      return nextRows;
+    });
   };
 
   const handleCancelConsumption = () => {
@@ -2726,8 +2950,8 @@ export default function OrderDetailView({
 
     const nextPoList = cleanWidth
       ? (curList.includes(cleanWidth)
-          ? curList.filter(w => w !== cleanWidth)
-          : [...curList, cleanWidth])
+        ? curList.filter(w => w !== cleanWidth)
+        : [...curList, cleanWidth])
       : [];
     const nextPoWidth = nextPoList[0] || '';
 
@@ -2778,11 +3002,11 @@ export default function OrderDetailView({
           const updatedList = saved.map(o =>
             o.id === order.id
               ? {
-                  ...o,
-                  groupPoWidths: nextGroupPoWidths,
-                  groupSelectedWidths: nextGroupSelectedWidths,
-                  fabricConsumptions: nextRows
-                }
+                ...o,
+                groupPoWidths: nextGroupPoWidths,
+                groupSelectedWidths: nextGroupSelectedWidths,
+                fabricConsumptions: nextRows
+              }
               : o
           );
           setStoredData('erp_sales_orders_v1', updatedList);
@@ -3660,6 +3884,11 @@ export default function OrderDetailView({
                 grandCustPcs += custTotalPcs;
 
                 breakdown.forEach((entry, bIdx) => {
+                  const matchedArtObj = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (entry.artName || '').trim().toLowerCase());
+                  const fabColors = (matchedArtObj?.fabrics || [])
+                    .map(f => (f.color || f.colorName || '').trim())
+                    .filter(c => c && c !== 'Self' && c !== 'All Colours' && c !== 'All');
+                  const displayCol = fabColors.length > 0 ? Array.from(new Set(fabColors)).join(', ') : entry.colName;
                   rowsJsx.push(
                     <tr key={`${cust.id || ci}_${entry.key}`}>
                       {bIdx === 0 && (
@@ -3672,7 +3901,7 @@ export default function OrderDetailView({
                         </>
                       )}
                       <td className="px-3 fw-semibold text-dark">{entry.artName}</td>
-                      <td className="px-3 text-dark">{entry.colName}</td>
+                      <td className="px-3 text-dark">{displayCol}</td>
                       <td className="px-3">
                         <div className="d-flex flex-column gap-1">
                           {entry.seriesItems.map((si, sIdx) => (
@@ -3747,10 +3976,10 @@ export default function OrderDetailView({
               </h3>
               <span
                 className={`badge border rounded-2 px-2.5 py-1 fw-medium d-inline-flex align-items-center gap-1.5 ${confirmed
-                    ? 'bg-success-subtle text-success border-success-subtle'
-                    : (order.status === 'Draft' && !order.hasProceededToNextStep)
-                      ? 'bg-light text-secondary border-secondary-subtle'
-                      : 'bg-warning-subtle text-warning border-warning-subtle'
+                  ? 'bg-success-subtle text-success border-success-subtle'
+                  : (order.status === 'Draft' && !order.hasProceededToNextStep)
+                    ? 'bg-light text-secondary border-secondary-subtle'
+                    : 'bg-warning-subtle text-warning border-warning-subtle'
                   }`}
                 style={{ fontSize: '12px' }}
               >
@@ -3999,628 +4228,628 @@ export default function OrderDetailView({
           </div>
         </div>
       ) : (
-      <>
-      {/* Draft Order Notice Banner */}
-      {order?.status === 'Draft' && !order?.hasProceededToNextStep && (
-        <div className="alert border-0 shadow-xs rounded-4 p-3 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2" style={{ backgroundColor: '#fffbeb', border: '1px solid #fef3c7' }}>
-          <div className="d-flex align-items-center gap-2.5">
-            <div className="p-2 rounded-3 text-warning bg-white shadow-xs d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
-              <i className="ti ti-file-text fs-5"></i>
-            </div>
-            <div>
-              <div className="fw-bold text-dark fs-14">This Sales Order is currently saved as a Draft</div>
-              <div className="text-muted small" style={{ fontSize: '12px' }}>
-                You can edit style info, configure articles, size matrices, and customer breakdowns to proceed to the next step.
-              </div>
-            </div>
-          </div>
-          {onEditSection && (
-            <button
-              type="button"
-              className="btn text-white btn-sm px-3 py-2 rounded-3 fw-semibold shadow-sm d-inline-flex align-items-center gap-1.5"
-              style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-              onClick={() => onEditSection('all')}
-            >
-              <i className="ti ti-edit"></i>
-              <span>Continue Editing Draft</span>
-              <i className="ti ti-arrow-right"></i>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* =========================================================================
-       * 2. FIVE KPI METRIC CARDS (Customers, Total Colors, Unique Colors, Articles, Total Qty)
-       * ========================================================================= */}
-      <div className="row g-3 mb-4">
-        {/* Card 1: Customers */}
-        <div className="col-12 col-sm-6 col-lg">
-          <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-              style={{ width: '44px', height: '44px', background: '#10b981', borderRadius: '10px' }}
-            >
-              <i className="ti ti-users" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Customers</div>
-              <div className="fs-3 fw-bold text-dark lh-1 mt-1">{customerCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Total Colors */}
-        <div className="col-12 col-sm-6 col-lg">
-          <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-              style={{ width: '44px', height: '44px', background: '#c026d3', borderRadius: '10px' }}
-            >
-              <i className="ti ti-palette" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Total Colors</div>
-              <div className="fs-3 fw-bold text-dark lh-1 mt-1">{totalColorsCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Unique Colors */}
-        <div className="col-12 col-sm-6 col-lg">
-          <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-              style={{ width: '44px', height: '44px', background: '#e11d48', borderRadius: '10px' }}
-            >
-              <i className="ti ti-color-swatch" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Unique Colors</div>
-              <div className="fs-3 fw-bold text-dark lh-1 mt-1">{uniqueColorsCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 4: Articles */}
-        <div className="col-12 col-sm-6 col-lg">
-          <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-              style={{ width: '44px', height: '44px', background: '#4f46e5', borderRadius: '10px' }}
-            >
-              <i className="ti ti-shirt" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Articles</div>
-              <div className="fs-3 fw-bold text-dark lh-1 mt-1">{articlesCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 5: Total Qty */}
-        <div className="col-12 col-sm-6 col-lg">
-          <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-              style={{ width: '44px', height: '44px', background: '#0284c7', borderRadius: '10px' }}
-            >
-              <i className="ti ti-box" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Total Qty</div>
-              <div className="fs-3 fw-bold text-dark lh-1 mt-1">{totalQty}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-
-
-      {/* =========================================================================
-       * 5. ORDER INFORMATION CARD
-       * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white"
-        style={{
-          border: '1px solid #e2e8f0',
-          padding: '24px',
-          marginBottom: '24px',
-          borderRadius: '14px',
-          backgroundColor: '#ffffff'
-        }}
-      >
-        <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-            style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#2e37a4', borderRadius: '10px' }}
-          >
-            <i className="ti ti-tag" style={{ fontSize: '18px', lineHeight: 1 }}></i>
-          </div>
-          <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Order Information</h6>
-        </div>
-
-        <div className="row g-3">
-          <div className="col-12 col-sm-6 col-md-3">
-            <div className="rounded-3 bg-light d-flex align-items-center border" style={{ padding: '14px 18px', gap: '14px', borderColor: '#f1f5f9', borderRadius: '10px' }}>
-              <i className="ti ti-calendar text-secondary" style={{ fontSize: '22px', lineHeight: 1 }}></i>
-              <div>
-                <span className="text-muted small d-block" style={{ fontSize: '12px' }}>Order Date</span>
-                <span className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>{formatDate(order.orderDate)}</span>
-              </div>
-            </div>
-          </div>
-          <div className="col-12 col-sm-6 col-md-3">
-            <div className="rounded-3 bg-light d-flex align-items-center border" style={{ padding: '14px 18px', gap: '14px', borderColor: '#f1f5f9', borderRadius: '10px' }}>
-              <span className="fw-bold text-secondary" style={{ fontSize: '22px', lineHeight: 1 }}>#</span>
-              <div>
-                <span className="text-muted small d-block" style={{ fontSize: '12px' }}>Order Number</span>
-                <span className="fw-bold text-dark font-monospace" style={{ fontSize: '14.5px' }}>{order.id || 'RD-2610-0002'}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-       * 6. ARTICLES (N) CARD
-       * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white"
-        style={{
-          border: '1px solid #e2e8f0',
-          padding: '24px',
-          marginBottom: '24px',
-          borderRadius: '14px',
-          backgroundColor: '#ffffff'
-        }}
-      >
-        <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-            style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#3b82f6', borderRadius: '10px' }}
-          >
-            <i className="ti ti-shirt" style={{ fontSize: '18px', lineHeight: 1 }}></i>
-          </div>
-          <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
-            Articles ({articlesCount})
-          </h6>
-        </div>
-
-        {articlesList.map((art, aIdx) => {
-          const isExpanded = !!expandedArticles[aIdx];
-          const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || '');
-          const artIcon = art.icon || (isBottom ? '👖' : '👕');
-          const hasFabric = Boolean(art.fabricQuality && art.fabricQuality.trim() !== '');
-          const hasLength = Boolean(art.avgGarmentLength && String(art.avgGarmentLength).trim() !== '' && !isNaN(parseFloat(art.avgGarmentLength)));
-
-          return (
-            <div key={aIdx} className="border rounded-4 overflow-hidden mb-3" style={{ borderColor: '#e2e8f0' }}>
-              {/* Accordion Header */}
-              <div
-                className="p-3 d-flex justify-content-between align-items-center cursor-pointer"
-                style={{ backgroundColor: '#f8fafd' }}
-                onClick={() => toggleArticleAccordion(aIdx)}
-              >
-                <div className="d-flex align-items-center gap-3">
-                  <div
-                    className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-                    style={{ width: '40px', height: '40px', background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)', borderRadius: '10px' }}
-                  >
-                    <span style={{ fontSize: '20px', lineHeight: 1 }}>{artIcon}</span>
-                  </div>
-                  <div>
-                    <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '15px' }}>{art.name || 'Article'}</h6>
-                    <span className="text-muted small" style={{ fontSize: '12px' }}>{art.name || 'Article'}</span>
+        <>
+          {/* Draft Order Notice Banner */}
+          {order?.status === 'Draft' && !order?.hasProceededToNextStep && (
+            <div className="alert border-0 shadow-xs rounded-4 p-3 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2" style={{ backgroundColor: '#fffbeb', border: '1px solid #fef3c7' }}>
+              <div className="d-flex align-items-center gap-2.5">
+                <div className="p-2 rounded-3 text-warning bg-white shadow-xs d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
+                  <i className="ti ti-file-text fs-5"></i>
+                </div>
+                <div>
+                  <div className="fw-bold text-dark fs-14">This Sales Order is currently saved as a Draft</div>
+                  <div className="text-muted small" style={{ fontSize: '12px' }}>
+                    You can edit style info, configure articles, size matrices, and customer breakdowns to proceed to the next step.
                   </div>
                 </div>
-
-                <div className="d-flex align-items-center gap-3">
-                  <div className="text-end">
-                    <span className="text-muted small d-flex align-items-center gap-1.5 justify-content-end" style={{ fontSize: '12px' }}>
-                      <i className="ti ti-box" style={{ fontSize: '14px', lineHeight: 1 }}></i> Quantity
-                    </span>
-                    <span className="fw-bold" style={{ color: '#2563eb', fontSize: '15px' }}>
-                      {art.totalPieces !== undefined && art.totalPieces !== null ? art.totalPieces : (order?.totalGarments || 0)} pcs
-                    </span>
-                  </div>
-                  <i className={`ti ti-chevron-${isExpanded ? 'up' : 'down'} text-muted`} style={{ fontSize: '18px', lineHeight: 1 }}></i>
-                </div>
               </div>
-
-              {/* Accordion Expanded Body */}
-              {isExpanded && (
-                <div className="p-3 bg-white">
-                  {/* Fabric Banner — Loop through all fabrics configured for this article */}
-                  {(() => {
-                    const fabricsToShow = (Array.isArray(art.fabrics) && art.fabrics.length > 0)
-                      ? art.fabrics
-                      : (art.fabricQuality ? [{ fabricQuality: art.fabricQuality, role: 'Main' }] : []);
-
-                    if (fabricsToShow.length === 0) return null;
-
-                    return fabricsToShow.map((fb, fbIdx) => {
-                      const fQuality = fb.fabricQuality || fb.fabricName || fb.quality || art.fabricQuality;
-                      if (!fQuality) return null;
-                      return (
-                        <div
-                          key={fbIdx}
-                          className="p-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-2"
-                          style={{ backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}
-                        >
-                          <span className="text-warning fs-5">🥞</span>
-                          <span className="text-secondary small fw-medium">
-                            Fabric: <strong className="text-dark">{fQuality}</strong>
-                            {fb.role && (
-                              <span className="badge bg-light text-secondary border ms-2">
-                                {autoCapitalizeWords(fb.role)}
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      );
-                    });
-                  })()}
-
-                  {/* Avg Length Bar — Only show if user actually entered avg length */}
-                  {hasLength ? (
-                    <div
-                      className="p-2.5 px-3 rounded-3 d-flex justify-content-between align-items-center border"
-                      style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}
-                    >
-                      <div className="d-flex align-items-center gap-2">
-                        <span className="text-secondary small fw-medium">
-                          # Avg. Length:
-                        </span>
-                        {editingLengthIdx === aIdx ? (
-                          <div className="d-flex align-items-center gap-2">
-                            <input
-                              type="number"
-                              step="0.01"
-                              className="form-control form-control-sm"
-                              style={{ width: '90px' }}
-                              value={tempLengthVal}
-                              onChange={(e) => setTempLengthVal(e.target.value)}
-                              autoFocus
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-sm text-white py-0 px-2 rounded-2"
-                              style={{ backgroundColor: '#2e37a4' }}
-                              onClick={() => {
-                                art.avgGarmentLength = tempLengthVal;
-                                setEditingLengthIdx(null);
-                              }}
-                            >
-                              Save
-                            </button>
-                          </div>
-                        ) : (
-                          <strong className="text-dark small">
-                            {(() => {
-                              const isDupatta = /dupatta|stole|chunri|scarf/i.test((art.name || art.articleName || '').trim());
-                              return `${parseFloat(art.avgGarmentLength).toFixed(2)} ${isDupatta ? 'mts' : 'inches'}`;
-                            })()}
-                          </strong>
-                        )}
-                      </div>
-
-                      {editingLengthIdx !== aIdx && (
-                        <button
-                          type="button"
-                          className="btn btn-link text-primary p-0 text-decoration-none"
-                          onClick={() => {
-                            setTempLengthVal(art.avgGarmentLength);
-                            setEditingLengthIdx(aIdx);
-                          }}
-                          title="Edit Avg Length"
-                        >
-                          <i className="ti ti-edit" style={{ fontSize: '16px', lineHeight: 1 }}></i>
-                        </button>
-                      )}
-                    </div>
-                  ) : null}
-
-                  {/* Empty state if neither fabric nor avg length is configured */}
-                  {!hasFabric && !hasLength && (
-                    <div className="text-muted small py-1.5 px-2 fst-italic">
-                      No fabric or average length specified for this article.
-                    </div>
-                  )}
-                </div>
+              {onEditSection && (
+                <button
+                  type="button"
+                  className="btn text-white btn-sm px-3 py-2 rounded-3 fw-semibold shadow-sm d-inline-flex align-items-center gap-1.5"
+                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                  onClick={() => onEditSection('all')}
+                >
+                  <i className="ti ti-edit"></i>
+                  <span>Continue Editing Draft</span>
+                  <i className="ti ti-arrow-right"></i>
+                </button>
               )}
             </div>
-          );
-        })}
-      </div>
+          )}
 
-      {/* =========================================================================
-       * 8. PHOTOS (N) CARD
+          {/* =========================================================================
+       * 2. FIVE KPI METRIC CARDS (Customers, Total Colors, Unique Colors, Articles, Total Qty)
        * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white"
-        style={{
-          border: '1px solid #e2e8f0',
-          padding: '24px',
-          marginBottom: '24px',
-          borderRadius: '14px',
-          backgroundColor: '#ffffff'
-        }}
-      >
-        <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-            style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#6366f1', borderRadius: '10px' }}
-          >
-            <i className="ti ti-camera" style={{ fontSize: '18px', lineHeight: 1 }}></i>
-          </div>
-          <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Photos ({photos.length})</h6>
-        </div>
-
-        {/* File Select Row (Uploads automatically on selection, no Upload button needed) */}
-        <div className="row g-2 align-items-end mb-4">
-          <div className="col-12 col-sm-4 col-md-3">
-            <label className="form-label small text-muted mb-1">Type</label>
-            <select
-              className="form-select form-select-sm rounded-3 bg-white"
-              value={photoType}
-              onChange={(e) => setPhotoType(e.target.value)}
-            >
-              <option value="Reference">Reference</option>
-              <option value="Fabric Swatch">Fabric Swatch</option>
-              <option value="Sample">Sample</option>
-              <option value="QC Defect">QC Defect</option>
-            </select>
-          </div>
-          <div className="col-12 col-sm-4 col-md-4">
-            <label className="form-label small text-muted mb-1">Caption / Description</label>
-            <input
-              type="text"
-              className="form-control form-control-sm rounded-3 bg-white"
-              placeholder="Optional description"
-              value={photoCaption}
-              onChange={(e) => setPhotoCaption(e.target.value)}
-            />
-          </div>
-          <div className="col-12 col-sm-4 col-md-5">
-            <label className="form-label small text-muted mb-1">File (Select to add directly)</label>
-            <input
-              type="file"
-              accept="image/*,.pdf,.doc,.docx"
-              className="form-control form-control-sm rounded-3 bg-white"
-              onChange={handleFileSelect}
-            />
-          </div>
-        </div>
-
-        {/* Photos Empty State */}
-        {photos.length === 0 ? (
-          <div className="p-4 text-center rounded-3 bg-light border" style={{ borderColor: '#f1f5f9' }}>
-            <div className="text-muted mb-2">
-              <i className="ti ti-photo text-secondary opacity-50" style={{ fontSize: '38px', lineHeight: 1 }}></i>
+          <div className="row g-3 mb-4">
+            {/* Card 1: Customers */}
+            <div className="col-12 col-sm-6 col-lg">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                  style={{ width: '44px', height: '44px', background: '#10b981', borderRadius: '10px' }}
+                >
+                  <i className="ti ti-users" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Customers</div>
+                  <div className="fs-3 fw-bold text-dark lh-1 mt-1">{customerCount}</div>
+                </div>
+              </div>
             </div>
-            <p className="text-muted small mb-0">
-              No photos or files yet. Choose a file above to add reference images, fabric swatches, or samples.
-            </p>
+
+            {/* Card 2: Total Colors */}
+            <div className="col-12 col-sm-6 col-lg">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                  style={{ width: '44px', height: '44px', background: '#c026d3', borderRadius: '10px' }}
+                >
+                  <i className="ti ti-palette" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Total Colors</div>
+                  <div className="fs-3 fw-bold text-dark lh-1 mt-1">{totalColorsCount}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Unique Colors */}
+            <div className="col-12 col-sm-6 col-lg">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                  style={{ width: '44px', height: '44px', background: '#e11d48', borderRadius: '10px' }}
+                >
+                  <i className="ti ti-color-swatch" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Unique Colors</div>
+                  <div className="fs-3 fw-bold text-dark lh-1 mt-1">{uniqueColorsCount}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Articles */}
+            <div className="col-12 col-sm-6 col-lg">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                  style={{ width: '44px', height: '44px', background: '#4f46e5', borderRadius: '10px' }}
+                >
+                  <i className="ti ti-shirt" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Articles</div>
+                  <div className="fs-3 fw-bold text-dark lh-1 mt-1">{articlesCount}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 5: Total Qty */}
+            <div className="col-12 col-sm-6 col-lg">
+              <div className="card border-0 shadow-sm rounded-4 p-3 bg-white h-100 d-flex flex-row align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                  style={{ width: '44px', height: '44px', background: '#0284c7', borderRadius: '10px' }}
+                >
+                  <i className="ti ti-box" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Total Qty</div>
+                  <div className="fs-3 fw-bold text-dark lh-1 mt-1">{totalQty}</div>
+                </div>
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="row g-3">
-            {photos.map((p) => {
-              const hasImg = Boolean(p.url || p.dataUrl || (p.isImage && p.url));
+
+
+
+          {/* =========================================================================
+       * 5. ORDER INFORMATION CARD
+       * ========================================================================= */}
+          <div
+            className="card border-0 shadow-sm rounded-4 bg-white"
+            style={{
+              border: '1px solid #e2e8f0',
+              padding: '24px',
+              marginBottom: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
+              <div
+                className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#2e37a4', borderRadius: '10px' }}
+              >
+                <i className="ti ti-tag" style={{ fontSize: '18px', lineHeight: 1 }}></i>
+              </div>
+              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Order Information</h6>
+            </div>
+
+            <div className="row g-3">
+              <div className="col-12 col-sm-6 col-md-3">
+                <div className="rounded-3 bg-light d-flex align-items-center border" style={{ padding: '14px 18px', gap: '14px', borderColor: '#f1f5f9', borderRadius: '10px' }}>
+                  <i className="ti ti-calendar text-secondary" style={{ fontSize: '22px', lineHeight: 1 }}></i>
+                  <div>
+                    <span className="text-muted small d-block" style={{ fontSize: '12px' }}>Order Date</span>
+                    <span className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>{formatDate(order.orderDate)}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="col-12 col-sm-6 col-md-3">
+                <div className="rounded-3 bg-light d-flex align-items-center border" style={{ padding: '14px 18px', gap: '14px', borderColor: '#f1f5f9', borderRadius: '10px' }}>
+                  <span className="fw-bold text-secondary" style={{ fontSize: '22px', lineHeight: 1 }}>#</span>
+                  <div>
+                    <span className="text-muted small d-block" style={{ fontSize: '12px' }}>Order Number</span>
+                    <span className="fw-bold text-dark font-monospace" style={{ fontSize: '14.5px' }}>{order.id || 'RD-2610-0002'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* =========================================================================
+       * 6. ARTICLES (N) CARD
+       * ========================================================================= */}
+          <div
+            className="card border-0 shadow-sm rounded-4 bg-white"
+            style={{
+              border: '1px solid #e2e8f0',
+              padding: '24px',
+              marginBottom: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
+              <div
+                className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#3b82f6', borderRadius: '10px' }}
+              >
+                <i className="ti ti-shirt" style={{ fontSize: '18px', lineHeight: 1 }}></i>
+              </div>
+              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                Articles ({articlesCount})
+              </h6>
+            </div>
+
+            {articlesList.map((art, aIdx) => {
+              const isExpanded = !!expandedArticles[aIdx];
+              const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || '');
+              const artIcon = art.icon || (isBottom ? '👖' : '👕');
+              const hasFabric = Boolean(art.fabricQuality && art.fabricQuality.trim() !== '');
+              const hasLength = Boolean(art.avgGarmentLength && String(art.avgGarmentLength).trim() !== '' && !isNaN(parseFloat(art.avgGarmentLength)));
+
               return (
-                <div key={p.id} className="col-12 col-sm-6 col-md-4 col-lg-3">
+                <div key={aIdx} className="border rounded-4 overflow-hidden mb-3" style={{ borderColor: '#e2e8f0' }}>
+                  {/* Accordion Header */}
                   <div
-                    className="card border rounded-3 overflow-hidden shadow-2xs position-relative h-100 bg-white"
-                    style={{ borderColor: '#e2e8f0', transition: 'box-shadow 0.2s ease' }}
+                    className="p-3 d-flex justify-content-between align-items-center cursor-pointer"
+                    style={{ backgroundColor: '#f8fafd' }}
+                    onClick={() => toggleArticleAccordion(aIdx)}
                   >
-                    {/* Close / Delete button on top-right corner */}
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-light rounded-circle shadow-sm position-absolute d-flex align-items-center justify-content-center"
-                      style={{
-                        top: '8px',
-                        right: '8px',
-                        width: '28px',
-                        height: '28px',
-                        padding: 0,
-                        backgroundColor: '#ffffff',
-                        border: '1.5px solid #ef4444',
-                        color: '#ef4444',
-                        zIndex: 10,
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.15)'
-                      }}
-                      title="Remove file"
-                      onClick={() => handleRemovePhoto(p.id)}
-                    >
-                      <i className="ti ti-x" style={{ fontSize: '14px', fontWeight: 'bold' }}></i>
-                    </button>
-
-                    {/* Image Thumbnail / File Preview */}
-                    {hasImg ? (
+                    <div className="d-flex align-items-center gap-3">
                       <div
-                        style={{
-                          width: '100%',
-                          height: '160px',
-                          backgroundColor: '#f8fafc',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          overflow: 'hidden',
-                          borderBottom: '1px solid #f1f5f9'
-                        }}
+                        className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                        style={{ width: '40px', height: '40px', background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)', borderRadius: '10px' }}
                       >
-                        <img
-                          src={p.url || p.dataUrl}
-                          alt={p.caption || p.fileName}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          onError={(e) => {
-                            e.target.style.display = 'none';
-                            if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
-                          }}
-                        />
-                        <div
-                          style={{
-                            display: 'none',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '100%',
-                            height: '100%',
-                            color: '#6366f1'
-                          }}
-                        >
-                          <i className="ti ti-photo" style={{ fontSize: '36px' }}></i>
-                        </div>
+                        <span style={{ fontSize: '20px', lineHeight: 1 }}>{artIcon}</span>
                       </div>
-                    ) : (
-                      <div
-                        style={{
-                          width: '100%',
-                          height: '130px',
-                          backgroundColor: '#f8fafc',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#64748b',
-                          borderBottom: '1px solid #e2e8f0'
-                        }}
-                      >
-                        <i className="ti ti-file-text" style={{ fontSize: '36px', color: '#6366f1' }}></i>
-                        <span className="small text-muted text-truncate px-3 mt-1" style={{ maxWidth: '100%' }}>
-                          {p.fileName}
+                      <div>
+                        <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '15px' }}>{art.name || 'Article'}</h6>
+                        <span className="text-muted small" style={{ fontSize: '12px' }}>{art.name || 'Article'}</span>
+                      </div>
+                    </div>
+
+                    <div className="d-flex align-items-center gap-3">
+                      <div className="text-end">
+                        <span className="text-muted small d-flex align-items-center gap-1.5 justify-content-end" style={{ fontSize: '12px' }}>
+                          <i className="ti ti-box" style={{ fontSize: '14px', lineHeight: 1 }}></i> Quantity
+                        </span>
+                        <span className="fw-bold" style={{ color: '#2563eb', fontSize: '15px' }}>
+                          {art.totalPieces !== undefined && art.totalPieces !== null ? art.totalPieces : (order?.totalGarments || 0)} pcs
                         </span>
                       </div>
-                    )}
-
-                    {/* Meta info */}
-                    <div className="p-3 d-flex flex-column gap-1">
-                      <div className="d-flex align-items-center justify-content-between gap-1 mb-1">
-                        <span
-                          className="badge fw-semibold rounded-pill px-2.5 py-1"
-                          style={{
-                            backgroundColor: '#eef2ff',
-                            color: '#4361ee',
-                            fontSize: '11px',
-                            border: '1px solid #c7d2fe'
-                          }}
-                        >
-                          {p.type || 'Reference'}
-                        </span>
-                        <span className="text-muted" style={{ fontSize: '11px' }}>{p.date}</span>
-                      </div>
-                      {p.caption && (
-                        <strong className="text-dark small text-truncate" title={p.caption}>
-                          {p.caption}
-                        </strong>
-                      )}
-                      <span className="text-muted small text-truncate" style={{ fontSize: '11.5px' }} title={p.fileName}>
-                        <i className="ti ti-paperclip me-1"></i>{p.fileName}
-                      </span>
+                      <i className={`ti ti-chevron-${isExpanded ? 'up' : 'down'} text-muted`} style={{ fontSize: '18px', lineHeight: 1 }}></i>
                     </div>
                   </div>
+
+                  {/* Accordion Expanded Body */}
+                  {isExpanded && (
+                    <div className="p-3 bg-white">
+                      {/* Fabric Banner — Loop through all fabrics configured for this article */}
+                      {(() => {
+                        const fabricsToShow = (Array.isArray(art.fabrics) && art.fabrics.length > 0)
+                          ? art.fabrics
+                          : (art.fabricQuality ? [{ fabricQuality: art.fabricQuality, role: 'Main' }] : []);
+
+                        if (fabricsToShow.length === 0) return null;
+
+                        return fabricsToShow.map((fb, fbIdx) => {
+                          const fQuality = fb.fabricQuality || fb.fabricName || fb.quality || art.fabricQuality;
+                          if (!fQuality) return null;
+                          return (
+                            <div
+                              key={fbIdx}
+                              className="p-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-2"
+                              style={{ backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}
+                            >
+                              <span className="text-warning fs-5">🥞</span>
+                              <span className="text-secondary small fw-medium">
+                                Fabric: <strong className="text-dark">{fQuality}</strong>
+                                {fb.role && (
+                                  <span className="badge bg-light text-secondary border ms-2">
+                                    {autoCapitalizeWords(fb.role)}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        });
+                      })()}
+
+                      {/* Avg Length Bar — Only show if user actually entered avg length */}
+                      {hasLength ? (
+                        <div
+                          className="p-2.5 px-3 rounded-3 d-flex justify-content-between align-items-center border"
+                          style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}
+                        >
+                          <div className="d-flex align-items-center gap-2">
+                            <span className="text-secondary small fw-medium">
+                              # Avg. Length:
+                            </span>
+                            {editingLengthIdx === aIdx ? (
+                              <div className="d-flex align-items-center gap-2">
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  className="form-control form-control-sm"
+                                  style={{ width: '90px' }}
+                                  value={tempLengthVal}
+                                  onChange={(e) => setTempLengthVal(e.target.value)}
+                                  autoFocus
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-sm text-white py-0 px-2 rounded-2"
+                                  style={{ backgroundColor: '#2e37a4' }}
+                                  onClick={() => {
+                                    art.avgGarmentLength = tempLengthVal;
+                                    setEditingLengthIdx(null);
+                                  }}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            ) : (
+                              <strong className="text-dark small">
+                                {(() => {
+                                  const isDupatta = /dupatta|stole|chunri|scarf/i.test((art.name || art.articleName || '').trim());
+                                  return `${parseFloat(art.avgGarmentLength).toFixed(2)} ${isDupatta ? 'mts' : 'inches'}`;
+                                })()}
+                              </strong>
+                            )}
+                          </div>
+
+                          {editingLengthIdx !== aIdx && (
+                            <button
+                              type="button"
+                              className="btn btn-link text-primary p-0 text-decoration-none"
+                              onClick={() => {
+                                setTempLengthVal(art.avgGarmentLength);
+                                setEditingLengthIdx(aIdx);
+                              }}
+                              title="Edit Avg Length"
+                            >
+                              <i className="ti ti-edit" style={{ fontSize: '16px', lineHeight: 1 }}></i>
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
+
+                      {/* Empty state if neither fabric nor avg length is configured */}
+                      {!hasFabric && !hasLength && (
+                        <div className="text-muted small py-1.5 px-2 fst-italic">
+                          No fabric or average length specified for this article.
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
 
-      {/* =========================================================================
-       * 9. ACTIVITY LOG (1) CARD
+          {/* =========================================================================
+       * 8. PHOTOS (N) CARD
        * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white"
-        style={{
-          border: '1px solid #e2e8f0',
-          padding: '24px',
-          marginBottom: '24px',
-          borderRadius: '14px',
-          backgroundColor: '#ffffff'
-        }}
-      >
-        <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
           <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
-            style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#3b82f6', borderRadius: '10px' }}
-          >
-            <i className="ti ti-history" style={{ fontSize: '18px', lineHeight: 1 }}></i>
-          </div>
-          <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Activity Log (1)</h6>
-        </div>
-
-        <div className="p-3 rounded-3 bg-light border" style={{ borderColor: '#f1f5f9' }}>
-          <div className="d-flex align-items-start gap-2.5">
-            <span
-              className="badge px-2 py-1 rounded-2 fw-bold text-uppercase flex-shrink-0"
-              style={{ backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '11px' }}
-            >
-              CREATED
-            </span>
-            <div>
-              <div className="fw-semibold text-dark" style={{ fontSize: '14px' }}>
-                Order {order.id || 'RD-2610-0002'} created ({autoCapitalizeWords(order.styleName || 'Kurta')})
-              </div>
-              <div className="text-muted small" style={{ fontSize: '12px' }}>
-                {formatDate(order.orderDate)} &bull; order
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Customer-Wise Summary */}
-      {renderCustomerWiseSummaryCard('mb-4')}
-
-      {/* =========================================================================
-       * 6. FABRIC COLOUR & CONSUMPTION CARD (Matching Image 3 & Image 4 Specifications)
-       * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white overflow-hidden"
-        style={{
-          border: '1px solid #e2e8f0',
-          marginBottom: '24px',
-          borderRadius: '16px'
-        }}
-      >
-        {/* Card Header (Rain Drop ERP Theme) */}
-        <div
-          className="d-flex align-items-center gap-3 p-3 px-4 bg-white"
-          style={{ borderBottom: '1px solid #f1f5f9' }}
-        >
-          <div
-            className="rounded-3 d-flex align-items-center justify-content-center text-primary shadow-xs"
+            className="card border-0 shadow-sm rounded-4 bg-white"
             style={{
-              width: '40px',
-              height: '40px',
-              minWidth: '40px',
-              backgroundColor: '#eef2ff',
-              borderRadius: '10px'
+              border: '1px solid #e2e8f0',
+              padding: '24px',
+              marginBottom: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#ffffff'
             }}
           >
-            <i className="ti ti-scissors fs-4"></i>
+            <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
+              <div
+                className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#6366f1', borderRadius: '10px' }}
+              >
+                <i className="ti ti-camera" style={{ fontSize: '18px', lineHeight: 1 }}></i>
+              </div>
+              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Photos ({photos.length})</h6>
+            </div>
+
+            {/* File Select Row (Uploads automatically on selection, no Upload button needed) */}
+            <div className="row g-2 align-items-end mb-4">
+              <div className="col-12 col-sm-4 col-md-3">
+                <label className="form-label small text-muted mb-1">Type</label>
+                <select
+                  className="form-select form-select-sm rounded-3 bg-white"
+                  value={photoType}
+                  onChange={(e) => setPhotoType(e.target.value)}
+                >
+                  <option value="Reference">Reference</option>
+                  <option value="Fabric Swatch">Fabric Swatch</option>
+                  <option value="Sample">Sample</option>
+                  <option value="QC Defect">QC Defect</option>
+                </select>
+              </div>
+              <div className="col-12 col-sm-4 col-md-4">
+                <label className="form-label small text-muted mb-1">Caption / Description</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm rounded-3 bg-white"
+                  placeholder="Optional description"
+                  value={photoCaption}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                />
+              </div>
+              <div className="col-12 col-sm-4 col-md-5">
+                <label className="form-label small text-muted mb-1">File (Select to add directly)</label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx"
+                  className="form-control form-control-sm rounded-3 bg-white"
+                  onChange={handleFileSelect}
+                />
+              </div>
+            </div>
+
+            {/* Photos Empty State */}
+            {photos.length === 0 ? (
+              <div className="p-4 text-center rounded-3 bg-light border" style={{ borderColor: '#f1f5f9' }}>
+                <div className="text-muted mb-2">
+                  <i className="ti ti-photo text-secondary opacity-50" style={{ fontSize: '38px', lineHeight: 1 }}></i>
+                </div>
+                <p className="text-muted small mb-0">
+                  No photos or files yet. Choose a file above to add reference images, fabric swatches, or samples.
+                </p>
+              </div>
+            ) : (
+              <div className="row g-3">
+                {photos.map((p) => {
+                  const hasImg = Boolean(p.url || p.dataUrl || (p.isImage && p.url));
+                  return (
+                    <div key={p.id} className="col-12 col-sm-6 col-md-4 col-lg-3">
+                      <div
+                        className="card border rounded-3 overflow-hidden shadow-2xs position-relative h-100 bg-white"
+                        style={{ borderColor: '#e2e8f0', transition: 'box-shadow 0.2s ease' }}
+                      >
+                        {/* Close / Delete button on top-right corner */}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-light rounded-circle shadow-sm position-absolute d-flex align-items-center justify-content-center"
+                          style={{
+                            top: '8px',
+                            right: '8px',
+                            width: '28px',
+                            height: '28px',
+                            padding: 0,
+                            backgroundColor: '#ffffff',
+                            border: '1.5px solid #ef4444',
+                            color: '#ef4444',
+                            zIndex: 10,
+                            cursor: 'pointer',
+                            boxShadow: '0 2px 6px rgba(0,0,0,0.15)'
+                          }}
+                          title="Remove file"
+                          onClick={() => handleRemovePhoto(p.id)}
+                        >
+                          <i className="ti ti-x" style={{ fontSize: '14px', fontWeight: 'bold' }}></i>
+                        </button>
+
+                        {/* Image Thumbnail / File Preview */}
+                        {hasImg ? (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '160px',
+                              backgroundColor: '#f8fafc',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              overflow: 'hidden',
+                              borderBottom: '1px solid #f1f5f9'
+                            }}
+                          >
+                            <img
+                              src={p.url || p.dataUrl}
+                              alt={p.caption || p.fileName}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={(e) => {
+                                e.target.style.display = 'none';
+                                if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
+                              }}
+                            />
+                            <div
+                              style={{
+                                display: 'none',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '100%',
+                                height: '100%',
+                                color: '#6366f1'
+                              }}
+                            >
+                              <i className="ti ti-photo" style={{ fontSize: '36px' }}></i>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '130px',
+                              backgroundColor: '#f8fafc',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#64748b',
+                              borderBottom: '1px solid #e2e8f0'
+                            }}
+                          >
+                            <i className="ti ti-file-text" style={{ fontSize: '36px', color: '#6366f1' }}></i>
+                            <span className="small text-muted text-truncate px-3 mt-1" style={{ maxWidth: '100%' }}>
+                              {p.fileName}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Meta info */}
+                        <div className="p-3 d-flex flex-column gap-1">
+                          <div className="d-flex align-items-center justify-content-between gap-1 mb-1">
+                            <span
+                              className="badge fw-semibold rounded-pill px-2.5 py-1"
+                              style={{
+                                backgroundColor: '#eef2ff',
+                                color: '#4361ee',
+                                fontSize: '11px',
+                                border: '1px solid #c7d2fe'
+                              }}
+                            >
+                              {p.type || 'Reference'}
+                            </span>
+                            <span className="text-muted" style={{ fontSize: '11px' }}>{p.date}</span>
+                          </div>
+                          {p.caption && (
+                            <strong className="text-dark small text-truncate" title={p.caption}>
+                              {p.caption}
+                            </strong>
+                          )}
+                          <span className="text-muted small text-truncate" style={{ fontSize: '11.5px' }} title={p.fileName}>
+                            <i className="ti ti-paperclip me-1"></i>{p.fileName}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <div>
-            <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '16.5px', letterSpacing: '-0.01em' }}>
-              Fabric Colour &amp; Consumption
-            </h5>
-            <div className="text-muted small" style={{ fontSize: '12px' }}>
-              {consumptionRows.length} article-colour combinations
+
+          {/* =========================================================================
+       * 9. ACTIVITY LOG (1) CARD
+       * ========================================================================= */}
+          <div
+            className="card border-0 shadow-sm rounded-4 bg-white"
+            style={{
+              border: '1px solid #e2e8f0',
+              padding: '24px',
+              marginBottom: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            <div className="d-flex align-items-center" style={{ gap: '14px', marginBottom: '20px' }}>
+              <div
+                className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs flex-shrink-0"
+                style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#3b82f6', borderRadius: '10px' }}
+              >
+                <i className="ti ti-history" style={{ fontSize: '18px', lineHeight: 1 }}></i>
+              </div>
+              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Activity Log (1)</h6>
+            </div>
+
+            <div className="p-3 rounded-3 bg-light border" style={{ borderColor: '#f1f5f9' }}>
+              <div className="d-flex align-items-start gap-2.5">
+                <span
+                  className="badge px-2 py-1 rounded-2 fw-bold text-uppercase flex-shrink-0"
+                  style={{ backgroundColor: '#dcfce7', color: '#16a34a', fontSize: '11px' }}
+                >
+                  CREATED
+                </span>
+                <div>
+                  <div className="fw-semibold text-dark" style={{ fontSize: '14px' }}>
+                    Order {order.id || 'RD-2610-0002'} created ({autoCapitalizeWords(order.styleName || 'Kurta')})
+                  </div>
+                  <div className="text-muted small" style={{ fontSize: '12px' }}>
+                    {formatDate(order.orderDate)} &bull; order
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Table container */}
-        <div
-          className="table-responsive bg-white custom-horizontal-scroll"
-          style={{
-            overflowX: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            border: 'none',
-            paddingBottom: '40px'
-          }}
-        >
-          <style>{`
+          {/* Customer-Wise Summary */}
+          {renderCustomerWiseSummaryCard('mb-4')}
+
+          {/* =========================================================================
+       * 6. FABRIC COLOUR & CONSUMPTION CARD (Matching Image 3 & Image 4 Specifications)
+       * ========================================================================= */}
+          <div
+            className="card border-0 shadow-sm rounded-4 bg-white overflow-hidden"
+            style={{
+              border: '1px solid #e2e8f0',
+              marginBottom: '24px',
+              borderRadius: '16px'
+            }}
+          >
+            {/* Card Header (Rain Drop ERP Theme) */}
+            <div
+              className="d-flex align-items-center gap-3 p-3 px-4 bg-white"
+              style={{ borderBottom: '1px solid #f1f5f9' }}
+            >
+              <div
+                className="rounded-3 d-flex align-items-center justify-content-center text-primary shadow-xs"
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  minWidth: '40px',
+                  backgroundColor: '#eef2ff',
+                  borderRadius: '10px'
+                }}
+              >
+                <i className="ti ti-scissors fs-4"></i>
+              </div>
+              <div>
+                <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '16.5px', letterSpacing: '-0.01em' }}>
+                  Fabric Colour &amp; Consumption
+                </h5>
+                <div className="text-muted small" style={{ fontSize: '12px' }}>
+                  {consumptionRows.length} article-colour combinations
+                </div>
+              </div>
+            </div>
+
+            {/* Table container */}
+            <div
+              className="table-responsive bg-white custom-horizontal-scroll"
+              style={{
+                overflowX: 'auto',
+                WebkitOverflowScrolling: 'touch',
+                border: 'none',
+                paddingBottom: '40px'
+              }}
+            >
+              <style>{`
             .excel-bom-table {
               border-collapse: collapse !important;
               border: 1px solid #cbd5e1 !important;
@@ -4665,2172 +4894,2279 @@ export default function OrderDetailView({
               box-shadow: none !important;
             }
           `}</style>
-          <table
-            className="table align-middle mb-0 excel-bom-table"
-            style={{
-              fontSize: '12px',
-              borderCollapse: 'collapse',
-              width: '100%',
-              border: '1px solid #cbd5e1'
-            }}
-          >
-            <thead>
-              <tr>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Article</th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Fabric</th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Colour</th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
-                  Width<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(in)</span>
-                </th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
-                  Dyed<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
-                </th>
-                {showShrinkColumn && (
-                  <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Shrink %</th>
-                )}
-                {showShrinkColumn && (
-                  <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
-                    Greige<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
-                  </th>
-                )}
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Pcs</th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Dyed</th>
-                {showShrinkColumn && (
-                  <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Greige</th>
-                )}
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
-                  Rate<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹/m)</span>
-                </th>
-                <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
-                  Amount<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹)</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {articleSections.map((section) => {
-                let isFirstRowOfArticle = true;
-
-                return section.fabricGroups.map((group, gIdx) => {
-                  const isDyedSourced = group.sourcing === 'Dyed';
-                  const dyedVal = parseFloat(group.dyedRate) || 0;
-                  const hasDyedVal = dyedVal > 0;
-                  const shrinkPct = isDyedSourced ? 0 : (group.shrinkPct || 0);
-
-                  const widthOptions = getFabricMasterWidths(group.fabricQuality, group.width);
-                  const selectedWidths = getSelectedWidthsForGroup(group, widthOptions);
-                  const widthsToRender = selectedWidths.length > 0 ? selectedWidths : [''];
-
-                  return group.rows.map((row, rIdx) => {
-                    const isFirstRow = rIdx === 0;
-                    const pcs = parseInt(row.pcs, 10) || 0;
-                    const greigePerPc = hasDyedVal ? (isDyedSourced ? dyedVal : dyedVal * (1 + shrinkPct / 100)) : null;
-                    const totalDyed = (hasDyedVal && pcs > 0) ? dyedVal * pcs : null;
-                    const totalGreige = (greigePerPc !== null && pcs > 0) ? greigePerPc * pcs : null;
-
-                    const renderArticleCell = isFirstRowOfArticle;
-                    if (isFirstRowOfArticle) {
-                      isFirstRowOfArticle = false;
-                    }
-
-                    return (
-                      <tr
-                        key={row.key || `${section.articleName}_${gIdx}_${rIdx}`}
-                        style={{
-                          verticalAlign: 'middle',
-                          backgroundColor: '#ffffff'
-                        }}
-                      >
-                        {/* 1. ARTICLE (Rowspan per entire article across all its fabrics) */}
-                        {renderArticleCell && (
-                          <td
-                            rowSpan={section.totalRows}
-                            style={{
-                              verticalAlign: 'middle',
-                              padding: '8px 10px',
-                              backgroundColor: '#ffffff'
-                            }}
-                          >
-                            <div className="d-flex align-items-center gap-2 mb-1">
-                              <span className="fs-5">{section.icon}</span>
-                              <div>
-                                <div className="fw-bold text-dark" style={{ fontSize: '13px', lineHeight: 1.2 }}>
-                                  {section.articleName}
-                                </div>
-                                {section.articleCode && section.articleCode.toLowerCase() !== section.articleName.toLowerCase() && (
-                                  <div className="text-muted text-uppercase" style={{ fontSize: '10px', letterSpacing: '0.03em' }}>
-                                    {section.articleCode}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Toggle Buttons: [ Greige ] [ Dyed ] (Excel Style Segmented Control) */}
-                            {isConsumptionEditing ? (
-                              <div
-                                className="d-inline-flex border"
-                                style={{
-                                  borderColor: '#cbd5e1',
-                                  borderRadius: '2px',
-                                  overflow: 'hidden',
-                                  backgroundColor: '#f8fafc'
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: section.sourcing !== 'Dyed' ? 700 : 500,
-                                    padding: '2px 8px',
-                                    border: 'none',
-                                    backgroundColor: section.sourcing !== 'Dyed' ? '#2563eb' : '#ffffff',
-                                    color: section.sourcing !== 'Dyed' ? '#ffffff' : '#64748b',
-                                    cursor: 'pointer'
-                                  }}
-                                  onClick={() => handleToggleArticleSourcing(section.articleName, 'Greige')}
-                                  title="Greige Fabric"
-                                >
-                                  Greige
-                                </button>
-                                <button
-                                  type="button"
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: section.sourcing === 'Dyed' ? 700 : 500,
-                                    padding: '2px 8px',
-                                    border: 'none',
-                                    borderLeft: '1px solid #cbd5e1',
-                                    backgroundColor: section.sourcing === 'Dyed' ? '#2563eb' : '#ffffff',
-                                    color: section.sourcing === 'Dyed' ? '#ffffff' : '#64748b',
-                                    cursor: 'pointer'
-                                  }}
-                                  onClick={() => handleToggleArticleSourcing(section.articleName, 'Dyed')}
-                                  title="Dyed Fabric"
-                                >
-                                  Dyed
-                                </button>
-                              </div>
-                            ) : (
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 600,
-                                  padding: '2px 6px',
-                                  borderRadius: '2px',
-                                  backgroundColor: section.sourcing === 'Dyed' ? '#e0f2fe' : '#eef2ff',
-                                  color: section.sourcing === 'Dyed' ? '#0369a1' : '#2563eb',
-                                  border: section.sourcing === 'Dyed' ? '1px solid #bae6fd' : '1px solid #c7d2fe'
-                                }}
-                              >
-                                {section.sourcing === 'Dyed' ? 'Dyed' : 'Greige'}
-                              </span>
-                            )}
-                          </td>
-                        )}
-
-                        {/* 2. FABRIC (Rowspan per article-fabric requirement) */}
-                        {isFirstRow && (
-                          <td
-                            rowSpan={group.rows.length}
-                            style={{
-                              verticalAlign: 'middle',
-                              padding: '8px 10px',
-                              backgroundColor: '#ffffff'
-                            }}
-                          >
-                            <div className="fw-semibold text-dark" style={{ fontSize: '12.5px' }}>
-                              {group.fabricQuality || 'Grey Cotton Reyon'}
-                              {group.role && (
-                                <span
-                                  className="ms-2"
-                                  style={{
-                                    fontSize: '10px',
-                                    fontWeight: 600,
-                                    padding: '1px 5px',
-                                    borderRadius: '2px',
-                                    backgroundColor: '#f1f5f9',
-                                    color: '#475569',
-                                    border: '1px solid #cbd5e1'
-                                  }}
-                                >
-                                  {autoCapitalizeWords(group.role)}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                        )}
-
-                        {/* 3. COLOUR (Per row - placed before Width) */}
-                        <td style={{ padding: '6px 10px', backgroundColor: '#ffffff' }}>
-                          <div className="d-flex align-items-center gap-2" style={{ whiteSpace: 'nowrap' }}>
-                            <span
-                              className="d-inline-block rounded-circle flex-shrink-0"
-                              style={{
-                                width: '10px',
-                                height: '10px',
-                                backgroundColor: row.colorHex || '#333333',
-                                border: '1px solid rgba(0,0,0,0.2)'
-                              }}
-                            />
-                            <span className="text-dark fw-medium" style={{ fontSize: '12.5px' }}>
-                              {row.colorName}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* 4. WIDTH (IN) - Multi-Select & Selection */}
-                        {isFirstRow && (() => {
-                          const groupKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}`;
-                          const groupData = {
-                            articleName: group.articleName,
-                            fabricQuality: group.fabricQuality,
-                            role: group.role,
-                            widthOptions: widthOptions
-                          };
-                          return (
-                            <td
-                              rowSpan={group.rows.length}
-                              style={{
-                                verticalAlign: 'middle',
-                                textAlign: 'center',
-                                padding: '4px 6px',
-                                backgroundColor: '#ffffff',
-                                position: 'relative'
-                              }}
-                            >
-                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                {isConsumptionEditing ? (
-                                  selectedWidths.length === 0 ? (
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm d-inline-flex align-items-center justify-content-between font-monospace"
-                                      style={{
-                                        minWidth: '68px',
-                                        height: '28px',
-                                        padding: '2px 8px',
-                                        fontSize: '11px',
-                                        fontWeight: 600,
-                                        borderColor: activeWidthDropdownKey === groupKey ? '#1d4ed8' : '#cbd5e1',
-                                        backgroundColor: '#f8fafc',
-                                        color: '#64748b',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer',
-                                        boxShadow: activeWidthDropdownKey === groupKey ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
-                                        borderWidth: '1.5px',
-                                        borderStyle: 'dashed',
-                                        gap: '6px'
-                                      }}
-                                      onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
-                                      title="Click to select widths"
-                                    >
-                                      <span>Select ▾</span>
-                                    </button>
-                                  ) : (
-                                    selectedWidths.map((w) => {
-                                      const currentPoWidths = getPOWidthsForGroup(group);
-                                      const isPoW = currentPoWidths.includes(w);
-                                      return (
-                                        <div
-                                          key={w}
-                                          className="d-inline-flex align-items-center justify-content-between font-monospace fw-bold"
-                                          style={{
-                                            minWidth: '88px',
-                                            height: '28px',
-                                            padding: '2px 6px',
-                                            fontSize: '12px',
-                                            color: isPoW ? '#15803d' : '#334155',
-                                            backgroundColor: isPoW ? '#dcfce7' : '#f8fafc',
-                                            border: isPoW ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                                            borderRadius: '4px',
-                                            gap: '5px'
-                                          }}
-                                        >
-                                          <div className="d-inline-flex align-items-center gap-1.5">
-                                            <input
-                                              type="checkbox"
-                                              className="form-check-input mt-0"
-                                              checked={isPoW}
-                                              onChange={(e) => {
-                                                e.stopPropagation();
-                                                handleSetPOWidthForGroup(group.articleName, group.fabricQuality, group.role, w);
-                                              }}
-                                              style={{ width: '13px', height: '13px', cursor: 'pointer', accentColor: '#16a34a' }}
-                                              title={isPoW ? `Selected ${w} for Dyeing / Printing PO (click to unselect)` : `Select ${w} for Dyeing / Printing PO`}
-                                            />
-                                            <span
-                                              style={{ cursor: 'pointer' }}
-                                              onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
-                                              title="Click to change width"
-                                            >
-                                              {w}
-                                            </span>
-                                          </div>
-                                          <div className="d-flex align-items-center gap-1">
-                                            <button
-                                              type="button"
-                                              className="btn p-0 border-0 bg-transparent text-primary"
-                                              style={{ fontSize: '10px', lineHeight: 1 }}
-                                              onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
-                                              title="Open width options"
-                                            >
-                                              <i className="ti ti-chevron-down" style={{ fontSize: '10px' }} />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              className="btn p-0 border-0 bg-transparent text-danger d-inline-flex align-items-center justify-content-center"
-                                              style={{ width: '12px', height: '12px', lineHeight: 1 }}
-                                              title={`Remove ${w}`}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleToggleGroupWidth(group.articleName, group.fabricQuality, group.role, w, widthOptions);
-                                              }}
-                                            >
-                                              <i className="ti ti-x" style={{ fontSize: '10px', fontWeight: 'bold' }} />
-                                            </button>
-                                          </div>
-                                        </div>
-                                      );
-                                    })
-                                  )
-                                ) : (
-                                  selectedWidths.length === 0 ? (
-                                    <div
-                                      className="d-inline-flex align-items-center justify-content-center font-monospace text-muted"
-                                      style={{ minWidth: '58px', height: '26px', fontSize: '12px' }}
-                                    >
-                                      —
-                                    </div>
-                                  ) : (
-                                    selectedWidths.map((w) => {
-                                      const currentPoWidths = getPOWidthsForGroup(group);
-                                      const isPoW = currentPoWidths.includes(w);
-                                      return (
-                                        <div
-                                          key={w}
-                                          className="d-inline-flex align-items-center justify-content-center font-monospace gap-1"
-                                          style={{
-                                            minWidth: '64px',
-                                            height: '26px',
-                                            padding: '1px 6px',
-                                            fontSize: '12px',
-                                            fontWeight: isPoW ? 700 : 500,
-                                            color: isPoW ? '#1d4ed8' : '#475569',
-                                            backgroundColor: isPoW ? '#eff6ff' : '#f8fafc',
-                                            border: isPoW ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                                            borderRadius: '2px'
-                                          }}
-                                          title={isPoW ? "Selected width for Print PO" : `Width option: ${w}`}
-                                        >
-                                          {isPoW && <i className="ti ti-circle-check-filled text-primary" style={{ fontSize: '11px' }} />}
-                                          <span>{w}</span>
-                                          {isPoW && (
-                                            <span
-                                              className="badge bg-primary text-white"
-                                              style={{ fontSize: '8px', padding: '1px 3px', lineHeight: 1 }}
-                                            >
-                                              PO
-                                            </span>
-                                          )}
-                                        </div>
-                                      );
-                                    })
-                                  )
-                                )}
-                              </div>
-
-                            </td>
-                          );
-                        })()}
-
-                        {/* 5. DYED (M/PC) */}
-                        {isFirstRow && (
-                          <td
-                            rowSpan={group.rows.length}
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'center',
-                              padding: '4px 3px',
-                              backgroundColor: '#ffffff'
-                            }}
-                          >
-                            <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                              {widthsToRender.map((w, wIdx) => {
-                                const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                                const storedRate = widthDyedRates[rateKey];
-                                const displayVal = (storedRate !== undefined && storedRate !== null)
-                                  ? storedRate
-                                  : ((group.width === w && group.dyedRate !== undefined && group.dyedRate !== null && group.dyedRate !== 0 && group.dyedRate !== '')
-                                      ? group.dyedRate
-                                      : (w === '' && group.dyedRate !== undefined && group.dyedRate !== null && group.dyedRate !== 0 && group.dyedRate !== '' ? group.dyedRate : ''));
-
-                                return isConsumptionEditing ? (
-                                  <input
-                                    key={w || `dyed_${wIdx}`}
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    className="form-control form-control-sm text-center font-monospace"
-                                    style={{
-                                      width: '54px',
-                                      height: '25px',
-                                      border: '1.5px solid #2563eb',
-                                      backgroundColor: '#ffffff',
-                                      borderRadius: '2px',
-                                      fontSize: '11.5px',
-                                      fontWeight: 700,
-                                      color: '#0f172a',
-                                      padding: '1px 2px'
-                                    }}
-                                    placeholder="0.00"
-                                    value={displayVal !== undefined && displayVal !== null ? displayVal : ''}
-                                    onChange={(e) => handleUpdateWidthDyedRate(group.articleName, group.fabricQuality, group.role, w, e.target.value)}
-                                    title={w ? `Dyed consumption for ${w} width` : 'Dyed consumption'}
-                                  />
-                                ) : (
-                                  <div
-                                    key={w || `dyed_${wIdx}`}
-                                    className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                    style={{
-                                      minWidth: '68px',
-                                      height: '26px',
-                                      padding: '1px 6px',
-                                      fontSize: '12px',
-                                      fontWeight: 700,
-                                      color: '#0f172a',
-                                      backgroundColor: '#ffffff',
-                                      border: '1.5px solid #bfdbfe',
-                                      borderRadius: '2px'
-                                    }}
-                                  >
-                                    {displayVal !== undefined && displayVal !== null && displayVal !== '' && parseFloat(displayVal) > 0
-                                      ? parseFloat(displayVal).toFixed(2)
-                                      : '—'}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </td>
-                        )}
-
-                        {/* 6. SHRINK % (Rendered per selected width) */}
-                        {showShrinkColumn && isFirstRow && (
-                          <td
-                            rowSpan={group.rows.length}
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'center',
-                              padding: '4px 6px',
-                              backgroundColor: '#ffffff'
-                            }}
-                          >
-                            <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                              {widthsToRender.map((w, wIdx) => (
-                                <div key={w || `shrink_${wIdx}`} className="d-flex justify-content-center">
-                                  {isDyedSourced ? (
-                                    <div style={{ height: '26px', display: 'flex', alignItems: 'center' }}>
-                                      <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
-                                    </div>
-                                  ) : (
-                                    <div
-                                      className="d-inline-flex align-items-center justify-content-center font-monospace fw-semibold"
-                                      style={{
-                                        minWidth: '46px',
-                                        height: '25px',
-                                        padding: '0 4px',
-                                        borderRadius: '2px',
-                                        backgroundColor: '#f8fafc',
-                                        color: '#334155',
-                                        border: '1px solid #cbd5e1',
-                                        fontSize: '11.5px'
-                                      }}
-                                    >
-                                      {group.shrinkPct ? `${group.shrinkPct}%` : '0%'}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                        )}
-
-                        {/* 7. GREIGE (M/PC) */}
-                        {showShrinkColumn && (
-                        <td
-                          style={{
-                            padding: '4px 3px',
-                            textAlign: 'center',
-                            backgroundColor: '#ffffff'
-                          }}
-                        >
-                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                            {widthsToRender.map((w, wIdx) => {
-                              if (isDyedSourced) {
-                                return (
-                                  <div key={w || `greige_${wIdx}`} style={{ height: '25px', display: 'flex', alignItems: 'center' }}>
-                                    <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
-                                  </div>
-                                );
-                              }
-                              const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                              const storedRate = widthDyedRates[rateKey];
-                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                ? parseFloat(storedRate)
-                                : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
-                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                              const wGreigePerPc = wDyedVal > 0 ? (wDyedVal * (1 + shrinkPct / 100)) : 0;
-
-                              return (
-                                <div
-                                  key={w || `greige_${wIdx}`}
-                                  className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                  style={{
-                                    minWidth: '50px',
-                                    height: '25px',
-                                    padding: '0 4px',
-                                    borderRadius: '2px',
-                                    backgroundColor: '#ffffff',
-                                    color: '#0f172a',
-                                    border: '1.5px solid #2563eb',
-                                    fontSize: '11.5px',
-                                    fontWeight: 700
-                                  }}
-                                  title={w ? `Greige per piece for ${w} width` : 'Greige per piece'}
-                                >
-                                  {wGreigePerPc > 0 ? wGreigePerPc.toFixed(2) : '0.00'}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        )}
-
-                        {/* 8. PCS (Rendered per selected width) */}
-                        <td
-                          style={{
-                            padding: '4px 3px',
-                            textAlign: 'center',
-                            backgroundColor: '#ffffff'
-                          }}
-                        >
-                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                            {widthsToRender.map((w, wIdx) => (
-                              <div key={w || `pcs_${wIdx}`} className="d-flex justify-content-center align-items-center">
-                                <div
-                                  className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                                  style={{
-                                    minWidth: '44px',
-                                    height: '25px',
-                                    padding: '0 4px',
-                                    borderRadius: '2px',
-                                    backgroundColor: '#ffffff',
-                                    color: pcs > 0 ? '#0f172a' : '#94a3b8',
-                                    border: '1px solid #cbd5e1',
-                                    fontSize: '11.5px',
-                                    userSelect: 'none'
-                                  }}
-                                  title="Ordered pieces"
-                                >
-                                  {pcs > 0 ? pcs : '0'}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-
-                        {/* 9. TOTAL DYED */}
-                        <td
-                          style={{
-                            padding: '4px 3px',
-                            textAlign: 'center',
-                            backgroundColor: '#ffffff'
-                          }}
-                        >
-                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                            {widthsToRender.map((w, wIdx) => {
-                              const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                              const storedRate = widthDyedRates[rateKey];
-                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                ? parseFloat(storedRate)
-                                : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
-                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                              const wTotalDyed = (wDyedVal > 0 && pcs > 0) ? (wDyedVal * pcs) : 0;
-
-                              return (
-                                <div
-                                  key={w || `totdyed_${wIdx}`}
-                                  className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                  style={{
-                                    minWidth: '58px',
-                                    height: '25px',
-                                    padding: '0 4px',
-                                    borderRadius: '2px',
-                                    backgroundColor: '#ffffff',
-                                    color: '#0f172a',
-                                    border: '1.5px solid #2563eb',
-                                    fontSize: '11.5px',
-                                    fontWeight: 700
-                                  }}
-                                  title={w ? `Total dyed for ${w} width` : 'Total dyed'}
-                                >
-                                  {wTotalDyed > 0 ? `${wTotalDyed.toFixed(2)}m` : '0.00m'}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-
-                        {/* 10. TOTAL GREIGE */}
-                        {showShrinkColumn && (
-                        <td
-                          style={{
-                            padding: '4px 3px',
-                            textAlign: 'center',
-                            backgroundColor: '#ffffff'
-                          }}
-                        >
-                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                            {widthsToRender.map((w, wIdx) => {
-                              if (isDyedSourced) {
-                                return (
-                                  <div key={w || `totgreige_${wIdx}`} style={{ height: '25px', display: 'flex', alignItems: 'center' }}>
-                                    <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
-                                  </div>
-                                );
-                              }
-                              const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                              const storedRate = widthDyedRates[rateKey];
-                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                ? parseFloat(storedRate)
-                                : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
-                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                              const wGreigePerPc = wDyedVal > 0 ? (wDyedVal * (1 + shrinkPct / 100)) : 0;
-                              const wTotalGreige = (wGreigePerPc > 0 && pcs > 0) ? (wGreigePerPc * pcs) : 0;
-
-                              return (
-                                <div
-                                  key={w || `totgreige_${wIdx}`}
-                                  className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                  style={{
-                                    minWidth: '58px',
-                                    height: '25px',
-                                    padding: '0 4px',
-                                    borderRadius: '2px',
-                                    backgroundColor: '#ffffff',
-                                    color: '#0f172a',
-                                    border: '1.5px solid #2563eb',
-                                    fontSize: '11.5px',
-                                    fontWeight: 700
-                                  }}
-                                  title={w ? `Total greige for ${w} width` : 'Total greige'}
-                                >
-                                  {wTotalGreige > 0 ? `${wTotalGreige.toFixed(2)}m` : '0.00m'}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        )}
-
-                        {/* 10b-2. RATE (₹/m) — moved next to Total Greige */}
-                        {isFirstRow && (
-                          <td
-                            rowSpan={group.rows.length}
-                            style={{
-                              verticalAlign: 'middle',
-                              textAlign: 'center',
-                              padding: '4px 3px',
-                              backgroundColor: '#ffffff'
-                            }}
-                          >
-                            <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                              {widthsToRender.map((w, wIdx) => {
-                                const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
-                                const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
-                                const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
-                                const parsedRate = parseFloat(rawRateVal);
-
-                                return isConsumptionEditing ? (
-                                  <input
-                                    key={w || `rate_${wIdx}`}
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    className="form-control form-control-sm text-center font-monospace no-spinner"
-                                    style={{
-                                      width: '46px',
-                                      height: '25px',
-                                      border: '1.5px solid #2563eb',
-                                      backgroundColor: '#ffffff',
-                                      borderRadius: '2px',
-                                      fontSize: '11.5px',
-                                      fontWeight: 700,
-                                      color: '#0f172a',
-                                      padding: '1px 2px'
-                                    }}
-                                    placeholder="0"
-                                    value={rawRateVal}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setCustomMarketRates((prev) => ({
-                                        ...prev,
-                                        [mRateKey]: val,
-                                        [fallbackMRateKey]: val
-                                      }));
-                                    }}
-                                    title={w ? `Rate per meter for ${w} width` : 'Rate per meter'}
-                                  />
-                                ) : (
-                                  <div
-                                    key={w || `rate_${wIdx}`}
-                                    className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                    style={{
-                                      minWidth: '52px',
-                                      height: '26px',
-                                      padding: '1px 5px',
-                                      borderRadius: '2px',
-                                      backgroundColor: '#ffffff',
-                                      color: '#0f172a',
-                                      border: '1.5px solid #2563eb',
-                                      fontSize: '12px',
-                                      fontWeight: 700
-                                    }}
-                                  >
-                                    {!isNaN(parsedRate) && parsedRate > 0 ? `₹${parsedRate.toFixed(2)}` : '—'}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </td>
-                        )}
-
-                        {/* 10c. AMOUNT (₹) = Rate × Dyed Average */}
-                        <td
-                          style={{
-                            padding: '4px 3px',
-                            textAlign: 'center',
-                            backgroundColor: '#ffffff'
-                          }}
-                        >
-                          <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                            {widthsToRender.map((w, wIdx) => {
-                              const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                              const storedRate = widthDyedRates[rateKey];
-                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                ? parseFloat(storedRate)
-                                : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
-                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
-
-                              const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
-                              const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
-                              const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
-                              const parsedRate = parseFloat(rawRateVal);
-                              const amountCost = (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0)
-                                ? (parsedRate * wDyedVal)
-                                : 0;
-
-                              return (
-                                <div
-                                  key={w || `totcost_${wIdx}`}
-                                  className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                  style={{
-                                    minWidth: '66px',
-                                    height: '25px',
-                                    padding: '0 4px',
-                                    borderRadius: '2px',
-                                    backgroundColor: amountCost > 0 ? '#f0fdf4' : '#ffffff',
-                                    color: amountCost > 0 ? '#166534' : '#64748b',
-                                    border: amountCost > 0 ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                                    fontSize: '11.5px',
-                                    fontWeight: 700
-                                  }}
-                                  title={w ? `Amount (Rate × Dyed Avg) for ${w} width` : 'Amount (Rate × Dyed Avg)'}
-                                >
-                                  {amountCost > 0
-                                    ? `₹${amountCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                    : '₹0.00'}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-
-                        {/* 10. AMOUNT (₹) */}
-                      </tr>
-                    );
-                  });
-                });
-              })}
-
-              {/* GRAND TOTAL ROW (Excel Style Summary) */}
-              {consumptionRows.length > 0 && (
-                <tr
-                  style={{
-                    borderTop: '2px solid #64748b',
-                    borderBottom: '2px solid #64748b',
-                    backgroundColor: '#f8fafc',
-                    fontWeight: 700
-                  }}
-                >
-                  <td
-                    colSpan={2}
-                    className="text-uppercase text-dark ps-3 py-2 fw-bold"
-                    style={{ fontSize: '12px', letterSpacing: '0.04em' }}
-                  >
-                    <span>Total Garment Pieces</span>
-                  </td>
-                  <td className="text-center text-muted small py-2">—</td>
-                  <td className="text-center text-muted small py-2">—</td>
-                  <td className="text-center text-muted small py-2">—</td>
-                  {showShrinkColumn && (
-                    <td className="text-center text-muted small py-2">—</td>
-                  )}
-                  {showShrinkColumn && (
-                    <td className="text-center text-muted small py-2">—</td>
-                  )}
-                  <td className="text-center py-2">
-                    <div className="d-flex justify-content-center">
-                      <div
-                        className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                        style={{
-                          minWidth: '65px',
-                          height: '26px',
-                          padding: '0 6px',
-                          borderRadius: '2px',
-                          backgroundColor: '#ffffff',
-                          color: '#0f172a',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '12.5px'
-                        }}
-                      >
-                        {(() => {
-                          if (order?.totalGarments && order.totalGarments > 0) return order.totalGarments;
-                          if (order?.totalPcs && order.totalPcs > 0) return order.totalPcs;
-                          if (order?.orderQuantity && order.orderQuantity > 0) return order.orderQuantity;
-                          const artColorMap = new Map();
-                          consumptionRows.forEach(r => {
-                            const key = `${r.articleName}___${r.colorName}`;
-                            const pcs = parseInt(r.pcs, 10) || 0;
-                            if (!artColorMap.has(key) || r.isMainFabric) {
-                              artColorMap.set(key, pcs);
-                            }
-                          });
-                          let sum = 0;
-                          artColorMap.forEach(p => { sum += p; });
-                          return sum;
-                        })()} pcs
-                      </div>
-                    </div>
-                  </td>
-                  <td className="text-center py-2">
-                    <div className="d-flex justify-content-center">
-                      <div
-                        className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                        style={{
-                          minWidth: '75px',
-                          height: '26px',
-                          padding: '0 6px',
-                          borderRadius: '2px',
-                          backgroundColor: '#ffffff',
-                          color: '#0f172a',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '12px'
-                        }}
-                      >
-                        {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0) > 0
-                          ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0).toFixed(2)}m`
-                          : '0.00m'}
-                      </div>
-                    </div>
-                  </td>
-                  {showShrinkColumn && (
-                  <td className="text-center py-2">
-                    <div className="d-flex justify-content-center">
-                      <div
-                        className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                        style={{
-                          minWidth: '75px',
-                          height: '26px',
-                          padding: '0 6px',
-                          borderRadius: '2px',
-                          backgroundColor: '#ffffff',
-                          color: '#0f172a',
-                          border: '1px solid #cbd5e1',
-                          fontSize: '12px'
-                        }}
-                      >
-                        {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0) > 0
-                          ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0).toFixed(2)}m`
-                          : '0.00m'}
-                      </div>
-                    </div>
-                  </td>
-                  )}
-                  <td className="text-center text-muted small py-2">—</td>
-                  <td className="text-center py-2">
-                    <div className="d-flex justify-content-center">
-                      <div
-                        className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                        style={{
-                          minWidth: '84px',
-                          height: '26px',
-                          padding: '0 6px',
-                          borderRadius: '2px',
-                          backgroundColor: '#f0fdf4',
-                          color: '#166534',
-                          border: '1.5px solid #16a34a',
-                          fontSize: '12px'
-                        }}
-                      >
-                        {(() => {
-                          let amountSum = 0;
-                          articleSections.forEach((sec) => {
-                            (sec.fabricGroups || []).forEach((grp) => {
-                              const wOptions = getFabricMasterWidths(grp.fabricQuality, grp.width);
-                              const gWidths = getSelectedWidthsForGroup(grp, wOptions);
-                              const poW = getPOWidthForGroup(grp, gWidths);
-                              const targetW = poW || (gWidths.length > 0 ? gWidths[0] : (grp.width || ''));
-                              const rateKey = `${grp.articleName}___${grp.fabricQuality || ''}___${grp.role || ''}___${targetW}`;
-                              const storedRate = widthDyedRates[rateKey];
-                              const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                ? parseFloat(storedRate)
-                                : ((grp.width === targetW && grp.dyedRate) ? parseFloat(grp.dyedRate) : (targetW === '' && grp.dyedRate ? parseFloat(grp.dyedRate) : 0));
-                              const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                              const mRateKey = `${grp.articleName}_${grp.fabricQuality || ''}_${targetW}`;
-                              const fallbackMRateKey = `${grp.fabricQuality || ''}_${targetW}`;
-                              const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
-                              const parsedRate = parseFloat(rawRateVal);
-                              if (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0) {
-                                amountSum += (parsedRate * wDyedVal) * ((grp.rows || []).length || 1);
-                              }
-                            });
-                          });
-                          return amountSum > 0
-                            ? `₹${amountSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                            : '₹0.00';
-                        })()}
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Bottom Actions Bar */}
-        <div
-          className="d-flex align-items-center justify-content-end gap-2.5 p-3 px-4 bg-white"
-          style={{ borderTop: '1px solid #cbd5e1' }}
-        >
-          {isConsumptionEditing ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
-                style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
-                onClick={() => {
-                  handleCancelConsumption();
-                  setIsConsumptionEditing(false);
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                className="btn px-3.5 py-1.5 fw-semibold text-primary d-flex align-items-center gap-2"
+              <table
+                className="table align-middle mb-0 excel-bom-table"
                 style={{
-                  backgroundColor: '#eff6ff',
-                  borderColor: '#bfdbfe',
-                  borderWidth: '1px',
-                  borderStyle: 'solid',
-                  borderRadius: '4px',
-                  fontSize: '13px'
+                  fontSize: '12px',
+                  borderCollapse: 'collapse',
+                  width: '100%',
+                  border: '1px solid #cbd5e1'
                 }}
-                onClick={() => setShowRateCalculation(prev => !prev)}
-                title="Calculate Rate & View Costing Breakdown"
               >
-                <i className="ti ti-calculator fs-5"></i>
-                <span>Calculate Rate</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
-                style={{
-                  backgroundColor: '#2563eb',
-                  borderColor: '#2563eb',
-                  borderWidth: '1px',
-                  borderStyle: 'solid',
-                  borderRadius: '4px',
-                  fontSize: '13px'
-                }}
-                onClick={handleSaveConsumption}
-              >
-                <i className="ti ti-device-floppy fs-5"></i>
-                <span>Save</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn px-3.5 py-1.5 fw-semibold text-primary d-flex align-items-center gap-2"
-                style={{
-                  backgroundColor: '#eff6ff',
-                  borderColor: '#bfdbfe',
-                  borderWidth: '1px',
-                  borderStyle: 'solid',
-                  borderRadius: '4px',
-                  fontSize: '13px'
-                }}
-                onClick={() => setShowRateCalculation(prev => !prev)}
-                title="Calculate Rate & View Costing Breakdown"
-              >
-                <i className="ti ti-calculator fs-5"></i>
-                <span>Calculate Rate</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
-                style={{
-                  color: '#2563eb',
-                  borderColor: '#bfdbfe',
-                  backgroundColor: '#ffffff',
-                  borderWidth: '1px',
-                  borderStyle: 'solid',
-                  borderRadius: '4px',
-                  fontSize: '13px'
-                }}
-                onClick={() => setIsConsumptionEditing(true)}
-                title="Edit Fabric Colour & Consumption"
-              >
-                <i className="ti ti-edit fs-5"></i>
-                <span>Edit</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Section 8 Intelligent Costing & Rate Calculation Breakdown */}
-        {showRateCalculation && (
-          <div className="p-4 border-top" style={{ backgroundColor: '#f8fafc' }}>
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div className="d-flex align-items-center gap-2">
-                <span className="badge bg-primary-subtle text-primary p-2 rounded-2">
-                  <i className="ti ti-chart-arrows fs-5"></i>
-                </span>
-                <div>
-                  <h6 className="fw-bold text-dark mb-0 fs-15">Fabric Rate Calculation &amp; Procurement Costing</h6>
-                  <small className="text-muted">Market Rate, Fabric Cost per Garment &amp; Margin Optimization Engine</small>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn-close"
-                onClick={() => setShowRateCalculation(false)}
-                title="Close breakdown"
-              ></button>
-            </div>
-
-            {/* Rates table with ALL width calculations */}
-            <div className="table-responsive rounded-3 border bg-white mb-3 shadow-2xs">
-              <table className="table table-sm align-middle mb-0" style={{ fontSize: '13px' }}>
-                <thead className="bg-light">
+                <thead>
                   <tr>
-                    <th className="py-2.5 px-3">Article</th>
-                    <th className="py-2.5 px-3">Fabric Quality</th>
-                    <th className="py-2.5 px-3 text-center">Width</th>
-                    <th className="py-2.5 px-3 text-center">Sourcing Path</th>
-                    <th className="py-2.5 px-3 text-end">Market Rate (₹/m)</th>
-                    <th className="py-2.5 px-3 text-end">Total Metres</th>
-                    <th className="py-2.5 px-3 text-end">Est. Fabric Cost</th>
-                    <th className="py-2.5 px-3 text-end">Cost / Garment</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Article</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Fabric</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Colour</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                      Width<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(in)</span>
+                    </th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                      Dyed<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
+                    </th>
+                    {showShrinkColumn && (
+                      <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Shrink %</th>
+                    )}
+                    {showShrinkColumn && (
+                      <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                        Greige<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(m/pc)</span>
+                      </th>
+                    )}
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Pcs</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Dyed</th>
+                    {showShrinkColumn && (
+                      <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>Total Greige</th>
+                    )}
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                      Rate<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹/m)</span>
+                    </th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
+                      Amount<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(₹)</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rateCalculations.map((rc, idx) => {
-                    const isNewArticle = idx > 0 && rateCalculations[idx - 1].articleName !== rc.articleName;
-                    const isFirstInArticle = idx === 0 || isNewArticle;
+                  {articleSections.map((section) => {
+                    let isFirstRowOfArticle = true;
 
-                    return (
-                      <tr
-                        key={idx}
-                        style={{
-                          backgroundColor: rc.isSelected ? '#ffffff' : '#fcfcfd',
-                          borderTop: isNewArticle ? '2px solid #cbd5e1' : undefined
-                        }}
-                      >
-                        <td className="py-2.5 px-3 fw-bold text-dark" style={{ width: '130px' }}>
-                          <span className="me-1.5">{rc.articleIcon}</span>
-                          <span>{rc.articleName}</span>
-                        </td>
-                        <td className="py-2.5 px-3 fw-semibold text-dark">
-                          <span>{rc.fabricName}</span>
-                          {rc.role && (
-                            <span className="badge bg-light text-muted border ms-1.5" style={{ fontSize: '10px' }}>
-                              {rc.role}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <div className="d-inline-flex align-items-center gap-1.5">
-                            <span className="fw-bold font-monospace">{rc.width}</span>
-                            {rc.isSelected ? (
-                              <span
-                                className="badge rounded-pill fw-semibold px-2 py-0.5 text-white shadow-2xs"
-                                style={{ backgroundColor: '#2e37a4', fontSize: '10px' }}
-                              >
-                                Selected
-                              </span>
-                            ) : (
-                              <span
-                                className="badge rounded-pill fw-medium px-2 py-0.5 bg-light text-muted border"
-                                style={{ fontSize: '10px' }}
-                              >
-                                Alternative
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className={`badge ${rc.isDyed ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'} px-2 py-1`}>
-                            {rc.isDyed ? 'Dyed / Stock' : 'Greige + Dyeing'}
-                          </span>
-                        </td>
-                        <td className="py-1.5 px-2 text-end" style={{ width: '145px' }}>
-                          <div
-                            className="input-group input-group-sm ms-auto rounded-2 overflow-hidden shadow-2xs"
+                    return section.fabricGroups.map((group, gIdx) => {
+                      const isDyedSourced = group.sourcing === 'Dyed';
+                      const dyedVal = parseFloat(group.dyedRate) || 0;
+                      const hasDyedVal = dyedVal > 0;
+                      const shrinkPct = isDyedSourced ? 0 : (group.shrinkPct || 0);
+
+                      const widthOptions = getFabricMasterWidths(group.fabricQuality, group.width);
+                      const selectedWidths = getSelectedWidthsForGroup(group, widthOptions);
+                      const widthsToRender = selectedWidths.length > 0 ? selectedWidths : [''];
+
+                      return group.rows.map((row, rIdx) => {
+                        const isFirstRow = rIdx === 0;
+                        const pcs = parseInt(row.pcs, 10) || 0;
+                        const greigePerPc = hasDyedVal ? (isDyedSourced ? dyedVal : dyedVal * (1 + shrinkPct / 100)) : null;
+                        const totalDyed = (hasDyedVal && pcs > 0) ? dyedVal * pcs : null;
+                        const totalGreige = (greigePerPc !== null && pcs > 0) ? greigePerPc * pcs : null;
+
+                        const renderArticleCell = isFirstRowOfArticle;
+                        if (isFirstRowOfArticle) {
+                          isFirstRowOfArticle = false;
+                        }
+
+                        return (
+                          <tr
+                            key={row.key || `${section.articleName}_${gIdx}_${rIdx}`}
                             style={{
-                              maxWidth: '135px',
-                              border: '1.5px solid #cbd5e1',
+                              verticalAlign: 'middle',
                               backgroundColor: '#ffffff'
                             }}
                           >
-                            <span
-                              className="input-group-text px-2 py-0 bg-light text-dark fw-bold border-0"
-                              style={{ fontSize: '12.5px', color: '#334155' }}
-                            >
-                              ₹
-                            </span>
-                            <input
-                              type="number"
-                              step="0.5"
-                              min="0"
-                              className="form-control form-control-sm text-end fw-bold font-monospace bg-white border-0 ps-1 pe-2 shadow-none"
-                              style={{ fontSize: '13px', height: '32px', color: '#0f172a' }}
-                              placeholder="0.00"
-                              value={customMarketRates[rc.rateKey] ?? customMarketRates[`${rc.fabricName}_${rc.width}`] ?? ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setCustomMarketRates(prev => ({
-                                  ...prev,
-                                  [rc.rateKey]: val,
-                                  [`${rc.fabricName}_${rc.width}`]: val
-                                }));
+                            {/* 1. ARTICLE (Rowspan per entire article across all its fabrics) */}
+                            {renderArticleCell && (
+                              <td
+                                rowSpan={section.totalRows}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  padding: '8px 10px',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex align-items-center gap-2 mb-1">
+                                  <span className="fs-5">{section.icon}</span>
+                                  <div>
+                                    <div className="fw-bold text-dark" style={{ fontSize: '13px', lineHeight: 1.2 }}>
+                                      {section.articleName}
+                                    </div>
+                                    {section.articleCode && section.articleCode.toLowerCase() !== section.articleName.toLowerCase() && (
+                                      <div className="text-muted text-uppercase" style={{ fontSize: '10px', letterSpacing: '0.03em' }}>
+                                        {section.articleCode}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Toggle Buttons: [ Greige ] [ Dyed ] (Excel Style Segmented Control) */}
+                                {isConsumptionEditing ? (
+                                  <div
+                                    className="d-inline-flex border"
+                                    style={{
+                                      borderColor: '#cbd5e1',
+                                      borderRadius: '2px',
+                                      overflow: 'hidden',
+                                      backgroundColor: '#f8fafc'
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      style={{
+                                        fontSize: '11px',
+                                        fontWeight: section.sourcing !== 'Dyed' ? 700 : 500,
+                                        padding: '2px 8px',
+                                        border: 'none',
+                                        backgroundColor: section.sourcing !== 'Dyed' ? '#2563eb' : '#ffffff',
+                                        color: section.sourcing !== 'Dyed' ? '#ffffff' : '#64748b',
+                                        cursor: 'pointer'
+                                      }}
+                                      onClick={() => handleToggleArticleSourcing(section.articleName, 'Greige')}
+                                      title="Greige Fabric"
+                                    >
+                                      Greige
+                                    </button>
+                                    <button
+                                      type="button"
+                                      style={{
+                                        fontSize: '11px',
+                                        fontWeight: section.sourcing === 'Dyed' ? 700 : 500,
+                                        padding: '2px 8px',
+                                        border: 'none',
+                                        borderLeft: '1px solid #cbd5e1',
+                                        backgroundColor: section.sourcing === 'Dyed' ? '#2563eb' : '#ffffff',
+                                        color: section.sourcing === 'Dyed' ? '#ffffff' : '#64748b',
+                                        cursor: 'pointer'
+                                      }}
+                                      onClick={() => handleToggleArticleSourcing(section.articleName, 'Dyed')}
+                                      title="Dyed Fabric"
+                                    >
+                                      Dyed
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span
+                                    style={{
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      padding: '2px 6px',
+                                      borderRadius: '2px',
+                                      backgroundColor: section.sourcing === 'Dyed' ? '#e0f2fe' : '#eef2ff',
+                                      color: section.sourcing === 'Dyed' ? '#0369a1' : '#2563eb',
+                                      border: section.sourcing === 'Dyed' ? '1px solid #bae6fd' : '1px solid #c7d2fe'
+                                    }}
+                                  >
+                                    {section.sourcing === 'Dyed' ? 'Dyed' : 'Greige'}
+                                  </span>
+                                )}
+                              </td>
+                            )}
+
+                            {/* 2. FABRIC (Rowspan per article-fabric requirement) */}
+                            {isFirstRow && (
+                              <td
+                                rowSpan={group.rows.length}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  padding: '8px 10px',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="fw-semibold text-dark" style={{ fontSize: '12.5px' }}>
+                                  {group.fabricQuality || 'Grey Cotton Reyon'}
+                                  {group.role && (
+                                    <span
+                                      className="ms-2"
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: 600,
+                                        padding: '1px 5px',
+                                        borderRadius: '2px',
+                                        backgroundColor: '#f1f5f9',
+                                        color: '#475569',
+                                        border: '1px solid #cbd5e1'
+                                      }}
+                                    >
+                                      {autoCapitalizeWords(group.role)}
+                                    </span>
+                                  )}
+                                </div>
+                                {(() => {
+                                  const artMatch = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (group.articleName || '').trim().toLowerCase());
+                                  const fabMatch = (artMatch?.fabrics || []).find(f =>
+                                    ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === (group.fabricQuality || '').trim().toLowerCase()) &&
+                                    (!group.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (group.role || '').trim().toLowerCase())
+                                  ) || (artMatch?.fabrics || [])[0];
+                                  const proc = group.rows[0]?.process || fabMatch?.process || '';
+                                  if (!proc) return null;
+                                  return (
+                                    <div className="mt-1">
+                                      <span
+                                        style={{
+                                          fontSize: '10.5px',
+                                          fontWeight: 600,
+                                          padding: '1px 6px',
+                                          borderRadius: '4px',
+                                          backgroundColor: '#eff6ff',
+                                          color: '#1d4ed8',
+                                          border: '1px solid #bfdbfe'
+                                        }}
+                                      >
+                                        {proc}
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
+                              </td>
+                            )}
+
+                            {/* 3. COLOUR (Per row - placed before Width) */}
+                            <td style={{ padding: '6px 10px', backgroundColor: '#ffffff' }}>
+                              {(() => {
+                                const bgHex = resolveFabricColorHex(row.colorName, row.colorHex);
+                                const isLight = isLightHexColor(bgHex);
+                                return (
+                                  <span
+                                    className="d-inline-flex align-items-center justify-content-center fw-semibold px-2.5 py-1 rounded-2"
+                                    style={{
+                                      backgroundColor: bgHex,
+                                      color: isLight ? '#0f172a' : '#ffffff',
+                                      border: isLight ? '1px solid #cbd5e1' : '1px solid transparent',
+                                      fontSize: '12px',
+                                      whiteSpace: 'nowrap',
+                                      minWidth: '72px'
+                                    }}
+                                  >
+                                    {row.colorName}
+                                  </span>
+                                );
+                              })()}
+                            </td>
+
+                            {/* 4. WIDTH (IN) - Multi-Select & Selection */}
+                            {isFirstRow && (() => {
+                              const groupKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}`;
+                              const groupData = {
+                                articleName: group.articleName,
+                                fabricQuality: group.fabricQuality,
+                                role: group.role,
+                                widthOptions: widthOptions
+                              };
+                              return (
+                                <td
+                                  rowSpan={group.rows.length}
+                                  style={{
+                                    verticalAlign: 'middle',
+                                    textAlign: 'center',
+                                    padding: '4px 6px',
+                                    backgroundColor: '#ffffff',
+                                    position: 'relative'
+                                  }}
+                                >
+                                  <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                    {isConsumptionEditing ? (
+                                      selectedWidths.length === 0 ? (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm d-inline-flex align-items-center justify-content-between font-monospace"
+                                          style={{
+                                            minWidth: '68px',
+                                            height: '28px',
+                                            padding: '2px 8px',
+                                            fontSize: '11px',
+                                            fontWeight: 600,
+                                            borderColor: activeWidthDropdownKey === groupKey ? '#1d4ed8' : '#cbd5e1',
+                                            backgroundColor: '#f8fafc',
+                                            color: '#64748b',
+                                            borderRadius: '4px',
+                                            cursor: 'pointer',
+                                            boxShadow: activeWidthDropdownKey === groupKey ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
+                                            borderWidth: '1.5px',
+                                            borderStyle: 'dashed',
+                                            gap: '6px'
+                                          }}
+                                          onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
+                                          title="Click to select widths"
+                                        >
+                                          <span>Select ▾</span>
+                                        </button>
+                                      ) : (
+                                        selectedWidths.map((w) => {
+                                          const currentPoWidths = getPOWidthsForGroup(group);
+                                          const isPoW = currentPoWidths.includes(w);
+                                          return (
+                                            <div
+                                              key={w}
+                                              className="d-inline-flex align-items-center justify-content-between font-monospace fw-bold"
+                                              style={{
+                                                minWidth: '88px',
+                                                height: '28px',
+                                                padding: '2px 6px',
+                                                fontSize: '12px',
+                                                color: isPoW ? '#15803d' : '#334155',
+                                                backgroundColor: isPoW ? '#dcfce7' : '#f8fafc',
+                                                border: isPoW ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                                                borderRadius: '4px',
+                                                gap: '5px'
+                                              }}
+                                            >
+                                              <div className="d-inline-flex align-items-center gap-1.5">
+                                                <input
+                                                  type="checkbox"
+                                                  className="form-check-input mt-0"
+                                                  checked={isPoW}
+                                                  onChange={(e) => {
+                                                    e.stopPropagation();
+                                                    handleSetPOWidthForGroup(group.articleName, group.fabricQuality, group.role, w);
+                                                  }}
+                                                  style={{ width: '13px', height: '13px', cursor: 'pointer', accentColor: '#16a34a' }}
+                                                  title={isPoW ? `Selected ${w} for Dyeing / Printing PO (click to unselect)` : `Select ${w} for Dyeing / Printing PO`}
+                                                />
+                                                <span
+                                                  style={{ cursor: 'pointer' }}
+                                                  onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
+                                                  title="Click to change width"
+                                                >
+                                                  {w}
+                                                </span>
+                                              </div>
+                                              <div className="d-flex align-items-center gap-1">
+                                                <button
+                                                  type="button"
+                                                  className="btn p-0 border-0 bg-transparent text-primary"
+                                                  style={{ fontSize: '10px', lineHeight: 1 }}
+                                                  onClick={(e) => handleOpenWidthDropdown(e, groupKey, groupData)}
+                                                  title="Open width options"
+                                                >
+                                                  <i className="ti ti-chevron-down" style={{ fontSize: '10px' }} />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className="btn p-0 border-0 bg-transparent text-danger d-inline-flex align-items-center justify-content-center"
+                                                  style={{ width: '12px', height: '12px', lineHeight: 1 }}
+                                                  title={`Remove ${w}`}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleToggleGroupWidth(group.articleName, group.fabricQuality, group.role, w, widthOptions);
+                                                  }}
+                                                >
+                                                  <i className="ti ti-x" style={{ fontSize: '10px', fontWeight: 'bold' }} />
+                                                </button>
+                                              </div>
+                                            </div>
+                                          );
+                                        })
+                                      )
+                                    ) : (
+                                      selectedWidths.length === 0 ? (
+                                        <div
+                                          className="d-inline-flex align-items-center justify-content-center font-monospace text-muted"
+                                          style={{ minWidth: '58px', height: '26px', fontSize: '12px' }}
+                                        >
+                                          —
+                                        </div>
+                                      ) : (
+                                        selectedWidths.map((w) => {
+                                          const currentPoWidths = getPOWidthsForGroup(group);
+                                          const isPoW = currentPoWidths.includes(w);
+                                          return (
+                                            <div
+                                              key={w}
+                                              className="d-inline-flex align-items-center justify-content-center font-monospace gap-1"
+                                              style={{
+                                                minWidth: '64px',
+                                                height: '26px',
+                                                padding: '1px 6px',
+                                                fontSize: '12px',
+                                                fontWeight: isPoW ? 700 : 500,
+                                                color: isPoW ? '#1d4ed8' : '#475569',
+                                                backgroundColor: isPoW ? '#eff6ff' : '#f8fafc',
+                                                border: isPoW ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                                                borderRadius: '2px'
+                                              }}
+                                              title={isPoW ? "Selected width for Print PO" : `Width option: ${w}`}
+                                            >
+                                              {isPoW && <i className="ti ti-circle-check-filled text-primary" style={{ fontSize: '11px' }} />}
+                                              <span>{w}</span>
+                                              {isPoW && (
+                                                <span
+                                                  className="badge bg-primary text-white"
+                                                  style={{ fontSize: '8px', padding: '1px 3px', lineHeight: 1 }}
+                                                >
+                                                  PO
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })
+                                      )
+                                    )}
+                                  </div>
+
+                                </td>
+                              );
+                            })()}
+
+                            {/* 5. DYED (M/PC) */}
+                            {isFirstRow && (
+                              <td
+                                rowSpan={group.rows.length}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  padding: '4px 3px',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => {
+                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                                    const storedRate = widthDyedRates[rateKey];
+                                    const displayVal = (storedRate !== undefined && storedRate !== null)
+                                      ? storedRate
+                                      : ((group.width === w && group.dyedRate !== undefined && group.dyedRate !== null && group.dyedRate !== 0 && group.dyedRate !== '')
+                                        ? group.dyedRate
+                                        : (w === '' && group.dyedRate !== undefined && group.dyedRate !== null && group.dyedRate !== 0 && group.dyedRate !== '' ? group.dyedRate : ''));
+
+                                    return isConsumptionEditing ? (
+                                      <input
+                                        key={w || `dyed_${wIdx}`}
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        className="form-control form-control-sm text-center font-monospace"
+                                        style={{
+                                          width: '54px',
+                                          height: '25px',
+                                          border: '1.5px solid #2563eb',
+                                          backgroundColor: '#ffffff',
+                                          borderRadius: '2px',
+                                          fontSize: '11.5px',
+                                          fontWeight: 700,
+                                          color: '#0f172a',
+                                          padding: '1px 2px'
+                                        }}
+                                        placeholder="0.00"
+                                        value={displayVal !== undefined && displayVal !== null ? displayVal : ''}
+                                        onChange={(e) => handleUpdateWidthDyedRate(group.articleName, group.fabricQuality, group.role, w, e.target.value)}
+                                        title={w ? `Dyed consumption for ${w} width` : 'Dyed consumption'}
+                                      />
+                                    ) : (
+                                      <div
+                                        key={w || `dyed_${wIdx}`}
+                                        className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                        style={{
+                                          minWidth: '68px',
+                                          height: '26px',
+                                          padding: '1px 6px',
+                                          fontSize: '12px',
+                                          fontWeight: 700,
+                                          color: '#0f172a',
+                                          backgroundColor: '#ffffff',
+                                          border: '1.5px solid #bfdbfe',
+                                          borderRadius: '2px'
+                                        }}
+                                      >
+                                        {displayVal !== undefined && displayVal !== null && displayVal !== '' && parseFloat(displayVal) > 0
+                                          ? parseFloat(displayVal).toFixed(2)
+                                          : '—'}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            )}
+
+                            {/* 6. SHRINK % (Rendered per selected width) */}
+                            {showShrinkColumn && isFirstRow && (
+                              <td
+                                rowSpan={group.rows.length}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  padding: '4px 6px',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => (
+                                    <div key={w || `shrink_${wIdx}`} className="d-flex justify-content-center">
+                                      {isDyedSourced ? (
+                                        <div style={{ height: '26px', display: 'flex', alignItems: 'center' }}>
+                                          <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
+                                        </div>
+                                      ) : (
+                                        <div
+                                          className="d-inline-flex align-items-center justify-content-center font-monospace fw-semibold"
+                                          style={{
+                                            minWidth: '46px',
+                                            height: '25px',
+                                            padding: '0 4px',
+                                            borderRadius: '2px',
+                                            backgroundColor: '#f8fafc',
+                                            color: '#334155',
+                                            border: '1px solid #cbd5e1',
+                                            fontSize: '11.5px'
+                                          }}
+                                        >
+                                          {group.shrinkPct ? `${group.shrinkPct}%` : '0%'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            )}
+
+                            {/* 7. GREIGE (M/PC) */}
+                            {showShrinkColumn && (
+                              <td
+                                style={{
+                                  padding: '4px 3px',
+                                  textAlign: 'center',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => {
+                                    if (isDyedSourced) {
+                                      return (
+                                        <div key={w || `greige_${wIdx}`} style={{ height: '25px', display: 'flex', alignItems: 'center' }}>
+                                          <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
+                                        </div>
+                                      );
+                                    }
+                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                                    const storedRate = widthDyedRates[rateKey];
+                                    const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                      ? parseFloat(storedRate)
+                                      : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                    const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                                    const wGreigePerPc = wDyedVal > 0 ? (wDyedVal * (1 + shrinkPct / 100)) : 0;
+
+                                    return (
+                                      <div
+                                        key={w || `greige_${wIdx}`}
+                                        className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                        style={{
+                                          minWidth: '50px',
+                                          height: '25px',
+                                          padding: '0 4px',
+                                          borderRadius: '2px',
+                                          backgroundColor: '#ffffff',
+                                          color: '#0f172a',
+                                          border: '1.5px solid #2563eb',
+                                          fontSize: '11.5px',
+                                          fontWeight: 700
+                                        }}
+                                        title={w ? `Greige per piece for ${w} width` : 'Greige per piece'}
+                                      >
+                                        {wGreigePerPc > 0 ? wGreigePerPc.toFixed(2) : '0.00'}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            )}
+
+                            {/* 8. PCS (Rendered per selected width) */}
+                            <td
+                              style={{
+                                padding: '4px 3px',
+                                textAlign: 'center',
+                                backgroundColor: '#ffffff'
                               }}
-                            />
+                            >
+                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                {widthsToRender.map((w, wIdx) => (
+                                  <div key={w || `pcs_${wIdx}`} className="d-flex justify-content-center align-items-center">
+                                    <div
+                                      className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                                      style={{
+                                        minWidth: '44px',
+                                        height: '25px',
+                                        padding: '0 4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: '#ffffff',
+                                        color: pcs > 0 ? '#0f172a' : '#94a3b8',
+                                        border: '1px solid #cbd5e1',
+                                        fontSize: '11.5px',
+                                        userSelect: 'none'
+                                      }}
+                                      title="Ordered pieces"
+                                    >
+                                      {pcs > 0 ? pcs : '0'}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+
+                            {/* 9. TOTAL DYED */}
+                            <td
+                              style={{
+                                padding: '4px 3px',
+                                textAlign: 'center',
+                                backgroundColor: '#ffffff'
+                              }}
+                            >
+                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                {widthsToRender.map((w, wIdx) => {
+                                  const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                                  const storedRate = widthDyedRates[rateKey];
+                                  const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                    ? parseFloat(storedRate)
+                                    : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                  const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                                  const wTotalDyed = (wDyedVal > 0 && pcs > 0) ? (wDyedVal * pcs) : 0;
+
+                                  return (
+                                    <div
+                                      key={w || `totdyed_${wIdx}`}
+                                      className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                      style={{
+                                        minWidth: '58px',
+                                        height: '25px',
+                                        padding: '0 4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: '#ffffff',
+                                        color: '#0f172a',
+                                        border: '1.5px solid #2563eb',
+                                        fontSize: '11.5px',
+                                        fontWeight: 700
+                                      }}
+                                      title={w ? `Total dyed for ${w} width` : 'Total dyed'}
+                                    >
+                                      {wTotalDyed > 0 ? `${wTotalDyed.toFixed(2)}m` : '0.00m'}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </td>
+
+                            {/* 10. TOTAL GREIGE */}
+                            {showShrinkColumn && (
+                              <td
+                                style={{
+                                  padding: '4px 3px',
+                                  textAlign: 'center',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => {
+                                    if (isDyedSourced) {
+                                      return (
+                                        <div key={w || `totgreige_${wIdx}`} style={{ height: '25px', display: 'flex', alignItems: 'center' }}>
+                                          <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
+                                        </div>
+                                      );
+                                    }
+                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                                    const storedRate = widthDyedRates[rateKey];
+                                    const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                      ? parseFloat(storedRate)
+                                      : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                    const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                                    const wGreigePerPc = wDyedVal > 0 ? (wDyedVal * (1 + shrinkPct / 100)) : 0;
+                                    const wTotalGreige = (wGreigePerPc > 0 && pcs > 0) ? (wGreigePerPc * pcs) : 0;
+
+                                    return (
+                                      <div
+                                        key={w || `totgreige_${wIdx}`}
+                                        className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                        style={{
+                                          minWidth: '58px',
+                                          height: '25px',
+                                          padding: '0 4px',
+                                          borderRadius: '2px',
+                                          backgroundColor: '#ffffff',
+                                          color: '#0f172a',
+                                          border: '1.5px solid #2563eb',
+                                          fontSize: '11.5px',
+                                          fontWeight: 700
+                                        }}
+                                        title={w ? `Total greige for ${w} width` : 'Total greige'}
+                                      >
+                                        {wTotalGreige > 0 ? `${wTotalGreige.toFixed(2)}m` : '0.00m'}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            )}
+
+                            {/* 10b-2. RATE (₹/m) — moved next to Total Greige */}
+                            {isFirstRow && (
+                              <td
+                                rowSpan={group.rows.length}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  textAlign: 'center',
+                                  padding: '4px 3px',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => {
+                                    const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
+                                    const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
+                                    const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                                    const parsedRate = parseFloat(rawRateVal);
+
+                                    return isConsumptionEditing ? (
+                                      <input
+                                        key={w || `rate_${wIdx}`}
+                                        type="number"
+                                        step="0.5"
+                                        min="0"
+                                        className="form-control form-control-sm text-center font-monospace no-spinner"
+                                        style={{
+                                          width: '46px',
+                                          height: '25px',
+                                          border: '1.5px solid #2563eb',
+                                          backgroundColor: '#ffffff',
+                                          borderRadius: '2px',
+                                          fontSize: '11.5px',
+                                          fontWeight: 700,
+                                          color: '#0f172a',
+                                          padding: '1px 2px'
+                                        }}
+                                        placeholder="0"
+                                        value={rawRateVal}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setCustomMarketRates((prev) => ({
+                                            ...prev,
+                                            [mRateKey]: val,
+                                            [fallbackMRateKey]: val
+                                          }));
+                                        }}
+                                        title={w ? `Rate per meter for ${w} width` : 'Rate per meter'}
+                                      />
+                                    ) : (
+                                      <div
+                                        key={w || `rate_${wIdx}`}
+                                        className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                        style={{
+                                          minWidth: '52px',
+                                          height: '26px',
+                                          padding: '1px 5px',
+                                          borderRadius: '2px',
+                                          backgroundColor: '#ffffff',
+                                          color: '#0f172a',
+                                          border: '1.5px solid #2563eb',
+                                          fontSize: '12px',
+                                          fontWeight: 700
+                                        }}
+                                      >
+                                        {!isNaN(parsedRate) && parsedRate > 0 ? `₹${parsedRate.toFixed(2)}` : '—'}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            )}
+
+                            {/* 10c. AMOUNT (₹) = Rate × Dyed Average */}
+                            <td
+                              style={{
+                                padding: '4px 3px',
+                                textAlign: 'center',
+                                backgroundColor: '#ffffff'
+                              }}
+                            >
+                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                {widthsToRender.map((w, wIdx) => {
+                                  const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
+                                  const storedRate = widthDyedRates[rateKey];
+                                  const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                    ? parseFloat(storedRate)
+                                    : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                  const wDyedVal = isNaN(wVal) ? 0 : wVal;
+
+                                  const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
+                                  const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
+                                  const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                                  const parsedRate = parseFloat(rawRateVal);
+                                  const amountCost = (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0)
+                                    ? (parsedRate * wDyedVal)
+                                    : 0;
+
+                                  return (
+                                    <div
+                                      key={w || `totcost_${wIdx}`}
+                                      className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                      style={{
+                                        minWidth: '66px',
+                                        height: '25px',
+                                        padding: '0 4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: amountCost > 0 ? '#f0fdf4' : '#ffffff',
+                                        color: amountCost > 0 ? '#166534' : '#64748b',
+                                        border: amountCost > 0 ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                                        fontSize: '11.5px',
+                                        fontWeight: 700
+                                      }}
+                                      title={w ? `Amount (Rate × Dyed Avg) for ${w} width` : 'Amount (Rate × Dyed Avg)'}
+                                    >
+                                      {amountCost > 0
+                                        ? `₹${amountCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                        : '₹0.00'}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </td>
+
+                            {/* 10. AMOUNT (₹) */}
+                          </tr>
+                        );
+                      });
+                    });
+                  })}
+
+                  {/* GRAND TOTAL ROW (Excel Style Summary) */}
+                  {consumptionRows.length > 0 && (
+                    <tr
+                      style={{
+                        borderTop: '2px solid #64748b',
+                        borderBottom: '2px solid #64748b',
+                        backgroundColor: '#f8fafc',
+                        fontWeight: 700
+                      }}
+                    >
+                      <td
+                        colSpan={2}
+                        className="text-uppercase text-dark ps-3 py-2 fw-bold"
+                        style={{ fontSize: '12px', letterSpacing: '0.04em' }}
+                      >
+                        <span>Total Garment Pieces</span>
+                      </td>
+                      <td className="text-center text-muted small py-2">—</td>
+                      <td className="text-center text-muted small py-2">—</td>
+                      <td className="text-center text-muted small py-2">—</td>
+                      {showShrinkColumn && (
+                        <td className="text-center text-muted small py-2">—</td>
+                      )}
+                      {showShrinkColumn && (
+                        <td className="text-center text-muted small py-2">—</td>
+                      )}
+                      <td className="text-center py-2">
+                        <div className="d-flex justify-content-center">
+                          <div
+                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                            style={{
+                              minWidth: '65px',
+                              height: '26px',
+                              padding: '0 6px',
+                              borderRadius: '2px',
+                              backgroundColor: '#ffffff',
+                              color: '#0f172a',
+                              border: '1px solid #cbd5e1',
+                              fontSize: '12.5px'
+                            }}
+                          >
+                            {(() => {
+                              if (order?.totalGarments && order.totalGarments > 0) return order.totalGarments;
+                              if (order?.totalPcs && order.totalPcs > 0) return order.totalPcs;
+                              if (order?.orderQuantity && order.orderQuantity > 0) return order.orderQuantity;
+                              const artColorMap = new Map();
+                              consumptionRows.forEach(r => {
+                                const key = `${r.articleName}___${r.colorName}`;
+                                const pcs = parseInt(r.pcs, 10) || 0;
+                                if (!artColorMap.has(key) || r.isMainFabric) {
+                                  artColorMap.set(key, pcs);
+                                }
+                              });
+                              let sum = 0;
+                              artColorMap.forEach(p => { sum += p; });
+                              return sum;
+                            })()} pcs
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-center py-2">
+                        <div className="d-flex justify-content-center">
+                          <div
+                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                            style={{
+                              minWidth: '75px',
+                              height: '26px',
+                              padding: '0 6px',
+                              borderRadius: '2px',
+                              backgroundColor: '#ffffff',
+                              color: '#0f172a',
+                              border: '1px solid #cbd5e1',
+                              fontSize: '12px'
+                            }}
+                          >
+                            {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0) > 0
+                              ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0).toFixed(2)}m`
+                              : '0.00m'}
+                          </div>
+                        </div>
+                      </td>
+                      {showShrinkColumn && (
+                        <td className="text-center py-2">
+                          <div className="d-flex justify-content-center">
+                            <div
+                              className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                              style={{
+                                minWidth: '75px',
+                                height: '26px',
+                                padding: '0 6px',
+                                borderRadius: '2px',
+                                backgroundColor: '#ffffff',
+                                color: '#0f172a',
+                                border: '1px solid #cbd5e1',
+                                fontSize: '12px'
+                              }}
+                            >
+                              {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0) > 0
+                                ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0).toFixed(2)}m`
+                                : '0.00m'}
+                            </div>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-end font-monospace fw-semibold">
-                          {rc.totalMetres.toFixed(1)}m
-                        </td>
-                        <td className={`py-2.5 px-3 text-end font-monospace fw-bold ${rc.isSelected ? 'text-dark' : 'text-secondary'}`}>
-                          {rc.totalCost > 0
-                            ? `₹${rc.totalCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                            : '₹0.00'}
-                        </td>
-                        <td
-                          className="py-2.5 px-3 text-end font-monospace fw-semibold"
-                          style={{ color: rc.isSelected ? '#2e37a4' : '#64748b' }}
-                        >
-                          {rc.costPerGarment > 0 ? `₹${rc.costPerGarment.toFixed(2)}` : '₹0.00'}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                      )}
+                      <td className="text-center text-muted small py-2">—</td>
+                      <td className="text-center py-2">
+                        <div className="d-flex justify-content-center">
+                          <div
+                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                            style={{
+                              minWidth: '84px',
+                              height: '26px',
+                              padding: '0 6px',
+                              borderRadius: '2px',
+                              backgroundColor: '#f0fdf4',
+                              color: '#166534',
+                              border: '1.5px solid #16a34a',
+                              fontSize: '12px'
+                            }}
+                          >
+                            {(() => {
+                              let amountSum = 0;
+                              articleSections.forEach((sec) => {
+                                (sec.fabricGroups || []).forEach((grp) => {
+                                  const wOptions = getFabricMasterWidths(grp.fabricQuality, grp.width);
+                                  const gWidths = getSelectedWidthsForGroup(grp, wOptions);
+                                  const poW = getPOWidthForGroup(grp, gWidths);
+                                  const targetW = poW || (gWidths.length > 0 ? gWidths[0] : (grp.width || ''));
+                                  const rateKey = `${grp.articleName}___${grp.fabricQuality || ''}___${grp.role || ''}___${targetW}`;
+                                  const storedRate = widthDyedRates[rateKey];
+                                  const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                    ? parseFloat(storedRate)
+                                    : ((grp.width === targetW && grp.dyedRate) ? parseFloat(grp.dyedRate) : (targetW === '' && grp.dyedRate ? parseFloat(grp.dyedRate) : 0));
+                                  const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                                  const mRateKey = `${grp.articleName}_${grp.fabricQuality || ''}_${targetW}`;
+                                  const fallbackMRateKey = `${grp.fabricQuality || ''}_${targetW}`;
+                                  const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                                  const parsedRate = parseFloat(rawRateVal);
+                                  if (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0) {
+                                    amountSum += (parsedRate * wDyedVal) * ((grp.rows || []).length || 1);
+                                  }
+                                });
+                              });
+                              return amountSum > 0
+                                ? `₹${amountSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                : '₹0.00';
+                            })()}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
-                <tfoot className="bg-light fw-bold">
-                  <tr>
-                    <td colSpan={5} className="py-2.5 px-3 text-dark">
-                      Total Order Procurement Cost (Active Selected Widths)
-                    </td>
-                    <td className="py-2.5 px-3 text-end font-monospace">{rateTotals.totalMetres.toFixed(1)}m</td>
-                    <td className="py-2.5 px-3 text-end font-monospace text-success fs-14">
-                      ₹{rateTotals.totalCost > 0 ? rateTotals.totalCost.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
-                    </td>
-                    <td className="py-2.5 px-3 text-end font-monospace text-primary">
-                      Avg ₹{rateTotals.totalCost > 0 && rateTotals.totalPcs > 0 ? (rateTotals.totalCost / rateTotals.totalPcs).toFixed(2) : '0.00'}/pc
-                    </td>
-                  </tr>
-                </tfoot>
               </table>
             </div>
+
+            {/* Bottom Actions Bar */}
+            <div
+              className="d-flex align-items-center justify-content-end gap-2.5 p-3 px-4 bg-white"
+              style={{ borderTop: '1px solid #cbd5e1' }}
+            >
+              {isConsumptionEditing ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
+                    style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
+                    onClick={() => {
+                      handleCancelConsumption();
+                      setIsConsumptionEditing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
+                    style={{
+                      backgroundColor: '#2563eb',
+                      borderColor: '#2563eb',
+                      borderWidth: '1px',
+                      borderStyle: 'solid',
+                      borderRadius: '4px',
+                      fontSize: '13px'
+                    }}
+                    onClick={handleSaveConsumption}
+                  >
+                    <i className="ti ti-device-floppy fs-5"></i>
+                    <span>Save</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                    style={{
+                      color: '#2563eb',
+                      borderColor: '#bfdbfe',
+                      backgroundColor: '#ffffff',
+                      borderWidth: '1px',
+                      borderStyle: 'solid',
+                      borderRadius: '4px',
+                      fontSize: '13px'
+                    }}
+                    onClick={() => setIsConsumptionEditing(true)}
+                    title="Edit Fabric Colour & Consumption"
+                  >
+                    <i className="ti ti-edit fs-5"></i>
+                    <span>Edit</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Total Fabric Required Summary (Details-wise: Fabric Quality, Article, Process, Colour, Greige & Dyed) */}
+            {(() => {
+              const detailRows = [];
+              (consumptionRows || []).forEach(r => {
+                const qName = (r.fabricQuality || '').trim();
+                const pcs = parseInt(r.pcs, 10) || 0;
+                if (!qName || pcs <= 0) return;
+                const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
+                if (dyedRate <= 0) return;
+                const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
+                const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
+                const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
+                const isDyed = artSourcing.includes('dyed');
+                const shrink = isDyed ? 0 : getFabricMasterShrinkage(qName);
+                const greigeRate = isDyed ? 0 : (dyedRate * (1 + shrink / 100));
+                const totalDyed = dyedRate * pcs;
+                const totalGreige = isDyed ? 0 : (greigeRate * pcs);
+
+                const artMatch = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (r.articleName || '').trim().toLowerCase());
+                const fabMatch = (artMatch?.fabrics || []).find(f =>
+                  ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === qName.toLowerCase()) &&
+                  (!r.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (r.role || '').trim().toLowerCase())
+                ) || (artMatch?.fabrics || [])[0];
+                const resolvedProcess = r.process || fabMatch?.process || '';
+
+                detailRows.push({
+                  quality: qName,
+                  articleName: r.articleName || '—',
+                  role: r.role || '',
+                  process: resolvedProcess,
+                  colorName: r.colorName || '—',
+                  colorHex: r.colorHex,
+                  pcs,
+                  totalGreige,
+                  totalDyed
+                });
+              });
+              if (detailRows.length === 0) return null;
+              const grandGreige = detailRows.reduce((s, x) => s + x.totalGreige, 0);
+              const grandDyed = detailRows.reduce((s, x) => s + x.totalDyed, 0);
+              return (
+                <div className="p-3 px-4 border-top bg-light" style={{ borderColor: '#e2e8f0' }}>
+                  <div className="mb-2">
+                    <h6 className="fw-bold text-dark mb-0 fs-14">Total Fabric Required</h6>
+                    <small className="text-muted fs-11">Detailed Greige &amp; Dyed meters by fabric quality, article, process &amp; colour</small>
+                  </div>
+                  <div className="table-responsive rounded-3 border bg-white">
+                    <table className="table table-sm align-middle mb-0 fs-12">
+                      <thead className="table-light">
+                        <tr>
+                          <th className="py-2 px-3">Fabric Quality</th>
+                          <th className="py-2 px-3">Article</th>
+                          <th className="py-2 px-3">Process</th>
+                          <th className="py-2 px-3">Colour</th>
+                          <th className="py-2 px-3 text-end">Greige (mts)</th>
+                          <th className="py-2 px-3 text-end">Dyed (mts)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detailRows.map((sr, sIdx) => {
+                          const bgHex = resolveFabricColorHex(sr.colorName, sr.colorHex);
+                          const isLight = isLightHexColor(bgHex);
+                          return (
+                            <tr key={sIdx}>
+                              <td className="px-3 fw-bold text-dark">
+                                {sr.quality}
+                                {sr.role && (
+                                  <span className="ms-1.5 badge bg-light text-secondary border" style={{ fontSize: '10px' }}>
+                                    {autoCapitalizeWords(sr.role)}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 fw-semibold text-dark">{sr.articleName}</td>
+                              <td className="px-3">
+                                {sr.process ? (
+                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle">{sr.process}</span>
+                                ) : '—'}
+                              </td>
+                              <td className="px-3">
+                                <span
+                                  className="d-inline-flex align-items-center justify-content-center fw-semibold px-2 py-0.5 rounded-2"
+                                  style={{
+                                    backgroundColor: bgHex,
+                                    color: isLight ? '#0f172a' : '#ffffff',
+                                    border: isLight ? '1px solid #cbd5e1' : '1px solid transparent',
+                                    fontSize: '11.5px',
+                                    whiteSpace: 'nowrap',
+                                    minWidth: '64px'
+                                  }}
+                                >
+                                  {sr.colorName}
+                                </span>
+                              </td>
+                              <td className="px-3 text-end font-monospace fw-bold">{sr.totalGreige > 0 ? `${sr.totalGreige.toFixed(2)} mts` : '—'}</td>
+                              <td className="px-3 text-end font-monospace fw-bold text-primary">{sr.totalDyed.toFixed(2)} mts</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="table-light fw-bold">
+                        <tr>
+                          <td colSpan={4} className="px-3 py-2 text-dark">TOTAL FABRIC REQUIRED</td>
+                          <td className="px-3 py-2 text-end font-monospace">{grandGreige > 0 ? `${grandGreige.toFixed(2)} mts` : '—'}</td>
+                          <td className="px-3 py-2 text-end font-monospace text-primary">{grandDyed.toFixed(2)} mts</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Section 8 Intelligent Costing & Rate Calculation Breakdown */}
+            {showRateCalculation && (
+              <div className="p-4 border-top" style={{ backgroundColor: '#f8fafc' }}>
+                <div className="d-flex align-items-center justify-content-between mb-3">
+                  <div className="d-flex align-items-center gap-2">
+                    <span className="badge bg-primary-subtle text-primary p-2 rounded-2">
+                      <i className="ti ti-chart-arrows fs-5"></i>
+                    </span>
+                    <div>
+                      <h6 className="fw-bold text-dark mb-0 fs-15">Fabric Rate Calculation &amp; Procurement Costing</h6>
+                      <small className="text-muted">Market Rate, Fabric Cost per Garment &amp; Margin Optimization Engine</small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-close"
+                    onClick={() => setShowRateCalculation(false)}
+                    title="Close breakdown"
+                  ></button>
+                </div>
+
+                {/* Rates table with ALL width calculations */}
+                <div className="table-responsive rounded-3 border bg-white mb-3 shadow-2xs">
+                  <table className="table table-sm align-middle mb-0" style={{ fontSize: '13px' }}>
+                    <thead className="bg-light">
+                      <tr>
+                        <th className="py-2.5 px-3">Article</th>
+                        <th className="py-2.5 px-3">Fabric Quality</th>
+                        <th className="py-2.5 px-3 text-center">Width</th>
+                        <th className="py-2.5 px-3 text-center">Sourcing Path</th>
+                        <th className="py-2.5 px-3 text-end">Market Rate (₹/m)</th>
+                        <th className="py-2.5 px-3 text-end">Total Metres</th>
+                        <th className="py-2.5 px-3 text-end">Est. Fabric Cost</th>
+                        <th className="py-2.5 px-3 text-end">Cost / Garment</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rateCalculations.map((rc, idx) => {
+                        const isNewArticle = idx > 0 && rateCalculations[idx - 1].articleName !== rc.articleName;
+                        const isFirstInArticle = idx === 0 || isNewArticle;
+
+                        return (
+                          <tr
+                            key={idx}
+                            style={{
+                              backgroundColor: rc.isSelected ? '#ffffff' : '#fcfcfd',
+                              borderTop: isNewArticle ? '2px solid #cbd5e1' : undefined
+                            }}
+                          >
+                            <td className="py-2.5 px-3 fw-bold text-dark" style={{ width: '130px' }}>
+                              <span className="me-1.5">{rc.articleIcon}</span>
+                              <span>{rc.articleName}</span>
+                            </td>
+                            <td className="py-2.5 px-3 fw-semibold text-dark">
+                              <span>{rc.fabricName}</span>
+                              {rc.role && (
+                                <span className="badge bg-light text-muted border ms-1.5" style={{ fontSize: '10px' }}>
+                                  {rc.role}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="d-inline-flex align-items-center gap-1.5">
+                                <span className="fw-bold font-monospace">{rc.width}</span>
+                                {rc.isSelected ? (
+                                  <span
+                                    className="badge rounded-pill fw-semibold px-2 py-0.5 text-white shadow-2xs"
+                                    style={{ backgroundColor: '#2e37a4', fontSize: '10px' }}
+                                  >
+                                    Selected
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="badge rounded-pill fw-medium px-2 py-0.5 bg-light text-muted border"
+                                    style={{ fontSize: '10px' }}
+                                  >
+                                    Alternative
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <span className={`badge ${rc.isDyed ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'} px-2 py-1`}>
+                                {rc.isDyed ? 'Dyed / Stock' : 'Greige + Dyeing'}
+                              </span>
+                            </td>
+                            <td className="py-1.5 px-2 text-end" style={{ width: '145px' }}>
+                              <div
+                                className="input-group input-group-sm ms-auto rounded-2 overflow-hidden shadow-2xs"
+                                style={{
+                                  maxWidth: '135px',
+                                  border: '1.5px solid #cbd5e1',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <span
+                                  className="input-group-text px-2 py-0 bg-light text-dark fw-bold border-0"
+                                  style={{ fontSize: '12.5px', color: '#334155' }}
+                                >
+                                  ₹
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="0"
+                                  className="form-control form-control-sm text-end fw-bold font-monospace bg-white border-0 ps-1 pe-2 shadow-none"
+                                  style={{ fontSize: '13px', height: '32px', color: '#0f172a' }}
+                                  placeholder="0.00"
+                                  value={customMarketRates[rc.rateKey] ?? customMarketRates[`${rc.fabricName}_${rc.width}`] ?? ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setCustomMarketRates(prev => ({
+                                      ...prev,
+                                      [rc.rateKey]: val,
+                                      [`${rc.fabricName}_${rc.width}`]: val
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-end font-monospace fw-semibold">
+                              {rc.totalMetres.toFixed(1)}m
+                            </td>
+                            <td className={`py-2.5 px-3 text-end font-monospace fw-bold ${rc.isSelected ? 'text-dark' : 'text-secondary'}`}>
+                              {rc.totalCost > 0
+                                ? `₹${rc.totalCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                : '₹0.00'}
+                            </td>
+                            <td
+                              className="py-2.5 px-3 text-end font-monospace fw-semibold"
+                              style={{ color: rc.isSelected ? '#2e37a4' : '#64748b' }}
+                            >
+                              {rc.costPerGarment > 0 ? `₹${rc.costPerGarment.toFixed(2)}` : '₹0.00'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="bg-light fw-bold">
+                      <tr>
+                        <td colSpan={5} className="py-2.5 px-3 text-dark">
+                          Total Order Procurement Cost (Active Selected Widths)
+                        </td>
+                        <td className="py-2.5 px-3 text-end font-monospace">{rateTotals.totalMetres.toFixed(1)}m</td>
+                        <td className="py-2.5 px-3 text-end font-monospace text-success fs-14">
+                          ₹{rateTotals.totalCost > 0 ? rateTotals.totalCost.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+                        </td>
+                        <td className="py-2.5 px-3 text-end font-monospace text-primary">
+                          Avg ₹{rateTotals.totalCost > 0 && rateTotals.totalPcs > 0 ? (rateTotals.totalCost / rateTotals.totalPcs).toFixed(2) : '0.00'}/pc
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
 
 
-      {/* =========================================================================
+          {/* =========================================================================
        * 11. ACCESSORIES BOM CARD
        * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 bg-white"
-        style={{
-          border: '1px solid #e2e8f0',
-          padding: '24px',
-          marginBottom: '24px',
-          borderRadius: '14px',
-          backgroundColor: '#ffffff'
-        }}
-      >
-        {/* Header with Theme Diamond Icon */}
-        <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: '14px', marginBottom: '20px' }}>
-          <div className="d-flex align-items-center" style={{ gap: '14px' }}>
-            <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-sm flex-shrink-0"
-              style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#2e37a4', borderRadius: '10px' }}
-            >
-              <i className="ti ti-diamond" style={{ fontSize: '18px', lineHeight: 1 }}></i>
-            </div>
-            <div>
-              <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
-                Accessories BOM &mdash; {bomCustomerName}
-              </h6>
-              <div className="text-muted small" style={{ fontSize: '12px', marginTop: '2px' }}>
-                Select accessories for each article
-              </div>
-            </div>
-          </div>
-
-          {/* Customer selector pills if order has multiple customers */}
-          {order?.customerOrders && order.customerOrders.length > 1 && (
-            <div className="d-flex align-items-center gap-1.5">
-              {order.customerOrders.map((co, cIdx) => (
-                <button
-                  key={cIdx}
-                  type="button"
-                  className="btn btn-xs rounded-2 fw-semibold px-2.5 py-1"
-                  style={{
-                    fontSize: '11.5px',
-                    backgroundColor: bomCustomerName === co.customerName ? '#2e37a4' : '#f8fafc',
-                    color: bomCustomerName === co.customerName ? '#ffffff' : '#475569',
-                    border: '1px solid',
-                    borderColor: bomCustomerName === co.customerName ? '#2e37a4' : '#e2e8f0'
-                  }}
-                  onClick={() => setSelectedBomCustomer(co.customerName)}
+          <div
+            className="card border-0 shadow-sm rounded-4 bg-white"
+            style={{
+              border: '1px solid #e2e8f0',
+              padding: '24px',
+              marginBottom: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#ffffff'
+            }}
+          >
+            {/* Header with Theme Diamond Icon */}
+            <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: '14px', marginBottom: '20px' }}>
+              <div className="d-flex align-items-center" style={{ gap: '14px' }}>
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-sm flex-shrink-0"
+                  style={{ width: '38px', height: '38px', minWidth: '38px', backgroundColor: '#2e37a4', borderRadius: '10px' }}
                 >
-                  {co.customerName}
-                </button>
-              ))}
+                  <i className="ti ti-diamond" style={{ fontSize: '18px', lineHeight: 1 }}></i>
+                </div>
+                <div>
+                  <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>
+                    Accessories BOM &mdash; {bomCustomerName}
+                  </h6>
+                  <div className="text-muted small" style={{ fontSize: '12px', marginTop: '2px' }}>
+                    Select accessories for each article
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer selector pills if order has multiple customers */}
+              {order?.customerOrders && order.customerOrders.length > 1 && (
+                <div className="d-flex align-items-center gap-1.5">
+                  {order.customerOrders.map((co, cIdx) => (
+                    <button
+                      key={cIdx}
+                      type="button"
+                      className="btn btn-xs rounded-2 fw-semibold px-2.5 py-1"
+                      style={{
+                        fontSize: '11.5px',
+                        backgroundColor: bomCustomerName === co.customerName ? '#2e37a4' : '#f8fafc',
+                        color: bomCustomerName === co.customerName ? '#ffffff' : '#475569',
+                        border: '1px solid',
+                        borderColor: bomCustomerName === co.customerName ? '#2e37a4' : '#e2e8f0'
+                      }}
+                      onClick={() => setSelectedBomCustomer(co.customerName)}
+                    >
+                      {co.customerName}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* 1. Category Buttons Grid (Multi-Select Enabled) */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
-            gap: '12px',
-            marginBottom: '24px'
-          }}
-        >
-          {ACCESSORY_CATEGORIES.map((cat) => {
-            const isActive = selectedCategories.some(cid => matchesCategory(cid, cat.id));
+            {/* 1. Category Buttons Grid (Multi-Select Enabled) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+                gap: '12px',
+                marginBottom: '24px'
+              }}
+            >
+              {ACCESSORY_CATEGORIES.map((cat) => {
+                const isActive = selectedCategories.some(cid => matchesCategory(cid, cat.id));
 
-            return (
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs position-relative ${isActive ? 'fw-bold' : ''}`}
+                    style={{
+                      width: '100%',
+                      height: '76px',
+                      backgroundColor: isActive ? '#eef2ff' : '#ffffff',
+                      borderColor: isActive ? '#2e37a4' : '#e2e8f0',
+                      borderWidth: isActive ? '2px' : '1px',
+                      borderStyle: 'solid',
+                      color: isActive ? '#2e37a4' : '#475569',
+                      boxShadow: isActive ? '0 2px 8px rgba(46, 55, 164, 0.15)' : 'none',
+                      cursor: 'pointer'
+                    }}
+                    onClick={() => {
+                      setSelectedCategories(prev => {
+                        const already = prev.some(cid => matchesCategory(cid, cat.id));
+                        const next = already
+                          ? prev.filter(cid => !matchesCategory(cid, cat.id))
+                          : [...prev, cat.id];
+                        setActiveCategory(next.length > 0 ? next[next.length - 1] : '');
+                        return next;
+                      });
+                    }}
+                  >
+                    {isActive && (
+                      <span
+                        className="position-absolute d-inline-flex align-items-center justify-content-center rounded-circle"
+                        style={{
+                          top: '5px',
+                          right: '5px',
+                          width: '16px',
+                          height: '16px',
+                          backgroundColor: '#2e37a4',
+                          color: '#ffffff',
+                          fontSize: '10px'
+                        }}
+                      >
+                        <i className="ti ti-check"></i>
+                      </span>
+                    )}
+                    <div
+                      className="rounded-circle d-flex align-items-center justify-content-center mb-1"
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        backgroundColor: isActive ? '#2e37a4' : cat.bgColor,
+                        color: isActive ? '#ffffff' : cat.iconColor
+                      }}
+                    >
+                      <i className={cat.icon} style={{ fontSize: '14px' }}></i>
+                    </div>
+                    <span style={{ fontSize: '12px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', maxWidth: '100%' }}>
+                      {cat.name}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* + New Accessory Master Quick Link */}
               <button
-                key={cat.id}
                 type="button"
-                className={`btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs position-relative ${isActive ? 'fw-bold' : ''}`}
+                className="btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs"
                 style={{
                   width: '100%',
                   height: '76px',
-                  backgroundColor: isActive ? '#eef2ff' : '#ffffff',
-                  borderColor: isActive ? '#2e37a4' : '#e2e8f0',
-                  borderWidth: isActive ? '2px' : '1px',
-                  borderStyle: 'solid',
-                  color: isActive ? '#2e37a4' : '#475569',
-                  boxShadow: isActive ? '0 2px 8px rgba(46, 55, 164, 0.15)' : 'none',
+                  backgroundColor: '#f8fafc',
+                  borderColor: '#2e37a4',
+                  borderWidth: '1.5px',
+                  borderStyle: 'dashed',
+                  color: '#2e37a4',
                   cursor: 'pointer'
                 }}
-                onClick={() => {
-                  setSelectedCategories(prev => {
-                    const already = prev.some(cid => matchesCategory(cid, cat.id));
-                    const next = already
-                      ? prev.filter(cid => !matchesCategory(cid, cat.id))
-                      : [...prev, cat.id];
-                    setActiveCategory(next.length > 0 ? next[next.length - 1] : '');
-                    return next;
-                  });
-                }}
+                onClick={() => setShowNewAccessoryModal(true)}
+                title="Add new accessory directly to Accessories Master"
               >
-                {isActive && (
-                  <span
-                    className="position-absolute d-inline-flex align-items-center justify-content-center rounded-circle"
-                    style={{
-                      top: '5px',
-                      right: '5px',
-                      width: '16px',
-                      height: '16px',
-                      backgroundColor: '#2e37a4',
-                      color: '#ffffff',
-                      fontSize: '10px'
-                    }}
-                  >
-                    <i className="ti ti-check"></i>
-                  </span>
-                )}
                 <div
                   className="rounded-circle d-flex align-items-center justify-content-center mb-1"
                   style={{
                     width: '28px',
                     height: '28px',
-                    backgroundColor: isActive ? '#2e37a4' : cat.bgColor,
-                    color: isActive ? '#ffffff' : cat.iconColor
+                    backgroundColor: '#eef2ff',
+                    color: '#2e37a4'
                   }}
                 >
-                  <i className={cat.icon} style={{ fontSize: '14px' }}></i>
+                  <i className="ti ti-plus" style={{ fontSize: '15px' }}></i>
                 </div>
-                <span style={{ fontSize: '12px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', maxWidth: '100%' }}>
-                  {cat.name}
+                <span style={{ fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  + New
                 </span>
               </button>
-            );
-          })}
-
-          {/* + New Accessory Master Quick Link */}
-          <button
-            type="button"
-            className="btn rounded-3 d-flex flex-column align-items-center justify-content-center p-2 transition-all shadow-xs"
-            style={{
-              width: '100%',
-              height: '76px',
-              backgroundColor: '#f8fafc',
-              borderColor: '#2e37a4',
-              borderWidth: '1.5px',
-              borderStyle: 'dashed',
-              color: '#2e37a4',
-              cursor: 'pointer'
-            }}
-            onClick={() => setShowNewAccessoryModal(true)}
-            title="Add new accessory directly to Accessories Master"
-          >
-            <div
-              className="rounded-circle d-flex align-items-center justify-content-center mb-1"
-              style={{
-                width: '28px',
-                height: '28px',
-                backgroundColor: '#eef2ff',
-                color: '#2e37a4'
-              }}
-            >
-              <i className="ti ti-plus" style={{ fontSize: '15px' }}></i>
             </div>
-            <span style={{ fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-              + New
-            </span>
-          </button>
-        </div>
 
-        {/* 2. Active Categories Action Bar & Quick Varieties (Multi-Select) */}
-        {activeCategoryObjs.length > 0 ? (
-          <div className="position-relative mb-4">
-            {activeCategoryObjs.map((catObj) => (
-              <div key={catObj.id} className="mb-3">
-                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 mt-2">
-                  <div className="d-flex align-items-center gap-2">
-                    <div
-                      className="rounded-circle d-flex align-items-center justify-content-center"
-                      style={{ width: '26px', height: '26px', minWidth: '26px', backgroundColor: '#eef2ff', color: '#2563eb' }}
-                    >
-                      <i className={catObj.icon} style={{ fontSize: '14px' }}></i>
-                    </div>
-                    <span className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
-                      {catObj.name}
-                    </span>
-                    <span className="text-muted" style={{ fontSize: '12.5px' }}>
-                      {(catObj?.varieties?.length > 0) ? '— click a variety to add:' : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="position-relative d-flex flex-wrap align-items-center" style={{ gap: '8px' }}>
-                  {(catObj?.varieties || []).length === 0 ? (
-                    <div className="text-muted small py-2 px-3 rounded-3 d-flex align-items-center gap-2" style={{ backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '13px' }}>
-                      <i className="ti ti-info-circle text-primary" style={{ fontSize: '16px' }}></i>
-                      <span>No accessories added in <strong>{catObj?.name} Master</strong> yet. Add items in Accessories Master to select them here.</span>
-                    </div>
-                  ) : (
-                    (catObj?.varieties || []).map((v, vIdx) => (
-                      <button
-                        key={vIdx}
-                        type="button"
-                        className="btn btn-sm d-inline-flex align-items-center gap-1.5 rounded-pill shadow-xs transition-all"
-                        style={{
-                          fontSize: '12.5px',
-                          fontWeight: 600,
-                          padding: '5px 14px',
-                          backgroundColor: '#ffffff',
-                          borderColor: '#bfdbfe',
-                          borderWidth: '1.5px',
-                          borderStyle: 'solid',
-                          color: '#2563eb',
-                          cursor: 'pointer'
-                        }}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const containerRect = e.currentTarget.closest('.position-relative')?.parentElement?.getBoundingClientRect() || e.currentTarget.parentElement.getBoundingClientRect();
-                          setPopoverState({
-                            catId: catObj.id,
-                            varName: v.name,
-                            count: '1',
-                            x: rect.left - containerRect.left,
-                            y: rect.bottom - containerRect.top + 6
-                          });
-                        }}
-                        title={`Add ${v.name}`}
-                      >
-                        <i className="ti ti-plus" style={{ fontSize: '12px', fontWeight: 'bold' }}></i>
-                        <span>{v.name}</span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-            ))}
-
-              {/* How many to add? Popover */}
-              {popoverState && (
-                <div
-                  className="position-absolute bg-white rounded-3 shadow-lg p-3"
-                  style={{
-                    zIndex: 1050,
-                    width: '230px',
-                    top: `${popoverState.y}px`,
-                    left: `${Math.max(0, popoverState.x)}px`,
-                    border: '1.5px solid #cbd5e1',
-                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)'
-                  }}
-                >
-                  <div className="fw-bold text-dark small mb-2 text-center" style={{ fontSize: '13px' }}>
-                    How many to add?
-                  </div>
-                  <div className="mb-2">
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      autoFocus
-                      className="form-control form-control-sm text-center fw-bold"
-                      style={{ fontSize: '13px', borderRadius: '6px' }}
-                      placeholder="Type qty & press Enter"
-                      value={popoverState.count ?? '1'}
-                      onChange={(e) => setPopoverState(prev => ({ ...prev, count: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          const qty = Math.max(1, parseInt(popoverState.count, 10) || 1);
-                          handleAddMultipleAccessories(popoverState.catId, popoverState.varName, qty);
-                          setPopoverState(null);
-                        } else if (e.key === 'Escape') {
-                          setPopoverState(null);
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-link text-muted p-0 text-decoration-none"
-                      style={{ fontSize: '12px' }}
-                      onClick={() => setPopoverState(null)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-          </div>
-        ) : (
-          <div className="text-muted small py-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-4" style={{ backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '12.5px' }}>
-            <i className="ti ti-hand-click text-primary" style={{ fontSize: '15px' }}></i>
-            <span>Click one or more categories above (e.g. <strong>Buttons, Lace, Tassels, Thread</strong>) to select and configure varieties.</span>
-          </div>
-        )}
-
-        {/* 4. Configured Accessories List or Empty State */}
-        {(() => {
-          let categoryItems = [...addedAccessories];
-
-          if (selectedCategories.length > 0) {
-            categoryItems = categoryItems.filter(item =>
-              selectedCategories.some(cid => matchesCategory(item.category, cid))
-            );
-          }
-
-          if (accessorySearchQuery && accessorySearchQuery.trim()) {
-            const q = accessorySearchQuery.toLowerCase().trim();
-            categoryItems = categoryItems.filter(item =>
-              (item.varietyName && item.varietyName.toLowerCase().includes(q)) ||
-              (item.category && item.category.toLowerCase().includes(q)) ||
-              (item.placement && item.placement.toLowerCase().includes(q))
-            );
-          }
-
-          if (categoryItems.length === 0) {
-            return (
-              <div
-                className="rounded-3 p-4 text-center my-3"
-                style={{
-                  border: '1.5px dashed #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  color: '#64748b'
-                }}
-              >
-                <div className="small fw-medium">
-                  {activeCategoryObj
-                    ? `No ${activeCategoryObj.name} configured for ${selectedBomArticle} yet. Click a variety above to add for ${selectedBomArticle}.`
-                    : `No accessories configured for ${selectedBomArticle} yet. Click a category above (e.g. Buttons, Lace, Tassels) to add.`}
-                </div>
-              </div>
-            );
-          }
-
-          return (
-            <div className="d-flex flex-column gap-3 mb-4">
-              {categoryItems.map((item) => {
-                const isEditing = Boolean(editingAccessoryIds[item.id]);
-                const selectedArticles = getCardSelectedArticles(item);
-
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-white shadow-xs"
-                    style={{
-                      border: isEditing ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
-                      borderRadius: '12px',
-                      padding: '18px 20px',
-                      backgroundColor: '#ffffff',
-                      marginBottom: '20px',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    {/* Header with Title */}
-                    <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: '12px', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #f1f5f9' }}>
+            {/* 2. Active Categories Action Bar & Quick Varieties (Multi-Select) */}
+            {activeCategoryObjs.length > 0 ? (
+              <div className="position-relative mb-4">
+                {activeCategoryObjs.map((catObj) => (
+                  <div key={catObj.id} className="mb-3">
+                    <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 mt-2">
                       <div className="d-flex align-items-center gap-2">
-                        <span className="fw-bold text-dark" style={{ fontSize: '15px' }}>
-                          {item.varietyName || item.category || 'Accessory'}
-                        </span>
-                        <span
-                          className="badge rounded-pill px-2.5 py-0.5 fw-bold"
-                          style={{ fontSize: '11px', backgroundColor: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}
+                        <div
+                          className="rounded-circle d-flex align-items-center justify-content-center"
+                          style={{ width: '26px', height: '26px', minWidth: '26px', backgroundColor: '#eef2ff', color: '#2563eb' }}
                         >
-                          #{item.configIndex || item.instanceNum || 1}
+                          <i className={catObj.icon} style={{ fontSize: '14px' }}></i>
+                        </div>
+                        <span className="fw-bold text-dark" style={{ fontSize: '14.5px' }}>
+                          {catObj.name}
                         </span>
-                        <span className="badge rounded-2 px-2 py-0.5 fw-semibold" style={{ fontSize: '11.5px', backgroundColor: '#f8fafc', color: '#475569', border: '1px solid #e2e8f0' }}>
-                          {item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'Meter' : 'Piece')}
+                        <span className="text-muted" style={{ fontSize: '12.5px' }}>
+                          {(catObj?.varieties?.length > 0) ? '— click a variety to add:' : ''}
                         </span>
-                        {item.category && item.varietyName && item.category.toLowerCase() !== item.varietyName.toLowerCase() && (
-                          <span className="text-muted" style={{ fontSize: '12px' }}>
-                            ({item.category})
-                          </span>
-                        )}
                       </div>
                     </div>
 
-                    {/* Article Selector Toggle Pills inside card */}
-                    <div className="d-flex align-items-center flex-wrap gap-2 mb-3">
-                      <span className="text-muted fw-semibold me-1" style={{ fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Apply to:
-                      </span>
-                      {orderArticles.map((art) => {
-                        const isSelected = selectedArticles.some(a => a.toLowerCase() === (art.name || '').toLowerCase());
-                        const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || '');
-                        return (
+                    <div className="position-relative d-flex flex-wrap align-items-center" style={{ gap: '8px' }}>
+                      {(catObj?.varieties || []).length === 0 ? (
+                        <div className="text-muted small py-2 px-3 rounded-3 d-flex align-items-center gap-2" style={{ backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '13px' }}>
+                          <i className="ti ti-info-circle text-primary" style={{ fontSize: '16px' }}></i>
+                          <span>No accessories added in <strong>{catObj?.name} Master</strong> yet. Add items in Accessories Master to select them here.</span>
+                        </div>
+                      ) : (
+                        (catObj?.varieties || []).map((v, vIdx) => (
                           <button
-                            key={art.name}
+                            key={vIdx}
                             type="button"
-                            className="btn btn-sm d-inline-flex align-items-center gap-1.5 px-3 py-1 rounded-pill fw-semibold transition-all"
+                            className="btn btn-sm d-inline-flex align-items-center gap-1.5 rounded-pill shadow-xs transition-all"
                             style={{
-                              fontSize: '12px',
-                              backgroundColor: isSelected ? '#2563eb' : '#ffffff',
-                              color: isSelected ? '#ffffff' : '#475569',
-                              border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                              boxShadow: isSelected ? '0 1px 3px rgba(37, 99, 235, 0.2)' : 'none',
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              padding: '5px 14px',
+                              backgroundColor: '#ffffff',
+                              borderColor: '#bfdbfe',
+                              borderWidth: '1.5px',
+                              borderStyle: 'solid',
+                              color: '#2563eb',
                               cursor: 'pointer'
                             }}
-                            onClick={() => {
-                              handleToggleCardArticle(item.id, art.name);
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const containerRect = e.currentTarget.closest('.position-relative')?.parentElement?.getBoundingClientRect() || e.currentTarget.parentElement.getBoundingClientRect();
+                              setPopoverState({
+                                catId: catObj.id,
+                                varName: v.name,
+                                count: '1',
+                                x: rect.left - containerRect.left,
+                                y: rect.bottom - containerRect.top + 6
+                              });
                             }}
-                            title={isSelected ? `Click to remove ${art.name}` : `Click to include ${art.name}`}
+                            title={`Add ${v.name}`}
                           >
-                            <span>{art.icon || (isBottom ? '👖' : '👘')}</span>
-                            <span>{art.name}</span>
-                            <i className={isSelected ? "ti ti-check" : "ti ti-plus"} style={{ fontSize: '11px', fontWeight: 'bold' }}></i>
+                            <i className="ti ti-plus" style={{ fontSize: '12px', fontWeight: 'bold' }}></i>
+                            <span>{v.name}</span>
                           </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Category-Specific Table Layout */}
-                    <div>
-                      {(() => {
-                        const itemCatObj = ACCESSORY_CATEGORIES.find(c => matchesCategory(c.id, item.category)) || activeCategoryObj || ACCESSORY_CATEGORIES[0];
-                        return renderCategoryCardTable(itemCatObj, item, selectedArticles, isEditing);
-                      })()}
-                    </div>
-
-                    {/* Card Bottom Actions: Edit/Save & Delete (Neatly at bottom right) */}
-                    <div className="d-flex align-items-center justify-content-end gap-2 mt-3 pt-2.5" style={{ borderTop: '1px solid #f1f5f9' }}>
-                      {isEditing ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm text-white rounded-2 px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
-                          style={{ backgroundColor: '#2563eb', borderColor: '#2563eb', fontSize: '12.5px' }}
-                          onClick={() => handleSaveItem(item)}
-                        >
-                          <i className="ti ti-device-floppy" style={{ fontSize: '15px' }}></i>
-                          <span>Save</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-sm rounded-2 px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs transition-all"
-                          style={{ color: '#2563eb', borderColor: '#bfdbfe', backgroundColor: '#eff6ff', fontSize: '12.5px' }}
-                          onClick={() => setEditingAccessoryIds(prev => ({ ...prev, [item.id]: true }))}
-                          title="Edit Accessory"
-                        >
-                          <i className="ti ti-edit" style={{ fontSize: '14px' }}></i>
-                          <span>Edit</span>
-                        </button>
+                        ))
                       )}
+                    </div>
+                  </div>
+                ))}
+
+                {/* How many to add? Popover */}
+                {popoverState && (
+                  <div
+                    className="position-absolute bg-white rounded-3 shadow-lg p-3"
+                    style={{
+                      zIndex: 1050,
+                      width: '230px',
+                      top: `${popoverState.y}px`,
+                      left: `${Math.max(0, popoverState.x)}px`,
+                      border: '1.5px solid #cbd5e1',
+                      boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)'
+                    }}
+                  >
+                    <div className="fw-bold text-dark small mb-2 text-center" style={{ fontSize: '13px' }}>
+                      How many to add?
+                    </div>
+                    <div className="mb-2">
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        autoFocus
+                        className="form-control form-control-sm text-center fw-bold"
+                        style={{ fontSize: '13px', borderRadius: '6px' }}
+                        placeholder="Type qty & press Enter"
+                        value={popoverState.count ?? '1'}
+                        onChange={(e) => setPopoverState(prev => ({ ...prev, count: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const qty = Math.max(1, parseInt(popoverState.count, 10) || 1);
+                            handleAddMultipleAccessories(popoverState.catId, popoverState.varName, qty);
+                            setPopoverState(null);
+                          } else if (e.key === 'Escape') {
+                            setPopoverState(null);
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="text-center">
                       <button
                         type="button"
-                        className="btn btn-link text-danger p-1 text-decoration-none"
-                        onClick={() => handleDeleteItem(item.id)}
-                        title="Delete accessory"
+                        className="btn btn-sm btn-link text-muted p-0 text-decoration-none"
+                        style={{ fontSize: '12px' }}
+                        onClick={() => setPopoverState(null)}
                       >
-                        <i className="ti ti-trash" style={{ fontSize: '16px' }}></i>
+                        Cancel
                       </button>
                     </div>
                   </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-muted small py-2.5 px-3 rounded-3 d-flex align-items-center gap-2 mb-4" style={{ backgroundColor: '#f8fafc', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '12.5px' }}>
+                <i className="ti ti-hand-click text-primary" style={{ fontSize: '15px' }}></i>
+                <span>Click one or more categories above (e.g. <strong>Buttons, Lace, Tassels, Thread</strong>) to select and configure varieties.</span>
+              </div>
+            )}
+
+            {/* 4. Configured Accessories List or Empty State */}
+            {(() => {
+              let categoryItems = [...addedAccessories];
+
+              if (selectedCategories.length > 0) {
+                categoryItems = categoryItems.filter(item =>
+                  selectedCategories.some(cid => matchesCategory(item.category, cid))
                 );
-              })}
-            </div>
-          );
-        })()}
-      </div>
+              }
 
+              if (accessorySearchQuery && accessorySearchQuery.trim()) {
+                const q = accessorySearchQuery.toLowerCase().trim();
+                categoryItems = categoryItems.filter(item =>
+                  (item.varietyName && item.varietyName.toLowerCase().includes(q)) ||
+                  (item.category && item.category.toLowerCase().includes(q)) ||
+                  (item.placement && item.placement.toLowerCase().includes(q))
+                );
+              }
 
-
-      {/* =========================================================================
-       * BOTTOM ACTION BUTTONS ROW (No background card, clean direct buttons)
-       * ========================================================================= */}
-      <div className="d-flex align-items-center gap-3 my-4 flex-wrap">
-        <button
-          type="button"
-          className="btn rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2 shadow-xs transition-all"
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1.5px solid #cbd5e1',
-            color: '#334155',
-            fontSize: '13.5px'
-          }}
-          onClick={() => handleSaveFullOrder('Draft')}
-        >
-          <i className="ti ti-file-text" style={{ fontSize: '16px', color: '#64748b' }}></i>
-          <span>Save as Draft</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn text-white rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm transition-all"
-          style={{
-            backgroundColor: '#2e37a4',
-            border: '1.5px solid #2e37a4',
-            fontSize: '13.5px',
-            boxShadow: '0 4px 12px rgba(46, 55, 164, 0.25)'
-          }}
-          onClick={() => handleSaveFullOrder('Saved')}
-        >
-          <i className="ti ti-device-floppy" style={{ fontSize: '16px' }}></i>
-          <span>Save Order</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs transition-all"
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1.5px solid #fecaca',
-            color: '#dc2626',
-            fontSize: '13.5px'
-          }}
-          onClick={onBack}
-        >
-          <i className="ti ti-x" style={{ fontSize: '15px' }}></i>
-          <span>Cancel</span>
-        </button>
-
-
-      </div>
-
-      {/* =========================================================================
-       * ORDER HISTORY CARD (Matching Image 2)
-       * ========================================================================= */}
-      <div
-        className="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white"
-        style={{ border: '1px solid #e2e8f0' }}
-      >
-        <h5 className="fw-bold text-dark mb-2" style={{ fontSize: '16px' }}>
-          History
-        </h5>
-        <hr className="my-2" style={{ borderColor: '#e2e8f0' }} />
-
-        <div className="d-flex flex-column gap-2 mt-2">
-          {orderHistory.map((h, hIdx) => (
-            <div key={hIdx} className="d-flex align-items-start gap-2 text-secondary" style={{ fontSize: '13px' }}>
-              <span style={{ color: '#d97706', fontSize: '16px', lineHeight: '18px' }}>&bull;</span>
-              <span>
-                <strong>{h.dateFormatted || formatDateWithTime(h.date)}</strong> &mdash; {h.text}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Global Rock-Solid Fixed Dropdown Menu for Fabric Widths */}
-      {isConsumptionEditing && activeWidthDropdownKey && activeWidthGroupData && (() => {
-        const selectedWidths = getSelectedWidthsForGroup(
-          {
-            articleName: activeWidthGroupData.articleName,
-            fabricQuality: activeWidthGroupData.fabricQuality,
-            role: activeWidthGroupData.role
-          },
-          activeWidthGroupData.widthOptions
-        );
-        const currentPoWidth = getPOWidthForGroup(
-          {
-            articleName: activeWidthGroupData.articleName,
-            fabricQuality: activeWidthGroupData.fabricQuality,
-            role: activeWidthGroupData.role
-          },
-          selectedWidths
-        );
-
-        return (
-          <>
-            {/* Full-screen invisible backdrop to dismiss on click outside */}
-            <div
-              style={{
-                position: 'fixed',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                zIndex: 9998,
-                backgroundColor: 'transparent'
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveWidthDropdownKey(null);
-                setWidthDropdownPos(null);
-                setActiveWidthGroupData(null);
-              }}
-            />
-
-            {/* Dropdown Menu Container (Root-level z-index 9999, completely independent of table rows) */}
-            <div
-              className="card shadow-lg"
-              style={{
-                position: 'fixed',
-                top: widthDropdownPos ? `${widthDropdownPos.top}px` : '50%',
-                left: widthDropdownPos ? `${widthDropdownPos.left}px` : '50%',
-                transform: widthDropdownPos ? 'translateX(-50%)' : 'translate(-50%, -50%)',
-                minWidth: '240px',
-                maxWidth: '280px',
-                zIndex: 9999,
-                borderRadius: '12px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                padding: '0',
-                overflow: 'hidden',
-                textAlign: 'left',
-                boxShadow: '0 16px 36px -4px rgba(15, 23, 42, 0.22), 0 6px 16px -4px rgba(15, 23, 42, 0.12)'
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Dropdown Header */}
-              <div
-                className="d-flex align-items-center justify-content-between px-3 py-2.5 border-bottom"
-                style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}
-              >
-                <div className="d-flex align-items-center gap-2">
-                  <span
-                    className="rounded-circle d-inline-flex align-items-center justify-content-center text-white"
-                    style={{ width: '22px', height: '22px', backgroundColor: '#2e37a4', fontSize: '11px' }}
+              if (categoryItems.length === 0) {
+                return (
+                  <div
+                    className="rounded-3 p-4 text-center my-3"
+                    style={{
+                      border: '1.5px dashed #cbd5e1',
+                      backgroundColor: '#f8fafc',
+                      color: '#64748b'
+                    }}
                   >
-                    <i className="ti ti-ruler-2"></i>
-                  </span>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
-                      Select Widths
-                    </div>
-                    <div style={{ fontSize: '10.5px', color: '#64748b' }}>
-                      {selectedWidths.length > 0 ? `${selectedWidths.length} in table | PO: ${currentPoWidth || '—'}` : 'Choose fabric widths'}
+                    <div className="small fw-medium">
+                      {activeCategoryObj
+                        ? `No ${activeCategoryObj.name} configured for ${selectedBomArticle} yet. Click a variety above to add for ${selectedBomArticle}.`
+                        : `No accessories configured for ${selectedBomArticle} yet. Click a category above (e.g. Buttons, Lace, Tassels) to add.`}
                     </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-light rounded-circle p-0 d-flex align-items-center justify-content-center"
-                  style={{ width: '24px', height: '24px', color: '#64748b' }}
-                  onClick={() => {
-                    setActiveWidthDropdownKey(null);
-                    setWidthDropdownPos(null);
-                    setActiveWidthGroupData(null);
-                  }}
-                  aria-label="Close"
-                >
-                  <i className="ti ti-x" style={{ fontSize: '11px' }}></i>
-                </button>
-              </div>
+                );
+              }
 
-              {/* Width Options List (Multi-Select in Edit Mode + PO Selector) */}
-              <div style={{ maxHeight: '230px', overflowY: 'auto', padding: '8px' }}>
-                <div className="d-flex flex-column gap-1.5">
-                  {(activeWidthGroupData.widthOptions || []).map(opt => {
-                    const isSelected = selectedWidths.includes(opt);
-                    const isPoW = currentPoWidth === opt;
+              return (
+                <div className="d-flex flex-column gap-3 mb-4">
+                  {categoryItems.map((item) => {
+                    const isEditing = Boolean(editingAccessoryIds[item.id]);
+                    const selectedArticles = getCardSelectedArticles(item);
+
                     return (
                       <div
-                        key={opt}
-                        role="button"
-                        tabIndex={0}
-                        className="d-flex align-items-center justify-content-between px-3 py-2 rounded-3 transition-all"
+                        key={item.id}
+                        className="bg-white shadow-xs"
                         style={{
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                          backgroundColor: isPoW ? '#eff6ff' : isSelected ? '#f8fafc' : '#ffffff',
-                          border: isPoW ? '1.5px solid #2563eb' : isSelected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
-                          color: isSelected ? '#1e293b' : '#334155'
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleGroupWidth(
-                            activeWidthGroupData.articleName,
-                            activeWidthGroupData.fabricQuality,
-                            activeWidthGroupData.role,
-                            opt,
-                            activeWidthGroupData.widthOptions
-                          );
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!isPoW && !isSelected) {
-                            e.currentTarget.style.backgroundColor = '#f1f5f9';
-                            e.currentTarget.style.borderColor = '#cbd5e1';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!isPoW && !isSelected) {
-                            e.currentTarget.style.backgroundColor = '#ffffff';
-                            e.currentTarget.style.borderColor = '#e2e8f0';
-                          }
+                          border: isEditing ? '1.5px solid #818cf8' : '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          padding: '18px 20px',
+                          backgroundColor: '#ffffff',
+                          marginBottom: '20px',
+                          boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
                         }}
                       >
-                        <div className="d-flex align-items-center gap-2.5">
-                          <span
-                            className="rounded d-inline-flex align-items-center justify-content-center transition-all"
-                            style={{
-                              width: '18px',
-                              height: '18px',
-                              fontSize: '11px',
-                              backgroundColor: isSelected ? '#2563eb' : '#ffffff',
-                              color: isSelected ? '#ffffff' : '#94a3b8',
-                              border: isSelected ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1'
-                            }}
-                          >
-                            {isSelected ? <i className="ti ti-check" style={{ strokeWidth: 3 }}></i> : null}
-                          </span>
-                          <span className="font-monospace fw-bold" style={{ fontSize: '13.5px' }}>
-                            {opt}
-                          </span>
-                        </div>
-                        <div>
-                          {isSelected ? (
-                            isPoW ? (
-                              <span
-                                className="badge rounded-pill fw-bold text-white shadow-xs"
-                                style={{
-                                  backgroundColor: '#16a34a',
-                                  fontSize: '10px',
-                                  padding: '3px 8px'
-                                }}
-                              >
-                                <i className="ti ti-circle-check-filled me-1"></i>Selected for PO
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-primary py-0 px-2 font-monospace"
-                                style={{ fontSize: '10.5px', height: '22px', lineHeight: '20px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSetPOWidthForGroup(
-                                    activeWidthGroupData.articleName,
-                                    activeWidthGroupData.fabricQuality,
-                                    activeWidthGroupData.role,
-                                    opt
-                                  );
-                                }}
-                                title="Set this as the width for Print / Process PO"
-                              >
-                                Set for PO
-                              </button>
-                            )
-                          ) : (
-                            <span className="text-muted" style={{ fontSize: '11px', fontWeight: 500 }}>
-                              + Add to table
+                        {/* Header with Title */}
+                        <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: '12px', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #f1f5f9' }}>
+                          <div className="d-flex align-items-center gap-2">
+                            <span className="fw-bold text-dark" style={{ fontSize: '15px' }}>
+                              {item.varietyName || item.category || 'Accessory'}
                             </span>
+                            <span
+                              className="badge rounded-pill px-2.5 py-0.5 fw-bold"
+                              style={{ fontSize: '11px', backgroundColor: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}
+                            >
+                              #{item.configIndex || item.instanceNum || 1}
+                            </span>
+                            <span className="badge rounded-2 px-2 py-0.5 fw-semibold" style={{ fontSize: '11.5px', backgroundColor: '#f8fafc', color: '#475569', border: '1px solid #e2e8f0' }}>
+                              {item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'Meter' : 'Piece')}
+                            </span>
+                            {item.category && item.varietyName && item.category.toLowerCase() !== item.varietyName.toLowerCase() && (
+                              <span className="text-muted" style={{ fontSize: '12px' }}>
+                                ({item.category})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Article Selector Toggle Pills inside card */}
+                        <div className="d-flex align-items-center flex-wrap gap-2 mb-3">
+                          <span className="text-muted fw-semibold me-1" style={{ fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            Apply to:
+                          </span>
+                          {orderArticles.map((art) => {
+                            const isSelected = selectedArticles.some(a => a.toLowerCase() === (art.name || '').toLowerCase());
+                            const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || '');
+                            return (
+                              <button
+                                key={art.name}
+                                type="button"
+                                className="btn btn-sm d-inline-flex align-items-center gap-1.5 px-3 py-1 rounded-pill fw-semibold transition-all"
+                                style={{
+                                  fontSize: '12px',
+                                  backgroundColor: isSelected ? '#2563eb' : '#ffffff',
+                                  color: isSelected ? '#ffffff' : '#475569',
+                                  border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                                  boxShadow: isSelected ? '0 1px 3px rgba(37, 99, 235, 0.2)' : 'none',
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => {
+                                  handleToggleCardArticle(item.id, art.name);
+                                }}
+                                title={isSelected ? `Click to remove ${art.name}` : `Click to include ${art.name}`}
+                              >
+                                <span>{art.icon || (isBottom ? '👖' : '👘')}</span>
+                                <span>{art.name}</span>
+                                <i className={isSelected ? "ti ti-check" : "ti ti-plus"} style={{ fontSize: '11px', fontWeight: 'bold' }}></i>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Category-Specific Table Layout */}
+                        <div>
+                          {(() => {
+                            const itemCatObj = ACCESSORY_CATEGORIES.find(c => matchesCategory(c.id, item.category)) || activeCategoryObj || ACCESSORY_CATEGORIES[0];
+                            return renderCategoryCardTable(itemCatObj, item, selectedArticles, isEditing);
+                          })()}
+                        </div>
+
+                        {/* Card Bottom Actions: Edit/Save & Delete (Neatly at bottom right) */}
+                        <div className="d-flex align-items-center justify-content-end gap-2 mt-3 pt-2.5" style={{ borderTop: '1px solid #f1f5f9' }}>
+                          {isEditing ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm text-white rounded-2 px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
+                              style={{ backgroundColor: '#2563eb', borderColor: '#2563eb', fontSize: '12.5px' }}
+                              onClick={() => handleSaveItem(item)}
+                            >
+                              <i className="ti ti-device-floppy" style={{ fontSize: '15px' }}></i>
+                              <span>Save</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-sm rounded-2 px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs transition-all"
+                              style={{ color: '#2563eb', borderColor: '#bfdbfe', backgroundColor: '#eff6ff', fontSize: '12.5px' }}
+                              onClick={() => setEditingAccessoryIds(prev => ({ ...prev, [item.id]: true }))}
+                              title="Edit Accessory"
+                            >
+                              <i className="ti ti-edit" style={{ fontSize: '14px' }}></i>
+                              <span>Edit</span>
+                            </button>
                           )}
+                          <button
+                            type="button"
+                            className="btn btn-link text-danger p-1 text-decoration-none"
+                            onClick={() => handleDeleteItem(item.id)}
+                            title="Delete accessory"
+                          >
+                            <i className="ti ti-trash" style={{ fontSize: '16px' }}></i>
+                          </button>
                         </div>
                       </div>
                     );
                   })}
                 </div>
+              );
+            })()}
+          </div>
 
-                {/* Clear / Reset Option */}
-                {selectedWidths.length > 0 && (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    className="d-flex align-items-center justify-content-center gap-1.5 px-2.5 py-1.5 rounded-2 mt-2 text-danger transition"
-                    style={{
-                      cursor: 'pointer',
-                      userSelect: 'none',
-                      fontSize: '11.5px',
-                      fontWeight: 600,
-                      backgroundColor: '#fff5f5',
-                      border: '1px dashed #fecaca'
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const k = `${activeWidthGroupData.articleName}___${activeWidthGroupData.fabricQuality || ''}___${activeWidthGroupData.role || ''}`;
-                      setGroupSelectedWidths(prev => ({ ...prev, [k]: [] }));
-                      handleSetPOWidthForGroup(
-                        activeWidthGroupData.articleName,
-                        activeWidthGroupData.fabricQuality,
-                        activeWidthGroupData.role,
-                        ''
-                      );
-                      setActiveWidthDropdownKey(null);
-                      setWidthDropdownPos(null);
-                      setActiveWidthGroupData(null);
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fee2e2'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#fff5f5'; }}
-                  >
-                    <i className="ti ti-trash" style={{ fontSize: '12px' }} />
-                    <span>Clear selection</span>
-                  </div>
-                )}
-              </div>
 
-              {/* Footer with Done / Cancel */}
-              <div className="border-top p-2 px-2.5 bg-light d-flex align-items-center justify-content-between gap-2" style={{ borderTop: '1px solid #e2e8f0' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary px-3 py-1.5"
-                  style={{ fontSize: '12px', fontWeight: 600, borderRadius: '8px' }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveWidthDropdownKey(null);
-                    setWidthDropdownPos(null);
-                    setActiveWidthGroupData(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm text-white px-4 py-1.5 fw-semibold shadow-xs flex-grow-1"
-                  style={{ backgroundColor: '#2e37a4', borderRadius: '8px', fontSize: '12.5px' }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveWidthDropdownKey(null);
-                    setWidthDropdownPos(null);
-                    setActiveWidthGroupData(null);
-                  }}
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </>
-        );
-      })()}
 
-      {/* 7 Accessory Purchase Order Generation Modals */}
-      {activePOModalCategory === 'TASSEL' ? (
-        <TasselPOModal
-          isOpen={true}
-          onClose={() => setActivePOModalCategory(null)}
-          order={order}
-          vendors={vendorsList}
-          addedAccessories={addedAccessories}
-          allocatedGarments={allocatedGarments}
-          onSavePO={handleSaveAccessoryPO}
-        />
-      ) : activePOModalCategory === 'THREAD' ? (
-        <ThreadPOModal
-          isOpen={true}
-          onClose={() => setActivePOModalCategory(null)}
-          order={order}
-          vendors={vendorsList}
-          addedAccessories={addedAccessories}
-          allocatedGarments={allocatedGarments}
-          onSavePO={handleSaveAccessoryPO}
-        />
-      ) : activePOModalCategory ? (
-        <GenericAccessoryPOModal
-          isOpen={true}
-          onClose={() => setActivePOModalCategory(null)}
-          order={order}
-          categoryKey={activePOModalCategory}
-          vendors={vendorsList}
-          addedAccessories={addedAccessories}
-          allocatedGarments={allocatedGarments}
-          onSavePO={handleSaveAccessoryPO}
-        />
-      ) : null}
+          {/* =========================================================================
+       * BOTTOM ACTION BUTTONS ROW (No background card, clean direct buttons)
+       * ========================================================================= */}
+          <div className="d-flex align-items-center gap-3 my-4 flex-wrap">
+            <button
+              type="button"
+              className="btn rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2 shadow-xs transition-all"
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #cbd5e1',
+                color: '#334155',
+                fontSize: '13.5px'
+              }}
+              onClick={() => handleSaveFullOrder('Draft')}
+            >
+              <i className="ti ti-file-text" style={{ fontSize: '16px', color: '#64748b' }}></i>
+              <span>Save as Draft</span>
+            </button>
 
-      {/* Add New Category Modal (Linked directly to Accessories Master) */}
-      {showNewCategoryModal && (
-        <div
-          className="modal show d-block"
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1060 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowNewCategoryModal(false);
-          }}
-        >
-          <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '420px', width: '100%' }}>
-            <div className="modal-content shadow-lg border-0 rounded-4 bg-white overflow-hidden">
-              <div className="modal-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center bg-white">
-                <h5 className="modal-title fw-bold text-dark mb-0 fs-16">
-                  Add New Accessory Category
-                </h5>
-                <button
-                  type="button"
-                  className="btn-close shadow-none"
-                  onClick={() => setShowNewCategoryModal(false)}
-                  aria-label="Close"
-                ></button>
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const clean = autoCapitalizeWords(newCategoryName.trim());
-                  if (!clean) {
-                    setNewCategoryError('Please enter a category name.');
-                    return;
-                  }
-                  const duplicate = ACCESSORY_CATEGORIES.some(
-                    (c) => matchesCategory(c.id, clean) || matchesCategory(c.name, clean)
-                  );
-                  if (duplicate) {
-                    setNewCategoryError(`Category "${clean}" already exists.`);
-                    return;
-                  }
-                  const updatedCats = saveCustomAccessoryCategory({
-                    name: clean,
-                    defaultUnit: newCategoryUnit
-                  });
-                  setCustomAccessoryCategories(updatedCats);
-                  setActiveCategory(clean);
-              setSelectedCategories(prev => prev.some(cid => matchesCategory(cid, clean)) ? prev : [...prev, clean]);
-                  setShowNewCategoryModal(false);
-                }}
-              >
-                <div className="modal-body p-4">
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold text-dark small mb-1.5">
-                      Category Name <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      className={`form-control ${newCategoryError ? 'is-invalid' : ''}`}
-                      placeholder="e.g. Piping, Patch, Mirror, Stone"
-                      value={newCategoryName}
-                      autoFocus
-                      onChange={(e) => {
-                        setNewCategoryName(e.target.value);
-                        if (newCategoryError) setNewCategoryError('');
-                      }}
-                      style={{ height: '42px', borderRadius: '8px' }}
-                    />
-                    {newCategoryError && (
-                      <div className="invalid-feedback d-block small mt-1">{newCategoryError}</div>
-                    )}
-                  </div>
-                  <div>
-                    <label className="form-label fw-semibold text-dark small mb-1.5">
-                      Default Unit
-                    </label>
-                    <select
-                      className="form-select"
-                      value={newCategoryUnit}
-                      onChange={(e) => setNewCategoryUnit(e.target.value)}
-                      style={{ height: '42px', borderRadius: '8px' }}
-                    >
-                      <option value="PIECE">Piece</option>
-                      <option value="PCS">Pcs</option>
-                      <option value="METER">Meter</option>
-                      <option value="GRAM">Gram</option>
-                      <option value="PACK">Pack</option>
-                    </select>
-                  </div>
+            <button
+              type="button"
+              className="btn text-white rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm transition-all"
+              style={{
+                backgroundColor: '#2e37a4',
+                border: '1.5px solid #2e37a4',
+                fontSize: '13.5px',
+                boxShadow: '0 4px 12px rgba(46, 55, 164, 0.25)'
+              }}
+              onClick={() => handleSaveFullOrder('Saved')}
+            >
+              <i className="ti ti-device-floppy" style={{ fontSize: '16px' }}></i>
+              <span>Save Order</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn rounded-3 px-4 py-2.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs transition-all"
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #fecaca',
+                color: '#dc2626',
+                fontSize: '13.5px'
+              }}
+              onClick={onBack}
+            >
+              <i className="ti ti-x" style={{ fontSize: '15px' }}></i>
+              <span>Cancel</span>
+            </button>
+
+
+          </div>
+
+          {/* =========================================================================
+       * ORDER HISTORY CARD (Matching Image 2)
+       * ========================================================================= */}
+          <div
+            className="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white"
+            style={{ border: '1px solid #e2e8f0' }}
+          >
+            <h5 className="fw-bold text-dark mb-2" style={{ fontSize: '16px' }}>
+              History
+            </h5>
+            <hr className="my-2" style={{ borderColor: '#e2e8f0' }} />
+
+            <div className="d-flex flex-column gap-2 mt-2">
+              {orderHistory.map((h, hIdx) => (
+                <div key={hIdx} className="d-flex align-items-start gap-2 text-secondary" style={{ fontSize: '13px' }}>
+                  <span style={{ color: '#d97706', fontSize: '16px', lineHeight: '18px' }}>&bull;</span>
+                  <span>
+                    <strong>{h.dateFormatted || formatDateWithTime(h.date)}</strong> &mdash; {h.text}
+                  </span>
                 </div>
-                <div className="modal-footer border-top py-3 px-4 d-flex justify-content-end gap-2 bg-light">
-                  <button
-                    type="button"
-                    className="btn btn-light border rounded-3 px-3 fw-medium"
-                    onClick={() => setShowNewCategoryModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary rounded-3 px-4 fw-semibold"
-                  >
-                    <i className="ti ti-plus me-1"></i> Add Category
-                  </button>
-                </div>
-              </form>
+              ))}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Inline Accessories Master Modal */}
-      {showNewAccessoryModal && (
-        <AccessoriesMasterView
-          isInline={true}
-          initialCategory={activeCategory || undefined}
-          onSaveInline={(newAcc) => {
-            setMasterAccessories(getStoredAccessoriesMaster());
-            if (newAcc?.category) {
-              setActiveCategory(newAcc.category);
-            setSelectedCategories(prev => prev.some(cid => matchesCategory(cid, newAcc.category)) ? prev : [...prev, newAcc.category]);
-            }
-            setShowNewAccessoryModal(false);
-          }}
-          onCloseInline={() => setShowNewAccessoryModal(false)}
-        />
-      )}
-      </>
+          {/* Global Rock-Solid Fixed Dropdown Menu for Fabric Widths */}
+          {isConsumptionEditing && activeWidthDropdownKey && activeWidthGroupData && (() => {
+            const selectedWidths = getSelectedWidthsForGroup(
+              {
+                articleName: activeWidthGroupData.articleName,
+                fabricQuality: activeWidthGroupData.fabricQuality,
+                role: activeWidthGroupData.role
+              },
+              activeWidthGroupData.widthOptions
+            );
+            const currentPoWidth = getPOWidthForGroup(
+              {
+                articleName: activeWidthGroupData.articleName,
+                fabricQuality: activeWidthGroupData.fabricQuality,
+                role: activeWidthGroupData.role
+              },
+              selectedWidths
+            );
+
+            return (
+              <>
+                {/* Full-screen invisible backdrop to dismiss on click outside */}
+                <div
+                  style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 9998,
+                    backgroundColor: 'transparent'
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveWidthDropdownKey(null);
+                    setWidthDropdownPos(null);
+                    setActiveWidthGroupData(null);
+                  }}
+                />
+
+                {/* Dropdown Menu Container (Root-level z-index 9999, completely independent of table rows) */}
+                <div
+                  className="card shadow-lg"
+                  style={{
+                    position: 'fixed',
+                    top: widthDropdownPos ? `${widthDropdownPos.top}px` : '50%',
+                    left: widthDropdownPos ? `${widthDropdownPos.left}px` : '50%',
+                    transform: widthDropdownPos ? 'translateX(-50%)' : 'translate(-50%, -50%)',
+                    minWidth: '240px',
+                    maxWidth: '280px',
+                    zIndex: 9999,
+                    borderRadius: '12px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    padding: '0',
+                    overflow: 'hidden',
+                    textAlign: 'left',
+                    boxShadow: '0 16px 36px -4px rgba(15, 23, 42, 0.22), 0 6px 16px -4px rgba(15, 23, 42, 0.12)'
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Dropdown Header */}
+                  <div
+                    className="d-flex align-items-center justify-content-between px-3 py-2.5 border-bottom"
+                    style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}
+                  >
+                    <div className="d-flex align-items-center gap-2">
+                      <span
+                        className="rounded-circle d-inline-flex align-items-center justify-content-center text-white"
+                        style={{ width: '22px', height: '22px', backgroundColor: '#2e37a4', fontSize: '11px' }}
+                      >
+                        <i className="ti ti-ruler-2"></i>
+                      </span>
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                          Select Widths
+                        </div>
+                        <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+                          {selectedWidths.length > 0 ? `${selectedWidths.length} in table | PO: ${currentPoWidth || '—'}` : 'Choose fabric widths'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-light rounded-circle p-0 d-flex align-items-center justify-content-center"
+                      style={{ width: '24px', height: '24px', color: '#64748b' }}
+                      onClick={() => {
+                        setActiveWidthDropdownKey(null);
+                        setWidthDropdownPos(null);
+                        setActiveWidthGroupData(null);
+                      }}
+                      aria-label="Close"
+                    >
+                      <i className="ti ti-x" style={{ fontSize: '11px' }}></i>
+                    </button>
+                  </div>
+
+                  {/* Width Options List (Multi-Select in Edit Mode + PO Selector) */}
+                  <div style={{ maxHeight: '230px', overflowY: 'auto', padding: '8px' }}>
+                    <div className="d-flex flex-column gap-1.5">
+                      {(activeWidthGroupData.widthOptions || []).map(opt => {
+                        const isSelected = selectedWidths.includes(opt);
+                        const isPoW = currentPoWidth === opt;
+                        return (
+                          <div
+                            key={opt}
+                            role="button"
+                            tabIndex={0}
+                            className="d-flex align-items-center justify-content-between px-3 py-2 rounded-3 transition-all"
+                            style={{
+                              cursor: 'pointer',
+                              userSelect: 'none',
+                              backgroundColor: isPoW ? '#eff6ff' : isSelected ? '#f8fafc' : '#ffffff',
+                              border: isPoW ? '1.5px solid #2563eb' : isSelected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                              color: isSelected ? '#1e293b' : '#334155'
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleGroupWidth(
+                                activeWidthGroupData.articleName,
+                                activeWidthGroupData.fabricQuality,
+                                activeWidthGroupData.role,
+                                opt,
+                                activeWidthGroupData.widthOptions
+                              );
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!isPoW && !isSelected) {
+                                e.currentTarget.style.backgroundColor = '#f1f5f9';
+                                e.currentTarget.style.borderColor = '#cbd5e1';
+                              }
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isPoW && !isSelected) {
+                                e.currentTarget.style.backgroundColor = '#ffffff';
+                                e.currentTarget.style.borderColor = '#e2e8f0';
+                              }
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-2.5">
+                              <span
+                                className="rounded d-inline-flex align-items-center justify-content-center transition-all"
+                                style={{
+                                  width: '18px',
+                                  height: '18px',
+                                  fontSize: '11px',
+                                  backgroundColor: isSelected ? '#2563eb' : '#ffffff',
+                                  color: isSelected ? '#ffffff' : '#94a3b8',
+                                  border: isSelected ? '1.5px solid #2563eb' : '1.5px solid #cbd5e1'
+                                }}
+                              >
+                                {isSelected ? <i className="ti ti-check" style={{ strokeWidth: 3 }}></i> : null}
+                              </span>
+                              <span className="font-monospace fw-bold" style={{ fontSize: '13.5px' }}>
+                                {opt}
+                              </span>
+                            </div>
+                            <div>
+                              {isSelected ? (
+                                isPoW ? (
+                                  <span
+                                    className="badge rounded-pill fw-bold text-white shadow-xs"
+                                    style={{
+                                      backgroundColor: '#16a34a',
+                                      fontSize: '10px',
+                                      padding: '3px 8px'
+                                    }}
+                                  >
+                                    <i className="ti ti-circle-check-filled me-1"></i>Selected for PO
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-primary py-0 px-2 font-monospace"
+                                    style={{ fontSize: '10.5px', height: '22px', lineHeight: '20px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSetPOWidthForGroup(
+                                        activeWidthGroupData.articleName,
+                                        activeWidthGroupData.fabricQuality,
+                                        activeWidthGroupData.role,
+                                        opt
+                                      );
+                                    }}
+                                    title="Set this as the width for Print / Process PO"
+                                  >
+                                    Set for PO
+                                  </button>
+                                )
+                              ) : (
+                                <span className="text-muted" style={{ fontSize: '11px', fontWeight: 500 }}>
+                                  + Add to table
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Clear / Reset Option */}
+                    {selectedWidths.length > 0 && (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className="d-flex align-items-center justify-content-center gap-1.5 px-2.5 py-1.5 rounded-2 mt-2 text-danger transition"
+                        style={{
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                          fontSize: '11.5px',
+                          fontWeight: 600,
+                          backgroundColor: '#fff5f5',
+                          border: '1px dashed #fecaca'
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const k = `${activeWidthGroupData.articleName}___${activeWidthGroupData.fabricQuality || ''}___${activeWidthGroupData.role || ''}`;
+                          setGroupSelectedWidths(prev => ({ ...prev, [k]: [] }));
+                          handleSetPOWidthForGroup(
+                            activeWidthGroupData.articleName,
+                            activeWidthGroupData.fabricQuality,
+                            activeWidthGroupData.role,
+                            ''
+                          );
+                          setActiveWidthDropdownKey(null);
+                          setWidthDropdownPos(null);
+                          setActiveWidthGroupData(null);
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#fee2e2'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#fff5f5'; }}
+                      >
+                        <i className="ti ti-trash" style={{ fontSize: '12px' }} />
+                        <span>Clear selection</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer with Done / Cancel */}
+                  <div className="border-top p-2 px-2.5 bg-light d-flex align-items-center justify-content-between gap-2" style={{ borderTop: '1px solid #e2e8f0' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary px-3 py-1.5"
+                      style={{ fontSize: '12px', fontWeight: 600, borderRadius: '8px' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveWidthDropdownKey(null);
+                        setWidthDropdownPos(null);
+                        setActiveWidthGroupData(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm text-white px-4 py-1.5 fw-semibold shadow-xs flex-grow-1"
+                      style={{ backgroundColor: '#2e37a4', borderRadius: '8px', fontSize: '12.5px' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveWidthDropdownKey(null);
+                        setWidthDropdownPos(null);
+                        setActiveWidthGroupData(null);
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+          {/* 7 Accessory Purchase Order Generation Modals */}
+          {activePOModalCategory === 'TASSEL' ? (
+            <TasselPOModal
+              isOpen={true}
+              onClose={() => setActivePOModalCategory(null)}
+              order={order}
+              vendors={vendorsList}
+              addedAccessories={addedAccessories}
+              allocatedGarments={allocatedGarments}
+              onSavePO={handleSaveAccessoryPO}
+            />
+          ) : activePOModalCategory === 'THREAD' ? (
+            <ThreadPOModal
+              isOpen={true}
+              onClose={() => setActivePOModalCategory(null)}
+              order={order}
+              vendors={vendorsList}
+              addedAccessories={addedAccessories}
+              allocatedGarments={allocatedGarments}
+              onSavePO={handleSaveAccessoryPO}
+            />
+          ) : activePOModalCategory ? (
+            <GenericAccessoryPOModal
+              isOpen={true}
+              onClose={() => setActivePOModalCategory(null)}
+              order={order}
+              categoryKey={activePOModalCategory}
+              vendors={vendorsList}
+              addedAccessories={addedAccessories}
+              allocatedGarments={allocatedGarments}
+              onSavePO={handleSaveAccessoryPO}
+            />
+          ) : null}
+
+          {/* Add New Category Modal (Linked directly to Accessories Master) */}
+          {showNewCategoryModal && (
+            <div
+              className="modal show d-block"
+              style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)', zIndex: 1060 }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setShowNewCategoryModal(false);
+              }}
+            >
+              <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '420px', width: '100%' }}>
+                <div className="modal-content shadow-lg border-0 rounded-4 bg-white overflow-hidden">
+                  <div className="modal-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center bg-white">
+                    <h5 className="modal-title fw-bold text-dark mb-0 fs-16">
+                      Add New Accessory Category
+                    </h5>
+                    <button
+                      type="button"
+                      className="btn-close shadow-none"
+                      onClick={() => setShowNewCategoryModal(false)}
+                      aria-label="Close"
+                    ></button>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = autoCapitalizeWords(newCategoryName.trim());
+                      if (!clean) {
+                        setNewCategoryError('Please enter a category name.');
+                        return;
+                      }
+                      const duplicate = ACCESSORY_CATEGORIES.some(
+                        (c) => matchesCategory(c.id, clean) || matchesCategory(c.name, clean)
+                      );
+                      if (duplicate) {
+                        setNewCategoryError(`Category "${clean}" already exists.`);
+                        return;
+                      }
+                      const updatedCats = saveCustomAccessoryCategory({
+                        name: clean,
+                        defaultUnit: newCategoryUnit
+                      });
+                      setCustomAccessoryCategories(updatedCats);
+                      setActiveCategory(clean);
+                      setSelectedCategories(prev => prev.some(cid => matchesCategory(cid, clean)) ? prev : [...prev, clean]);
+                      setShowNewCategoryModal(false);
+                    }}
+                  >
+                    <div className="modal-body p-4">
+                      <div className="mb-3">
+                        <label className="form-label fw-semibold text-dark small mb-1.5">
+                          Category Name <span className="text-danger">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          className={`form-control ${newCategoryError ? 'is-invalid' : ''}`}
+                          placeholder="e.g. Piping, Patch, Mirror, Stone"
+                          value={newCategoryName}
+                          autoFocus
+                          onChange={(e) => {
+                            setNewCategoryName(e.target.value);
+                            if (newCategoryError) setNewCategoryError('');
+                          }}
+                          style={{ height: '42px', borderRadius: '8px' }}
+                        />
+                        {newCategoryError && (
+                          <div className="invalid-feedback d-block small mt-1">{newCategoryError}</div>
+                        )}
+                      </div>
+                      <div>
+                        <label className="form-label fw-semibold text-dark small mb-1.5">
+                          Default Unit
+                        </label>
+                        <select
+                          className="form-select"
+                          value={newCategoryUnit}
+                          onChange={(e) => setNewCategoryUnit(e.target.value)}
+                          style={{ height: '42px', borderRadius: '8px' }}
+                        >
+                          <option value="PIECE">Piece</option>
+                          <option value="PCS">Pcs</option>
+                          <option value="METER">Meter</option>
+                          <option value="GRAM">Gram</option>
+                          <option value="PACK">Pack</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="modal-footer border-top py-3 px-4 d-flex justify-content-end gap-2 bg-light">
+                      <button
+                        type="button"
+                        className="btn btn-light border rounded-3 px-3 fw-medium"
+                        onClick={() => setShowNewCategoryModal(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn btn-primary rounded-3 px-4 fw-semibold"
+                      >
+                        <i className="ti ti-plus me-1"></i> Add Category
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Accessories Master Modal */}
+          {showNewAccessoryModal && (
+            <AccessoriesMasterView
+              isInline={true}
+              initialCategory={activeCategory || undefined}
+              onSaveInline={(newAcc) => {
+                setMasterAccessories(getStoredAccessoriesMaster());
+                if (newAcc?.category) {
+                  setActiveCategory(newAcc.category);
+                  setSelectedCategories(prev => prev.some(cid => matchesCategory(cid, newAcc.category)) ? prev : [...prev, newAcc.category]);
+                }
+                setShowNewAccessoryModal(false);
+              }}
+              onCloseInline={() => setShowNewAccessoryModal(false)}
+            />
+          )}
+        </>
       )}
     </div>
   );

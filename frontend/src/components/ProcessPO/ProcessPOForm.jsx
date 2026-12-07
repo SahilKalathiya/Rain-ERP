@@ -1693,7 +1693,7 @@ export default function ProcessPOForm({
                         style={{ color: '#4338ca' }}
                         htmlFor="linkOrderSwitch"
                       >
-                        {!isOrderLinked ? 'Custom (Without Order)' : 'Without Order (Custom)'}
+                        {!isOrderLinked ? 'Custom' : 'Link'}
                       </label>
                     </div>
                   </div>
