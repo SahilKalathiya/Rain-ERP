@@ -142,9 +142,22 @@ const generateOrderId = () => {
 };
 
 export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrder = null }) {
-  const masterCustomers = useMemo(() => {
+  const [masterCustomers, setMasterCustomers] = useState(() => {
     const stored = getStoredData('erp_customers_v1', null);
     return Array.isArray(stored) && stored.length > 0 ? stored : (initialCustomers || []);
+  });
+
+  useEffect(() => {
+    const syncCustomers = () => {
+      const stored = getStoredData('erp_customers_v1', null);
+      if (Array.isArray(stored) && stored.length > 0) setMasterCustomers(stored);
+    };
+    window.addEventListener('storage', syncCustomers);
+    window.addEventListener('erp_customers_updated', syncCustomers);
+    return () => {
+      window.removeEventListener('storage', syncCustomers);
+      window.removeEventListener('erp_customers_updated', syncCustomers);
+    };
   }, []);
 
   const [masterColors, setMasterColors] = useState(() => deduplicateColors(getStoredColorsMaster()));
@@ -188,10 +201,10 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       return editingOrder.customerOrders.map((co, idx) => ({
         id: co.customerId || `b-edit-${idx + 1}`,
         name: co.customerName || '',
-        colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : ['']
+        colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
       }));
     }
-    return [{ id: `b-${Date.now()}-1`, name: '', colours: [''] }];
+    return [];
   });
 
   const [configs, setConfigs] = useState(() => {
@@ -240,7 +253,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
       return String(editingOrder.customerOrders.length);
     }
-    return '1';
+    return '';
   });
   const [colourCountInputs, setColourCountInputs] = useState({});
   const [customArticleInputs, setCustomArticleInputs] = useState({});
@@ -308,6 +321,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [fabricModalTarget, setFabricModalTarget] = useState(null);
   const [openFabricColourDropdown, setOpenFabricColourDropdown] = useState(null);
   const [fabricColourSearch, setFabricColourSearch] = useState('');
+  const [openBuyerDropdown, setOpenBuyerDropdown] = useState(null);
+  const [buyerSearch, setBuyerSearch] = useState('');
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -319,6 +334,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     const close = () => {
       setOpenColourSlotDropdown(null);
       setOpenFabricColourDropdown(null);
+      setOpenBuyerDropdown(null);
     };
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
@@ -469,7 +485,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     setBuyers(prev => {
       const next = [...prev];
       while (next.length < clamped) {
-        next.push({ id: `b-${Date.now()}-${next.length + 1}`, name: '', colours: [''] });
+        next.push({ id: `b-${Date.now()}-${next.length + 1}`, name: '', colours: [] });
       }
       if (next.length > clamped) {
         next.splice(clamped);
@@ -481,6 +497,11 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
 
   const handleBuyerCountChange = (val) => {
     setBuyerCountInput(val);
+    if (val === '') {
+      setBuyers([]);
+      setAllSavedConsolidated(false);
+      return;
+    }
     const parsed = parseInt(val, 10);
     if (!isNaN(parsed) && parsed >= 1) {
       applyBuyerCount(parsed);
@@ -488,6 +509,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   };
 
   const handleBuyerCountBlur = () => {
+    if (buyerCountInput === '') return;
     const parsed = parseInt(buyerCountInput, 10);
     applyBuyerCount(!isNaN(parsed) && parsed >= 1 ? parsed : buyers.length || 1);
   };
@@ -532,6 +554,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
 
   const handleBuyerColourCountBlur = (buyerId, currentCount) => {
     const raw = colourCountInputs[buyerId];
+    if ((raw === undefined || raw === '') && currentCount === 0) return;
     const parsed = parseInt(raw, 10);
     applyBuyerColourCount(buyerId, !isNaN(parsed) && parsed >= 1 ? parsed : (currentCount || 1));
   };
@@ -854,7 +877,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       totalFabricDyed: 0,
       articles: articlesList,
       customerOrders: mappedCustomerOrders,
-      fabricConsumptions: editingOrder?.fabricConsumptions || [],
+      fabricConsumptions: [],
       fabricQualityGroups: editingOrder?.fabricQualityGroups || [],
       wizardConfigs: configs,
       updatedAt: new Date().toISOString()
@@ -905,6 +928,82 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       const next = typeof updater === 'function' ? updater(cur) : { ...cur, ...updater };
       return { ...prev, [key]: next };
     });
+  };
+
+  const renderCustomerDropdown = (buyerId, currentName, placeholder, widthPx, keyId) => {
+    const isOpen = openBuyerDropdown === keyId;
+    const activeCustomers = masterCustomers.filter(c => c && c.active !== false && c.name);
+    const q = buyerSearch.trim().toLowerCase();
+    const filtered = activeCustomers.filter(c => !q || c.name.toLowerCase().includes(q));
+    const exactMatch = activeCustomers.some(c => c.name.toLowerCase() === q);
+
+    return (
+      <div className="position-relative" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="form-select form-select-sm bg-white fw-bold fs-12 text-start text-truncate"
+          style={{ width: widthPx, height: '30px', borderColor: '#cbd5e1', color: currentName ? '#0f172a' : '#94a3b8' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setBuyerSearch('');
+            setOpenBuyerDropdown(prev => prev === keyId ? null : keyId);
+          }}
+        >
+          {currentName || placeholder}
+        </button>
+        {isOpen && (
+          <div
+            className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-1.5"
+            style={{ zIndex: 1060, minWidth: '210px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="text"
+              className="form-control form-control-sm fs-11 mb-1"
+              placeholder="Search customer..."
+              value={buyerSearch}
+              onChange={(e) => setBuyerSearch(e.target.value)}
+              autoFocus
+            />
+            <div style={{ maxHeight: '190px', overflowY: 'auto' }}>
+              {filtered.map(c => {
+                const isSelected = (currentName || '').toLowerCase() === c.name.toLowerCase();
+                return (
+                  <button
+                    key={c.id || c.name}
+                    type="button"
+                    className={`btn btn-sm w-100 d-flex align-items-center justify-content-start fs-12 px-2.5 py-1.5 rounded-2 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
+                      }`}
+                    style={{ textAlign: 'left' }}
+                    onClick={() => {
+                      handleBuyerNameChange(buyerId, c.name);
+                      setOpenBuyerDropdown(null);
+                    }}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+              {filtered.length === 0 && !q && (
+                <div className="text-muted fs-11 text-center py-2">No customers in master</div>
+              )}
+              {q && !exactMatch && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary w-100 text-start fs-11 fw-bold px-2 py-1 mt-1 rounded-2"
+                  onClick={() => {
+                    handleBuyerNameChange(buyerId, autoCapitalizeWords(buyerSearch.trim()));
+                    setOpenBuyerDropdown(null);
+                  }}
+                >
+                  + Use "{autoCapitalizeWords(buyerSearch.trim())}"
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -1001,6 +1100,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                   type="number"
                   min="1"
                   max="10"
+                  placeholder="0"
                   className="form-control text-center fw-bold fs-13 bg-white"
                   style={{ borderColor: '#cbd5e1', color: '#2e37a4' }}
                   value={buyerCountInput}
@@ -1021,135 +1121,130 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
           </div>
 
           {/* Buyer Chips & Colour Slots */}
-          <div className="pt-2.5 border-top d-flex flex-wrap gap-2.5 align-items-center" style={{ borderColor: '#f1f5f9' }}>
-            <datalist id="wizard-customer-master-list">
-              {masterCustomers.map(c => (
-                <option key={c.id} value={c.name} />
-              ))}
-            </datalist>
+          {buyers.length > 0 && (
+            <div className="pt-2.5 border-top d-flex flex-wrap gap-2.5 align-items-center" style={{ borderColor: '#f1f5f9' }}>
+              <datalist id="wizard-customer-master-list">
+                {masterCustomers.map(c => (
+                  <option key={c.id} value={c.name} />
+                ))}
+              </datalist>
 
-            {buyers.map((b, bIdx) => {
-              const displayLabel = b.name.trim() || `Buyer ${bIdx + 1}`;
-              return (
-                <div
-                  key={b.id}
-                  className="d-flex flex-wrap align-items-center gap-2 px-2.5 py-2 rounded-3 bg-light border"
-                  style={{ borderColor: '#e2e8f0' }}
-                >
-                  <span className="badge text-white fs-11 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
-                  <input
-                    type="text"
-                    list="wizard-customer-master-list"
-                    className="form-control form-control-sm bg-white fw-bold fs-12"
-                    style={{ width: '130px', height: '30px', borderColor: '#cbd5e1' }}
-                    placeholder={`Buyer ${bIdx + 1}`}
-                    value={b.name}
-                    onChange={(e) => handleBuyerNameChange(b.id, e.target.value)}
-                  />
-                  <span className="text-secondary fs-11 fw-semibold">Colours ({displayLabel}):</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    className="form-control form-control-sm text-center fw-bold bg-white fs-12"
-                    style={{ width: '56px', height: '30px', borderColor: '#cbd5e1', color: '#2e37a4' }}
-                    value={colourCountInputs[b.id] !== undefined ? colourCountInputs[b.id] : b.colours.length}
-                    onChange={(e) => handleBuyerColourCountChange(b.id, e.target.value)}
-                    onBlur={() => handleBuyerColourCountBlur(b.id, b.colours.length)}
-                  />
+              {buyers.map((b, bIdx) => {
+                const displayLabel = b.name.trim() || `Buyer ${bIdx + 1}`;
+                return (
+                  <div
+                    key={b.id}
+                    className="d-flex flex-wrap align-items-center gap-2 px-2.5 py-2 rounded-3 bg-light border"
+                    style={{ borderColor: '#e2e8f0' }}
+                  >
+                    <span className="badge text-white fs-11 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
+                    {renderCustomerDropdown(b.id, b.name, `Buyer ${bIdx + 1}`, '145px', `top_${b.id}`)}
+                    <span className="text-secondary fs-11 fw-semibold">Colours ({displayLabel}):</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10"
+                      placeholder="0"
+                      className="form-control form-control-sm text-center fw-bold bg-white fs-12"
+                      style={{ width: '56px', height: '30px', borderColor: '#cbd5e1', color: '#2e37a4' }}
+                      value={colourCountInputs[b.id] !== undefined ? colourCountInputs[b.id] : (b.colours.length > 0 ? b.colours.length : '')}
+                      onChange={(e) => handleBuyerColourCountChange(b.id, e.target.value)}
+                      onBlur={() => handleBuyerColourCountBlur(b.id, b.colours.length)}
+                    />
 
-                  {b.colours.map((col, sIdx) => {
-                    const slotKey = `${b.id}:${sIdx}`;
-                    const isOpen = openColourSlotDropdown === slotKey;
-                    return (
-                      <div key={slotKey} className="position-relative">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenColourSlotDropdown(isOpen ? null : slotKey);
-                          }}
-                          className="btn btn-sm bg-white border d-inline-flex align-items-center gap-1.5 fs-12 fw-bold"
-                          style={{ height: '30px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                        >
-                          {col && (
-                            <span
-                              className="rounded-circle d-inline-block"
-                              style={{
-                                width: '10px',
-                                height: '10px',
-                                backgroundColor: getColourDot(col, masterColors),
-                                border: '1px solid #cbd5e1'
-                              }}
-                            />
-                          )}
-                          <span className={col ? 'text-dark' : 'text-muted'}>{col || 'Select Colour'}</span>
-                          <i className="ti ti-chevron-down fs-11 text-muted"></i>
-                        </button>
-
-                        {isOpen && (
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
-                            style={{ width: '225px', zIndex: 1050, borderColor: '#cbd5e1' }}
+                    {b.colours.map((col, sIdx) => {
+                      const slotKey = `${b.id}:${sIdx}`;
+                      const isOpen = openColourSlotDropdown === slotKey;
+                      return (
+                        <div key={slotKey} className="position-relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenColourSlotDropdown(isOpen ? null : slotKey);
+                            }}
+                            className="btn btn-sm bg-white border d-inline-flex align-items-center gap-1.5 fs-12 fw-bold"
+                            style={{ height: '30px', borderColor: '#cbd5e1', borderRadius: '8px' }}
                           >
-                            <div style={{ maxHeight: '185px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
-                              {allColourPool.length === 0 ? (
-                                <div className="text-muted fs-11 text-center py-2">No colours in Color Master</div>
-                              ) : (
-                                allColourPool.map(opt => (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    onClick={() => handleSelectBuyerColourSlot(b.id, sIdx, opt)}
-                                    className="btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
-                                  >
-                                    <span
-                                      className="rounded-circle d-inline-block flex-shrink-0"
-                                      style={{
-                                        width: '10px',
-                                        height: '10px',
-                                        backgroundColor: getColourDot(opt, masterColors),
-                                        border: '1px solid #cbd5e1'
-                                      }}
-                                    />
-                                    <span className="text-dark">{opt}</span>
-                                  </button>
-                                ))
-                              )}
-                            </div>
-                            <div className="pt-1.5 mt-1.5 border-top d-flex align-items-center gap-1">
-                              <input
-                                type="text"
-                                className="form-control form-control-sm fs-12"
-                                placeholder="Add to Color Master..."
-                                value={customColourInputs[slotKey] || ''}
-                                onChange={(e) => setCustomColourInputs(prev => ({ ...prev, [slotKey]: e.target.value }))}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleAddCustomColour(b.id, sIdx);
-                                  }
+                            {col && (
+                              <span
+                                className="rounded-circle d-inline-block"
+                                style={{
+                                  width: '10px',
+                                  height: '10px',
+                                  backgroundColor: getColourDot(col, masterColors),
+                                  border: '1px solid #cbd5e1'
                                 }}
                               />
-                              <button
-                                type="button"
-                                onClick={() => handleAddCustomColour(b.id, sIdx)}
-                                className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold"
-                                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                              >
-                                +
-                              </button>
+                            )}
+                            <span className={col ? 'text-dark' : 'text-muted'}>{col || 'Select Colour'}</span>
+                            <i className="ti ti-chevron-down fs-11 text-muted"></i>
+                          </button>
+
+                          {isOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
+                              style={{ width: '225px', zIndex: 1050, borderColor: '#cbd5e1' }}
+                            >
+                              <div style={{ maxHeight: '185px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
+                                {allColourPool.length === 0 ? (
+                                  <div className="text-muted fs-11 text-center py-2">No colours in Color Master</div>
+                                ) : (
+                                  allColourPool.map(opt => (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      onClick={() => handleSelectBuyerColourSlot(b.id, sIdx, opt)}
+                                      className="btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
+                                    >
+                                      <span
+                                        className="rounded-circle d-inline-block flex-shrink-0"
+                                        style={{
+                                          width: '10px',
+                                          height: '10px',
+                                          backgroundColor: getColourDot(opt, masterColors),
+                                          border: '1px solid #cbd5e1'
+                                        }}
+                                      />
+                                      <span className="text-dark">{opt}</span>
+                                    </button>
+                                  ))
+                                )}
+                              </div>
+                              <div className="pt-1.5 mt-1.5 border-top d-flex align-items-center gap-1">
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm fs-12"
+                                  placeholder="Add to Color Master..."
+                                  value={customColourInputs[slotKey] || ''}
+                                  onChange={(e) => setCustomColourInputs(prev => ({ ...prev, [slotKey]: e.target.value }))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAddCustomColour(b.id, sIdx);
+                                    }
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddCustomColour(b.id, sIdx)}
+                                  className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold"
+                                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                                >
+                                  +
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 2. Buyers & Side-by-Side Colour Configs */}
@@ -1163,15 +1258,12 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                     <div className="d-flex align-items-center gap-2">
                       <span className="badge text-white px-2.5 py-1.5 fs-12 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
                       <span className="fs-12 fw-bold text-secondary">Buyer Name:</span>
-                      <input
-                        type="text"
-                        list="wizard-customer-master-list"
-                        className="form-control form-control-sm fw-bold fs-13"
-                        style={{ width: '210px', height: '32px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                        placeholder="Enter buyer name..."
-                        value={buyer.name}
-                        onChange={(e) => handleBuyerNameChange(buyer.id, e.target.value)}
-                      />
+                      <span
+                        className="fw-bold fs-13 text-dark px-2.5 py-1 rounded-3 bg-light border"
+                        style={{ borderColor: '#e2e8f0' }}
+                      >
+                        {buyer.name.trim() || `Buyer ${bIdx + 1}`}
+                      </span>
                     </div>
                     {buyers.length > 1 && (
                       <button
@@ -1291,9 +1383,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         key={art}
                                         type="button"
                                         onClick={() => handleToggleArticle(buyer.id, col, art)}
-                                        className={`btn btn-sm fs-12 fw-bold d-inline-flex align-items-center gap-1 ${
-                                          active ? 'text-white' : 'btn-light border text-dark'
-                                        }`}
+                                        className={`btn btn-sm fs-12 fw-bold d-inline-flex align-items-center gap-1 ${active ? 'text-white' : 'btn-light border text-dark'
+                                          }`}
                                         style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
                                       >
                                         <i className={`ti ${active ? 'ti-square-check text-info' : 'ti-square text-muted'} fs-13`}></i>
@@ -1908,9 +1999,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                 {showSelf && (
                                                   <button
                                                     type="button"
-                                                    className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 ${
-                                                      (roleObj.colour || 'Self') === 'Self' ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
-                                                    }`}
+                                                    className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 ${(roleObj.colour || 'Self') === 'Self' ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
+                                                      }`}
                                                     onClick={() => {
                                                       updateArticleDetail(artName, aIdx, cur => ({
                                                         ...cur,
@@ -1928,9 +2018,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                     <button
                                                       key={cOpt}
                                                       type="button"
-                                                      className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-1.5 ${
-                                                        isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
-                                                      }`}
+                                                      className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-1.5 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
+                                                        }`}
                                                       onClick={() => {
                                                         updateArticleDetail(artName, aIdx, cur => ({
                                                           ...cur,

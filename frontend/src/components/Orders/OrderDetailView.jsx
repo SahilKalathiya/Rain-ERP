@@ -2143,8 +2143,12 @@ export default function OrderDetailView({
       colors = isMockSample ? ['Charcoal', 'Green'] : ['Standard'];
     }
 
-    // If order already has saved fabricConsumptions, initialize from them AND ensure all article fabrics are included
-    if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
+    // If order already has saved fabricConsumptions matching current customer order colours, initialize from them
+    const hasStaleColors = Array.isArray(order?.customerOrders) && order.customerOrders.length > 0 &&
+      Array.isArray(order?.fabricConsumptions) &&
+      order.fabricConsumptions.some(fc => fc.colorName && !colors.some(c => c.toLowerCase() === String(fc.colorName).trim().toLowerCase()));
+
+    if (!hasStaleColors && Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
       const existingRows = order.fabricConsumptions
         .filter(fc => {
           const p = parseInt(fc.pcs !== undefined ? fc.pcs : fc.pieces, 10);
@@ -2242,20 +2246,6 @@ export default function OrderDetailView({
           artFabrics.forEach((artFab, fIdx) => {
             const fabName = artFab.fabricQuality || artFab.fabricName || artFab.quality || '';
             const role = autoCapitalizeWords(artFab.pieceLabel || artFab.role || (fIdx === 0 ? 'Main' : 'Outer'));
-            const fabCol = (artFab.color || artFab.colorName || '').trim();
-            const isExplicitFabCol = fabCol && fabCol !== 'Self' && fabCol !== 'All Colours' && fabCol !== 'All';
-
-            // Fix any existing 'Standard' row when Article Details specifies an explicit fabric colour
-            if (isExplicitFabCol) {
-              existingRows.forEach(r => {
-                if ((r.articleName || '').toLowerCase() === artName.toLowerCase() &&
-                    (r.colorName === 'Standard' || !r.colorName) &&
-                    ((r.fabricQuality || '').toLowerCase() === fabName.toLowerCase() || (r.role || '').toLowerCase() === role.toLowerCase())) {
-                  r.colorName = fabCol;
-                  r.colorHex = colorHexMap[fabCol] || r.colorHex || '#94a3b8';
-                }
-              });
-            }
 
             const hasFabricRow = existingRows.some(r =>
               (r.articleName || '').toLowerCase() === artName.toLowerCase() &&
@@ -2268,16 +2258,14 @@ export default function OrderDetailView({
             if (!hasFabricRow && fabName) {
               const existingArtRows = existingRows.filter(r => (r.articleName || '').toLowerCase() === artName.toLowerCase());
               const buyerArtCols = colors.filter(c => getCustomerPcs(artName, c) > 0);
-              const colsToUse = isExplicitFabCol
-                ? [{ colorName: fabCol, colorHex: colorHexMap[fabCol] || '#94a3b8' }]
-                : (existingArtRows.length > 0
-                  ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
-                    const found = existingArtRows.find(r => r.colorName === cName);
-                    return { colorName: cName, colorHex: found?.colorHex || colorHexMap[cName] || '#94a3b8' };
-                  })
-                  : (buyerArtCols.length > 0
-                    ? buyerArtCols.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
-                    : [{ colorName: 'Standard', colorHex: '#94a3b8' }]));
+              const colsToUse = existingArtRows.length > 0
+                ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
+                  const found = existingArtRows.find(r => r.colorName === cName);
+                  return { colorName: cName, colorHex: found?.colorHex || colorHexMap[cName] || '#94a3b8' };
+                })
+                : (buyerArtCols.length > 0
+                  ? buyerArtCols.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
+                  : [{ colorName: 'Standard', colorHex: '#94a3b8' }]);
 
               colsToUse.forEach((cObj, cIdx) => {
                 const custPcs = getCustomerPcs(artName, cObj.colorName);
@@ -2366,13 +2354,9 @@ export default function OrderDetailView({
           ? artFab.consumption
           : (art.consumption !== undefined && art.consumption !== null && art.consumption !== '' && art.consumption !== 1.5 && art.consumption !== '1.5' ? art.consumption : '');
 
-        // If fabricColor is 'Self' / 'All Colours' / empty, expand to buyer colors; otherwise use the explicit fabricColor
-        const fabricColor = (artFab.color || artFab.colorName || '').trim();
-        const isSelfColor = !fabricColor || fabricColor === 'Self' || fabricColor === 'All Colours' || fabricColor === 'All';
+        // Render using the buyer/order colours configured for this article
         const artColors = colors.filter(c => getCustomerPcs(artName, c) > 0);
-        const colorsForThisFab = !isSelfColor
-          ? [fabricColor]
-          : (artColors.length > 0 ? artColors : [colors[0] || 'Standard']);
+        const colorsForThisFab = artColors.length > 0 ? artColors : [colors[0] || 'Standard'];
 
         const masterCols = getStoredColorsMaster() || [];
         const resolveColorHex = (cName) => {
@@ -2383,11 +2367,11 @@ export default function OrderDetailView({
 
         colorsForThisFab.forEach((col, cIdx) => {
           const custPcs = getCustomerPcs(artName, col);
-          if (isSelfColor && custPcs <= 0 && artColors.length > 0) return;
+          if (custPcs <= 0 && artColors.length > 0) return;
           const isMainFabric = fIdx === 0 || (role || '').toLowerCase() === 'main';
           const pcsVal = (artFab.pcs !== undefined && artFab.pcs !== null && artFab.pcs !== '')
             ? (parseInt(artFab.pcs, 10) || 0)
-            : (isSelfColor ? (custPcs > 0 ? custPcs : (art.totalPieces || 0)) : (art.totalPieces || custPcs || 0));
+            : (custPcs > 0 ? custPcs : (art.totalPieces || 0));
 
           rows.push({
             key: `${artName}_${fabName}_${role}_${col}_${fIdx}_${cIdx}`,
@@ -2416,6 +2400,43 @@ export default function OrderDetailView({
   });
 
   if (!order) return null;
+
+  const getCustomersForArticleColor = (artName, colName) => {
+    const names = [];
+    if (Array.isArray(order?.customerOrders)) {
+      const matchingArt = (order?.articles || []).find(a =>
+        (a.name || '').trim().toLowerCase() === (artName || '').trim().toLowerCase() ||
+        (a.id || '').trim().toLowerCase() === (artName || '').trim().toLowerCase()
+      );
+      const artId = matchingArt?.id || '';
+      order.customerOrders.forEach((cust, idx) => {
+        let custSum = 0;
+        Object.entries(cust.sizeConfigs || {}).forEach(([key, cfg]) => {
+          const kLow = key.toLowerCase();
+          const aLow = (artName || '').toLowerCase();
+          const cLow = (colName || '').toLowerCase();
+          const matchesArt = (artId && key.startsWith(`${artId}_`)) || (aLow && kLow.includes(aLow));
+          const matchesCol = (cLow === '' || kLow.endsWith(`_${cLow}`) || kLow.includes(cLow));
+          if (matchesArt && matchesCol) {
+            if (Array.isArray(cfg?.seriesConfigs)) {
+              cfg.seriesConfigs.forEach(sc => {
+                Object.values(sc.sizeQtys || {}).forEach(q => { custSum += parseInt(q, 10) || 0; });
+              });
+            } else if (cfg?.sizeQtys) {
+              Object.values(cfg.sizeQtys || {}).forEach(q => { custSum += parseInt(q, 10) || 0; });
+            }
+          }
+        });
+        if (custSum > 0) {
+          names.push({
+            name: autoCapitalizeWords(cust.customerName || cust.name || `Customer ${idx + 1}`),
+            pcs: custSum
+          });
+        }
+      });
+    }
+    return names;
+  };
 
   // Format date helper: returns DD/MM/YYYY
   const formatDate = (dateStr) => {
@@ -3884,11 +3905,6 @@ export default function OrderDetailView({
                 grandCustPcs += custTotalPcs;
 
                 breakdown.forEach((entry, bIdx) => {
-                  const matchedArtObj = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (entry.artName || '').trim().toLowerCase());
-                  const fabColors = (matchedArtObj?.fabrics || [])
-                    .map(f => (f.color || f.colorName || '').trim())
-                    .filter(c => c && c !== 'Self' && c !== 'All Colours' && c !== 'All');
-                  const displayCol = fabColors.length > 0 ? Array.from(new Set(fabColors)).join(', ') : entry.colName;
                   rowsJsx.push(
                     <tr key={`${cust.id || ci}_${entry.key}`}>
                       {bIdx === 0 && (
@@ -3901,7 +3917,7 @@ export default function OrderDetailView({
                         </>
                       )}
                       <td className="px-3 fw-semibold text-dark">{entry.artName}</td>
-                      <td className="px-3 text-dark">{displayCol}</td>
+                      <td className="px-3 text-dark">{entry.colName}</td>
                       <td className="px-3">
                         <div className="d-flex flex-column gap-1">
                           {entry.seriesItems.map((si, sIdx) => (
@@ -4936,7 +4952,7 @@ export default function OrderDetailView({
                   </tr>
                 </thead>
                 <tbody>
-                  {articleSections.map((section) => {
+                  {articleSections.map((section, sIdx) => {
                     let isFirstRowOfArticle = true;
 
                     return section.fabricGroups.map((group, gIdx) => {
@@ -4966,7 +4982,10 @@ export default function OrderDetailView({
                             key={row.key || `${section.articleName}_${gIdx}_${rIdx}`}
                             style={{
                               verticalAlign: 'middle',
-                              backgroundColor: '#ffffff'
+                              backgroundColor: '#ffffff',
+                              borderTop: (sIdx > 0 && renderArticleCell)
+                                ? '2px solid #64748b'
+                                : (rIdx > 0 ? '1px solid #cbd5e1' : undefined)
                             }}
                           >
                             {/* 1. ARTICLE (Rowspan per entire article across all its fabrics) */}
@@ -4974,8 +4993,8 @@ export default function OrderDetailView({
                               <td
                                 rowSpan={section.totalRows}
                                 style={{
-                                  verticalAlign: 'middle',
-                                  padding: '8px 10px',
+                                  verticalAlign: 'top',
+                                  padding: '10px 10px',
                                   backgroundColor: '#ffffff'
                                 }}
                               >
@@ -5061,8 +5080,8 @@ export default function OrderDetailView({
                               <td
                                 rowSpan={group.rows.length}
                                 style={{
-                                  verticalAlign: 'middle',
-                                  padding: '8px 10px',
+                                  verticalAlign: 'top',
+                                  padding: '10px 10px',
                                   backgroundColor: '#ffffff'
                                 }}
                               >
@@ -5092,22 +5111,41 @@ export default function OrderDetailView({
                                     (!group.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (group.role || '').trim().toLowerCase())
                                   ) || (artMatch?.fabrics || [])[0];
                                   const proc = group.rows[0]?.process || fabMatch?.process || '';
-                                  if (!proc) return null;
+                                  const fabCol = (fabMatch?.color || fabMatch?.colorName || '').trim();
+                                  if (!proc && !fabCol) return null;
                                   return (
-                                    <div className="mt-1">
-                                      <span
-                                        style={{
-                                          fontSize: '10.5px',
-                                          fontWeight: 600,
-                                          padding: '1px 6px',
-                                          borderRadius: '4px',
-                                          backgroundColor: '#eff6ff',
-                                          color: '#1d4ed8',
-                                          border: '1px solid #bfdbfe'
-                                        }}
-                                      >
-                                        {proc}
-                                      </span>
+                                    <div className="mt-1 d-flex flex-wrap align-items-center gap-1.5">
+                                      {proc && (
+                                        <span
+                                          style={{
+                                            fontSize: '10.5px',
+                                            fontWeight: 600,
+                                            padding: '1px 6px',
+                                            borderRadius: '4px',
+                                            backgroundColor: '#eff6ff',
+                                            color: '#1d4ed8',
+                                            border: '1px solid #bfdbfe'
+                                          }}
+                                        >
+                                          {proc}
+                                        </span>
+                                      )}
+                                      {fabCol && (
+                                        <span className="text-secondary fw-semibold d-inline-flex align-items-center gap-1" style={{ fontSize: '11px' }}>
+                                          {fabCol.toLowerCase() !== 'self' && (
+                                            <span
+                                              className="d-inline-block rounded-circle"
+                                              style={{
+                                                width: '7px',
+                                                height: '7px',
+                                                backgroundColor: resolveFabricColorHex(fabCol),
+                                                border: '1px solid rgba(0,0,0,0.2)'
+                                              }}
+                                            />
+                                          )}
+                                          <span>{fabCol}</span>
+                                        </span>
+                                      )}
                                     </div>
                                   );
                                 })()}
@@ -5121,18 +5159,35 @@ export default function OrderDetailView({
                                 const isLight = isLightHexColor(bgHex);
                                 return (
                                   <span
-                                    className="d-inline-flex align-items-center justify-content-center fw-semibold px-2.5 py-1 rounded-2"
+                                    className="d-inline-flex align-items-center justify-content-center fw-semibold px-3 py-1 rounded-pill"
                                     style={{
                                       backgroundColor: bgHex,
                                       color: isLight ? '#0f172a' : '#ffffff',
                                       border: isLight ? '1px solid #cbd5e1' : '1px solid transparent',
-                                      fontSize: '12px',
+                                      fontSize: '11.5px',
                                       whiteSpace: 'nowrap',
-                                      minWidth: '72px'
+                                      minWidth: '68px'
                                     }}
                                   >
                                     {row.colorName}
                                   </span>
+                                );
+                              })()}
+                              {(() => {
+                                const custs = getCustomersForArticleColor(row.articleName, row.colorName);
+                                if (custs.length === 0) return null;
+                                return (
+                                  <div className="d-flex flex-wrap gap-1 mt-1">
+                                    {custs.map((c, ci) => (
+                                      <span
+                                        key={ci}
+                                        className="badge bg-light text-secondary border"
+                                        style={{ fontSize: '10px', fontWeight: 600, padding: '1px 5px' }}
+                                      >
+                                        {c.name}{custs.length > 1 ? ` (${c.pcs})` : ''}
+                                      </span>
+                                    ))}
+                                  </div>
                                 );
                               })()}
                             </td>
@@ -6748,13 +6803,12 @@ export default function OrderDetailView({
               },
               activeWidthGroupData.widthOptions
             );
-            const currentPoWidth = getPOWidthForGroup(
+            const currentPoWidths = getPOWidthsForGroup(
               {
                 articleName: activeWidthGroupData.articleName,
                 fabricQuality: activeWidthGroupData.fabricQuality,
                 role: activeWidthGroupData.role
-              },
-              selectedWidths
+              }
             );
 
             return (
@@ -6816,7 +6870,7 @@ export default function OrderDetailView({
                           Select Widths
                         </div>
                         <div style={{ fontSize: '10.5px', color: '#64748b' }}>
-                          {selectedWidths.length > 0 ? `${selectedWidths.length} in table | PO: ${currentPoWidth || '—'}` : 'Choose fabric widths'}
+                          {selectedWidths.length > 0 ? `${selectedWidths.length} in table | PO: ${currentPoWidths.length > 0 ? currentPoWidths.join(', ') : '—'}` : 'Choose fabric widths'}
                         </div>
                       </div>
                     </div>
@@ -6840,7 +6894,7 @@ export default function OrderDetailView({
                     <div className="d-flex flex-column gap-1.5">
                       {(activeWidthGroupData.widthOptions || []).map(opt => {
                         const isSelected = selectedWidths.includes(opt);
-                        const isPoW = currentPoWidth === opt;
+                        const isPoW = currentPoWidths.includes(opt);
                         return (
                           <div
                             key={opt}
@@ -6898,16 +6952,28 @@ export default function OrderDetailView({
                             <div>
                               {isSelected ? (
                                 isPoW ? (
-                                  <span
-                                    className="badge rounded-pill fw-bold text-white shadow-xs"
+                                  <button
+                                    type="button"
+                                    className="badge rounded-pill fw-bold text-white shadow-xs border-0"
                                     style={{
                                       backgroundColor: '#16a34a',
                                       fontSize: '10px',
-                                      padding: '3px 8px'
+                                      padding: '4px 8px',
+                                      cursor: 'pointer'
                                     }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSetPOWidthForGroup(
+                                        activeWidthGroupData.articleName,
+                                        activeWidthGroupData.fabricQuality,
+                                        activeWidthGroupData.role,
+                                        opt
+                                      );
+                                    }}
+                                    title="Click to remove from PO widths"
                                   >
                                     <i className="ti ti-circle-check-filled me-1"></i>Selected for PO
-                                  </span>
+                                  </button>
                                 ) : (
                                   <button
                                     type="button"

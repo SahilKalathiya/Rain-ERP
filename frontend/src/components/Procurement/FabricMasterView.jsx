@@ -219,6 +219,9 @@ export default function FabricMasterView({
     name: '',
     type: '',
     gsm: '',
+      reed: '',
+      picks: '',
+      reedAndPicks: '',
     hsn: '',
     status: ''
   });
@@ -232,6 +235,9 @@ export default function FabricMasterView({
         fabricType: '',
         isCustomType: false,
         gsm: '',
+      reed: '',
+      picks: '',
+      reedAndPicks: '',
         widths: [],
         defaultShrinkage: '',
         hsnCode: '',
@@ -245,6 +251,9 @@ export default function FabricMasterView({
       fabricType: '',
       isCustomType: false,
       gsm: '',
+      reed: '',
+      picks: '',
+      reedAndPicks: '',
       widths: [],
       defaultShrinkage: '',
       hsnCode: '',
@@ -271,6 +280,9 @@ export default function FabricMasterView({
       fabricType: '',
       isCustomType: false,
       gsm: '',
+      reed: '',
+      picks: '',
+      reedAndPicks: '',
       widths: [],
       defaultShrinkage: '',
       hsnCode: '',
@@ -447,6 +459,9 @@ export default function FabricMasterView({
       description: (formData.description || '').trim(),
       widths: currentWidths,
       gsm: Number(formData.gsm) || null,
+      reed: (formData.reed || '').trim(),
+      picks: (formData.picks || '').trim(),
+      reedAndPicks: ((formData.reed || '').trim() && (formData.picks || '').trim()) ? `${(formData.reed || '').trim()}x${(formData.picks || '').trim()}` : ((formData.reed || '').trim() || (formData.picks || '').trim() || ''),
       defaultShrinkage: (formData.defaultShrinkage !== '' && formData.defaultShrinkage !== null && formData.defaultShrinkage !== undefined) ? Number(formData.defaultShrinkage) : 0,
       shrinkage: (formData.defaultShrinkage !== '' && formData.defaultShrinkage !== null && formData.defaultShrinkage !== undefined) ? Number(formData.defaultShrinkage) : 0,
       active: formData.active !== false
@@ -572,14 +587,38 @@ export default function FabricMasterView({
                   </div>
 
                   <div className="col-6">
-                    <label className="form-label fs-12 fw-semibold mb-1">GSM (Grams/Sq Meter)</label>
-                    <input
-                      type="number"
-                      placeholder="e.g. 140"
-                      className="form-control form-control-sm bg-white no-spinner"
-                      value={formData.gsm || ''}
-                      onChange={(e) => setFormData({ ...formData, gsm: e.target.value })}
-                    />
+                    <div className="row g-2">
+                      <div className="col-4">
+                        <label className="form-label fs-12 fw-semibold mb-1">GSM</label>
+                        <input
+                          type="number"
+                          placeholder="e.g. 140"
+                          className="form-control form-control-sm bg-white no-spinner"
+                          value={formData.gsm || ''}
+                          onChange={(e) => setFormData({ ...formData, gsm: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-4">
+                        <label className="form-label fs-12 fw-semibold mb-1">Reed</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 60"
+                          className="form-control form-control-sm bg-white"
+                          value={formData.reed || ''}
+                          onChange={(e) => setFormData({ ...formData, reed: e.target.value })}
+                        />
+                      </div>
+                      <div className="col-4">
+                        <label className="form-label fs-12 fw-semibold mb-1">Picks</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 60"
+                          className="form-control form-control-sm bg-white"
+                          value={formData.picks || ''}
+                          onChange={(e) => setFormData({ ...formData, picks: e.target.value })}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -982,16 +1021,44 @@ export default function FabricMasterView({
                         </div>
 
                         <div className="col-6">
-                          <label className="form-label fs-12 fw-semibold mb-1">GSM (Grams/Sq Meter)</label>
-                          <input
-                            type="number"
-                            disabled={!isEditing}
-                            placeholder="e.g. 140"
-                            className="form-control form-control-sm no-spinner"
-                            style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
-                            value={formData.gsm || ''}
-                            onChange={(e) => setFormData({ ...formData, gsm: e.target.value })}
-                          />
+                          <div className="row g-2">
+                            <div className="col-4">
+                              <label className="form-label fs-12 fw-semibold mb-1">GSM</label>
+                              <input
+                                type="number"
+                                disabled={!isEditing}
+                                placeholder="e.g. 140"
+                                className="form-control form-control-sm no-spinner"
+                                style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
+                                value={formData.gsm || ''}
+                                onChange={(e) => setFormData({ ...formData, gsm: e.target.value })}
+                              />
+                            </div>
+                            <div className="col-4">
+                              <label className="form-label fs-12 fw-semibold mb-1">Reed</label>
+                              <input
+                                type="text"
+                                disabled={!isEditing}
+                                placeholder="e.g. 60"
+                                className="form-control form-control-sm"
+                                style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
+                                value={formData.reed || ''}
+                                onChange={(e) => setFormData({ ...formData, reed: e.target.value })}
+                              />
+                            </div>
+                            <div className="col-4">
+                              <label className="form-label fs-12 fw-semibold mb-1">Picks</label>
+                              <input
+                                type="text"
+                                disabled={!isEditing}
+                                placeholder="e.g. 60"
+                                className="form-control form-control-sm"
+                                style={{ backgroundColor: isEditing ? '#ffffff' : '#f8fafc' }}
+                                value={formData.picks || ''}
+                                onChange={(e) => setFormData({ ...formData, picks: e.target.value })}
+                              />
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>

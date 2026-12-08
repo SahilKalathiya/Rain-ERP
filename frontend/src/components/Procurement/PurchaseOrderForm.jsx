@@ -1916,25 +1916,26 @@ export default function PurchaseOrderForm({
         </div>
 
         {/* FULL BORDERED TABLE WITH LINES (table-bordered) */}
-        <div className="table-responsive" style={{ overflowX: 'auto', minHeight: '260px' }}>
+        <div style={{ minHeight: '260px' }}>
           <table
             className="table table-bordered align-middle mb-0 fs-12"
             style={{
               width: '100%',
+              tableLayout: 'fixed',
               border: '1px solid #dee2e6',
               borderCollapse: 'collapse',
               background: '#ffffff'
             }}
           >
             <thead style={{ background: '#f8fafc', borderBottom: '2px solid #dee2e6' }}>
-              <tr style={{ color: '#475569', fontSize: '11.5px', fontWeight: '600', whiteSpace: 'nowrap' }}>
+              <tr style={{ color: '#475569', fontSize: '10.5px', fontWeight: '600', whiteSpace: 'nowrap' }}>
                 {/* 1st Column: FABRIC TYPE * */}
-                <th style={{ width: showColorColumn ? '13%' : '16%', minWidth: '115px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                <th style={{ width: showColorColumn ? '11%' : '14%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                   <span>FABRIC TYPE *</span>
                 </th>
 
                 {/* 2nd Column: FABRIC QUALITY * */}
-                <th style={{ width: showColorColumn ? '18%' : '24%', minWidth: showColorColumn ? '130px' : '145px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                <th style={{ width: showColorColumn ? '16%' : '22%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                   <div className="d-flex align-items-center justify-content-between gap-1">
                     <span>FABRIC QUALITY *</span>
                     {isEditing && (
@@ -1949,50 +1950,56 @@ export default function PurchaseOrderForm({
                     )}
                   </div>
                 </th>
+                <th style={{ width: '6%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                  REED
+                </th>
+                <th style={{ width: '6%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                  PICKS
+                </th>
                 {showColorColumn && (
-                  <th style={{ width: '14%', minWidth: '110px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                  <th style={{ width: '12%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                     <div className="d-flex align-items-center gap-1">
                       <span>COLOR NAME</span>
                       <span className="badge bg-light text-muted border fs-10 px-1 py-0 fw-normal">Opt</span>
                     </div>
                   </th>
                 )}
-                <th style={{ width: showColorColumn ? '11%' : '13%', minWidth: '80px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-start">
+                <th style={{ width: showColorColumn ? '10%' : '12%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-start">
                   WIDTH *
                 </th>
                 {showDeliveryColumns ? (
                   <>
-                    <th style={{ width: showColorColumn ? '9%' : '10%', minWidth: '75px', padding: '8px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
-                      ORDERED (MTRS)
+                    <th style={{ width: showColorColumn ? '8%' : '9%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                      ORDERED
                     </th>
-                    <th style={{ width: showColorColumn ? '9%' : '10%', minWidth: '75px', padding: '8px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap', backgroundColor: '#f0fdf4', color: '#166534' }} className="text-center">
-                      RECEIVED (MTRS)
+                    <th style={{ width: showColorColumn ? '8%' : '9%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap', backgroundColor: '#f0fdf4', color: '#166534' }} className="text-center">
+                      RECEIVED
                     </th>
-                    <th style={{ width: showColorColumn ? '9%' : '10%', minWidth: '75px', padding: '8px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap', backgroundColor: '#fff7ed', color: '#c2410c' }} className="text-center">
-                      PENDING (MTRS)
+                    <th style={{ width: showColorColumn ? '8%' : '9%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap', backgroundColor: '#fff7ed', color: '#c2410c' }} className="text-center">
+                      PENDING
                     </th>
                   </>
                 ) : (
-                  <th style={{ width: showColorColumn ? '12%' : '13%', minWidth: '85px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                  <th style={{ width: showColorColumn ? '10%' : '12%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
                     QTY (MTRS) *
                   </th>
                 )}
-                <th style={{ width: showColorColumn ? '10%' : '11%', minWidth: '80px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                <th style={{ width: showColorColumn ? '9%' : '11%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
                   RATE (₹) *
                 </th>
-                <th style={{ width: showColorColumn ? '7%' : '8%', minWidth: '60px', padding: '8px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                <th style={{ width: '7%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
                   FOLD %
                 </th>
-                <th style={{ width: showColorColumn ? '11%' : '12%', minWidth: '85px', padding: '8px 6px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-end">
+                <th style={{ width: showColorColumn ? '10%' : '11%', padding: '7px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-end">
                   AMOUNT (₹)
                 </th>
                 {showDeliveryColumns && (
-                  <th style={{ width: '8%', minWidth: '70px', padding: '8px 4px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
+                  <th style={{ width: '7%', padding: '7px 3px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center">
                     STATUS
                   </th>
                 )}
                 {isEditing && (
-                  <th style={{ width: '32px', minWidth: '32px', padding: '8px 2px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center"></th>
+                  <th style={{ width: '3%', padding: '7px 2px', border: '1px solid #dee2e6', verticalAlign: 'middle', whiteSpace: 'nowrap' }} className="text-center"></th>
                 )}
               </tr>
             </thead>
@@ -2077,6 +2084,40 @@ export default function PurchaseOrderForm({
                       )}
                     </td>
 
+                    {/* Reed & Picks Columns */}
+                    {(() => {
+                      const selectedFabObj = fabrics.find(f =>
+                        (row.fabricId && f.id === row.fabricId) ||
+                        ((f.qualityName || f.quality || f.name || '').toLowerCase() === (row.fabricName || '').toLowerCase())
+                      );
+                      const rawRp = selectedFabObj?.reedAndPicks || row.reedAndPicks || '';
+                      const parts = rawRp ? String(rawRp).split(/[x×]/i).map(s => s.trim()) : [];
+                      const reedVal = selectedFabObj?.reed || row.reed || parts[0] || '';
+                      const picksVal = selectedFabObj?.picks || row.picks || parts[1] || '';
+                      return (
+                        <>
+                          <td style={{ border: '1px solid #dee2e6', padding: '4px 3px' }} className="text-center">
+                            <input
+                              type="text"
+                              readOnly
+                              className="form-control form-control-sm text-center font-monospace fw-semibold bg-light text-dark px-1"
+                              style={{ height: '32px', borderColor: '#cbd5e1', fontSize: '12px' }}
+                              value={reedVal || '—'}
+                            />
+                          </td>
+                          <td style={{ border: '1px solid #dee2e6', padding: '4px 3px' }} className="text-center">
+                            <input
+                              type="text"
+                              readOnly
+                              className="form-control form-control-sm text-center font-monospace fw-semibold bg-light text-dark px-1"
+                              style={{ height: '32px', borderColor: '#cbd5e1', fontSize: '12px' }}
+                              value={picksVal || '—'}
+                            />
+                          </td>
+                        </>
+                      );
+                    })()}
+
                     {/* Color Name (Shown only when showColorColumn is true) */}
                     {showColorColumn && (
                       <td style={{ border: '1px solid #dee2e6', padding: '4px 6px', minWidth: '110px' }}>
@@ -2133,22 +2174,22 @@ export default function PurchaseOrderForm({
                     )}
 
                     {/* Width (Panna) - Left-aligned text & variables */}
-                    <td style={{ border: '1px solid #dee2e6', padding: '4px 6px', minWidth: '80px' }} className="text-start">
+                    <td style={{ border: '1px solid #dee2e6', padding: '4px 4px' }} className="text-start">
                       {isEditing ? (
                         !hasFabricSelected ? (
                           <select
                             className="form-select form-select-sm bg-light fs-12 text-start text-muted"
-                            style={{ borderColor: '#cbd5e1', paddingRight: '18px', height: '32px', cursor: 'not-allowed', opacity: 0.8 }}
+                            style={{ borderColor: '#cbd5e1', paddingRight: '26px', height: '32px', cursor: 'not-allowed', opacity: 0.8 }}
                             disabled
                             value=""
                             title="Please select a fabric quality first"
                           >
-                            <option value="">Select fabric first...</option>
+                            <option value="">Select...</option>
                           </select>
                         ) : allowedWidths && allowedWidths.length > 0 ? (
                           <select
                             className="form-select form-select-sm bg-white fs-12 text-start"
-                            style={{ borderColor: '#cbd5e1', paddingRight: '18px', height: '32px' }}
+                            style={{ borderColor: '#cbd5e1', paddingRight: '26px', height: '32px' }}
                             value={String(row.width || '').replace(/"/g, '')}
                             onChange={(e) => handleItemChange(row.id, 'width', e.target.value)}
                           >
@@ -2236,14 +2277,14 @@ export default function PurchaseOrderForm({
                     </td>
 
                     {/* Fold % */}
-                    <td style={{ border: '1px solid #dee2e6', padding: '4px 4px', minWidth: '60px' }} className="text-center">
+                    <td style={{ border: '1px solid #dee2e6', padding: '4px 3px' }} className="text-center">
                       {isEditing ? (
                         <input
                           type="number"
                           step="any"
-                          className="form-control form-control-sm bg-light fs-12 text-center no-spinner"
+                          className="form-control form-control-sm bg-light fs-12 text-center no-spinner px-1"
                           style={{ borderColor: '#cbd5e1', height: '32px' }}
-                          placeholder="100%"
+                          placeholder="100"
                           value={row.fold ?? ''}
                           onChange={(e) => handleItemChange(row.id, 'fold', e.target.value)}
                         />
@@ -2286,7 +2327,7 @@ export default function PurchaseOrderForm({
 
                     {/* Action: Trash Icon */}
                     {isEditing && (
-                      <td style={{ border: '1px solid #dee2e6', padding: '4px 2px', width: '32px', minWidth: '32px' }} className="text-center">
+                      <td style={{ border: '1px solid #dee2e6', padding: '4px 2px' }} className="text-center">
                         <button
                           type="button"
                           className="btn btn-link p-0 text-danger border-0 d-inline-flex align-items-center justify-content-center"
@@ -2307,7 +2348,7 @@ export default function PurchaseOrderForm({
             <tfoot style={{ background: '#f8fafc', borderTop: '2px solid #dee2e6' }}>
               <tr>
                 <td
-                  colSpan={showDeliveryColumns ? (showColorColumn ? 9 : 8) : (showColorColumn ? 7 : 6)}
+                  colSpan={showDeliveryColumns ? (showColorColumn ? 11 : 10) : (showColorColumn ? 9 : 8)}
                   className="text-end fw-bold text-dark fs-14"
                   style={{ border: '1px solid #dee2e6', padding: '10px 14px' }}
                 >
