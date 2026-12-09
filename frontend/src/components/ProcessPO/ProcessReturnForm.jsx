@@ -42,6 +42,7 @@ export default function ProcessReturnForm({
 
   const [isReadOnly, setIsReadOnly] = useState(isLocked ? true : Boolean(readOnlyDefault));
   const [editingSection, setEditingSection] = useState(isLocked ? null : 'all');
+  const [editingLotKeys, setEditingLotKeys] = useState({});
 
   const [linkedPoId, setLinkedPoId] = useState(initialReturn?.linked_po_id || '');
   const [selectedPoIds, setSelectedPoIds] = useState(() => {
@@ -451,16 +452,16 @@ export default function ProcessReturnForm({
     return list;
   }, [availablePOs, selectedPoIds, linkedPoId]);
 
-  const handleSubmit = (e, andRunQC = false) => {
+  const handleSubmit = (e, andRunQC = false, stayOnForm = false) => {
     if (e && e.preventDefault) e.preventDefault();
 
     if (!vendorName && !vendorId) {
-      alert("Please select a Vendor (Job Worker) or link a Process PO.");
+      if (!stayOnForm) alert("Please select a Vendor (Job Worker) or link a Process PO.");
       return;
     }
 
     if (!externalChallanNo) {
-      alert("Please enter the Vendor's External Challan Number (e.g. #2196).");
+      if (!stayOnForm) alert("Please enter the Vendor's External Challan Number (e.g. #2196).");
       return;
     }
 
@@ -480,14 +481,16 @@ export default function ProcessReturnForm({
     } catch (err) { }
 
     if (filledPieces.length === 0) {
-      alert("Please enter at least one piece / than length (metres) before saving the GRN.");
+      if (!stayOnForm) alert("Please enter at least one piece / than length (metres) before saving the GRN.");
       return;
     }
 
     if (isMeterMismatch || isPieceCountMismatch) {
-      alert(
-        `Cannot Complete GRN — Vendor Summary Mismatch:\n\nRecorded: ${filledPieces.length} thans / ${calculatedTotalMeters.toFixed(2)}m\nVendor Stated: ${statedPieces || filledPieces.length} thans / ${statedMeters.toFixed(2)}m\nDifference: ${meterDifference}m\n\nPlease match the recorded pieces and metres with the vendor's stated summary.`
-      );
+      if (!stayOnForm) {
+        alert(
+          `Cannot Complete GRN — Vendor Summary Mismatch:\n\nRecorded: ${filledPieces.length} thans / ${calculatedTotalMeters.toFixed(2)}m\nVendor Stated: ${statedPieces || filledPieces.length} thans / ${statedMeters.toFixed(2)}m\nDifference: ${meterDifference}m\n\nPlease match the recorded pieces and metres with the vendor's stated summary.`
+        );
+      }
       return;
     }
 
@@ -535,11 +538,18 @@ export default function ProcessReturnForm({
       }))
     };
 
-    onSave(returnPayload, andRunQC);
+    onSave(returnPayload, andRunQC, stayOnForm);
   };
 
   const isSectionEditable = (sectionKey) => {
     if (editingSection === sectionKey || editingSection === 'all') return true;
+    if (isLocked || isReadOnly) return false;
+    return true;
+  };
+
+  const isLotEditable = (lotKey) => {
+    if (editingLotKeys[lotKey] !== undefined) return editingLotKeys[lotKey];
+    if (editingSection === 'all' || editingSection === 'pieces') return true;
     if (isLocked || isReadOnly) return false;
     return true;
   };
@@ -1427,6 +1437,8 @@ export default function ProcessReturnForm({
                     <>
                       <div className="row g-3">
                         {colGroups.map((grp, gIdx) => {
+                          const lotKey = `lot_${gIdx}`;
+                          const lotEditable = isLotEditable(lotKey);
                           const filledInGroup = grp.entries.filter(e => (parseFloat(e.piece.meters) || 0) > 0).length;
                           const subTotalMeters = grp.entries.reduce((s, e) => s + (parseFloat(e.piece.meters) || 0), 0);
                           // Split entries into 20-row slip columns (1-20, 21-40, ...)
@@ -1435,21 +1447,21 @@ export default function ProcessReturnForm({
                             chunks.push(grp.entries.slice(c, c + 20));
                           }
                           return (
-                            <div key={grp.groupKey + gIdx} className={chunks.length > 1 ? 'col-12' : 'col-12 col-md-auto'}>
-                              <div className="border rounded-3 bg-white shadow-2xs overflow-hidden" style={{ borderColor: '#cbd5e1' }}>
+                            <div key={grp.groupKey + gIdx} className={chunks.length > 1 ? 'col-12' : 'col-12 col-md-6'}>
+                              <div className="border rounded-3 bg-white shadow-2xs overflow-hidden h-100 d-flex flex-column" style={{ borderColor: '#cbd5e1' }}>
                                 {/* Slip Column Header: C.No / O.No + Color */}
-                                <div className="p-2.5 px-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                  <div className="d-flex align-items-center gap-2 flex-wrap">
-                                    <span className="badge bg-primary text-white font-monospace fs-11">
-                                      Lot {gIdx + 1}
+                                <div className="p-2 px-2.5 bg-light border-bottom d-flex align-items-center justify-content-between">
+                                  <div className="d-flex align-items-center gap-1.5 flex-nowrap w-100">
+                                    <span className="badge bg-primary text-white font-monospace fs-11 px-2 flex-shrink-0">
+                                      {gIdx + 1}
                                     </span>
                                     <input
                                       type="text"
                                       list={`challan-list-${gIdx}`}
-                                      className="form-control form-control-sm font-monospace fw-bold bg-white px-2 py-0"
-                                      style={{ width: '95px', height: '32px', fontSize: '12px' }}
+                                      className="form-control form-control-sm font-monospace fw-bold bg-white px-1.5 py-0 flex-shrink-0"
+                                      style={{ width: '78px', height: '30px', fontSize: '11.5px' }}
                                       value={grp.challan_ref}
-                                      disabled={!isSectionEditable('pieces')}
+                                      disabled={!lotEditable}
                                       placeholder="C.No #"
                                       title="Internal Challan No. (C.No)"
                                       onChange={(e) => {
@@ -1466,10 +1478,10 @@ export default function ProcessReturnForm({
                                     </datalist>
                                     <input
                                       type="text"
-                                      className="form-control form-control-sm font-monospace fw-bold bg-white px-2 py-0"
-                                      style={{ width: '95px', height: '32px', fontSize: '12px' }}
+                                      className="form-control form-control-sm font-monospace fw-bold bg-white px-1.5 py-0 flex-shrink-0"
+                                      style={{ width: '78px', height: '30px', fontSize: '11.5px' }}
                                       value={grp.po_ref}
-                                      disabled={!isSectionEditable('pieces')}
+                                      disabled={!lotEditable}
                                       placeholder="O.No / PO #"
                                       onChange={(e) => {
                                         const newPo = e.target.value;
@@ -1479,10 +1491,10 @@ export default function ProcessReturnForm({
                                       }}
                                     />
                                     <select
-                                      className="form-select form-select-sm fw-semibold bg-white px-2 py-0"
-                                      style={{ minWidth: '140px', width: 'auto', height: '32px', fontSize: '12px', lineHeight: '30px' }}
+                                      className="form-select form-select-sm fw-semibold bg-white px-1.5 py-0 flex-grow-1"
+                                      style={{ minWidth: '88px', maxWidth: '115px', height: '30px', fontSize: '11.5px', lineHeight: '28px' }}
                                       value={grp.color_name}
-                                      disabled={!isSectionEditable('pieces')}
+                                      disabled={!lotEditable}
                                       onChange={(e) => {
                                         const newCol = e.target.value;
                                         setPieces(prev => prev.map((p, pIdx) =>
@@ -1511,10 +1523,10 @@ export default function ProcessReturnForm({
                                     </select>
                                     <input
                                       type="text"
-                                      className="form-control form-control-sm text-center fw-semibold bg-white px-2 py-0"
-                                      style={{ width: '88px', height: '32px', fontSize: '12px' }}
+                                      className="form-control form-control-sm text-center fw-semibold bg-white px-1.5 py-0 flex-shrink-0"
+                                      style={{ width: '68px', height: '30px', fontSize: '11.5px' }}
                                       value={grp.entries[0]?.piece?.folding || foldingStandard || ''}
-                                      disabled={!isSectionEditable('pieces')}
+                                      disabled={!lotEditable}
                                       placeholder="Folding"
                                       title="Folding Standard (applied to all pieces in this lot)"
                                       onChange={(e) => {
@@ -1527,8 +1539,8 @@ export default function ProcessReturnForm({
                                     />
                                     <input
                                       type="text"
-                                      className="form-control form-control-sm text-center fw-semibold bg-white px-2 py-0"
-                                      style={{ width: '80px', height: '32px', fontSize: '12px' }}
+                                      className="form-control form-control-sm text-center fw-semibold bg-white px-1 py-0 flex-shrink-0"
+                                      style={{ width: '54px', height: '30px', fontSize: '11.5px' }}
                                       value={(() => {
                                         const firstPiece = grp.entries[0]?.piece;
                                         if (firstPiece?._userEditedWidth && firstPiece?.width !== undefined && firstPiece?.width !== '') {
@@ -1545,7 +1557,7 @@ export default function ProcessReturnForm({
                                         if (chW) return String(chW);
                                         return width || '';
                                       })()}
-                                      disabled={!isSectionEditable('pieces')}
+                                      disabled={!lotEditable}
                                       placeholder="Width"
                                       title="Fabric Width (applied to all pieces in this lot)"
                                       onChange={(e) => {
@@ -1571,13 +1583,13 @@ export default function ProcessReturnForm({
                                         : 'col-12';
                                     return (
                                       <div key={chunkIdx} className={colClass}>
-                                        <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: '12px', width: 'auto', minWidth: '290px' }}>
+                                        <table className="table table-sm table-hover align-middle mb-0 w-100" style={{ fontSize: '12px' }}>
                                           <thead className="table-light">
                                             <tr className="text-secondary fs-10 text-uppercase">
                                               <th className="text-center px-2" style={{ width: '34px' }}>#</th>
                                               <th className="px-2" style={{ width: '104px' }}>Length (m)</th>
                                               <th className="text-center px-2" style={{ width: '76px' }}>QC</th>
-                                              {isSectionEditable('pieces') && <th style={{ width: '32px' }}></th>}
+                                              {lotEditable && <th style={{ width: '32px' }}></th>}
                                             </tr>
                                           </thead>
                                           <tbody>
@@ -1593,7 +1605,7 @@ export default function ProcessReturnForm({
                                                       className="form-control form-control-sm text-end fw-bold text-dark fs-12 px-1.5"
                                                       style={{ borderColor: '#cbd5e1', height: '26px', width: '90px' }}
                                                       value={p.meters}
-                                                      disabled={!isSectionEditable('pieces')}
+                                                      disabled={!lotEditable}
                                                       onChange={(e) => handlePieceMeterChange(idx, e.target.value)}
                                                       placeholder="—"
                                                     />
@@ -1603,7 +1615,7 @@ export default function ProcessReturnForm({
                                                       {p.qc_status || 'Pending'}
                                                     </span>
                                                   </td>
-                                                  {isSectionEditable('pieces') && (
+                                                  {lotEditable && (
                                                     <td className="text-center">
                                                       <button
                                                         type="button"
@@ -1623,7 +1635,7 @@ export default function ProcessReturnForm({
                                             <tr className="fw-bold">
                                               <td colSpan={2} className="text-secondary fs-11 py-1.5 px-2">
                                                 <div className="d-flex align-items-center justify-content-between gap-2">
-                                                  {isSectionEditable('pieces') && (
+                                                  {lotEditable && (
                                                     <button
                                                       type="button"
                                                       className="btn btn-outline-primary btn-xs px-2 py-0.5 fs-11 fw-semibold"
@@ -1641,7 +1653,7 @@ export default function ProcessReturnForm({
                                                   <span className="ms-auto">Col {chunkIdx + 1} ({chunkFilled} Thans):</span>
                                                 </div>
                                               </td>
-                                              <td colSpan={isSectionEditable('pieces') ? 2 : 1} className="text-end text-primary fs-12 py-1.5 pe-2 font-monospace">
+                                              <td colSpan={lotEditable ? 2 : 1} className="text-end text-primary fs-12 py-1.5 pe-2 font-monospace">
                                                 {chunkMeters.toFixed(2)} m
                                               </td>
                                             </tr>
@@ -1659,11 +1671,11 @@ export default function ProcessReturnForm({
                                   </div>
                                 )}
                                 <div className="p-2 px-3 bg-white border-top d-flex justify-content-end align-items-center gap-2">
-                                  {(isReadOnly || isLocked) && editingSection !== 'pieces' ? (
+                                  {!lotEditable ? (
                                     <button
                                       type="button"
                                       className="btn btn-light btn-sm border text-dark px-3 py-1 fs-12 fw-semibold d-inline-flex align-items-center gap-1"
-                                      onClick={() => setEditingSection('pieces')}
+                                      onClick={() => setEditingLotKeys(prev => ({ ...prev, [lotKey]: true }))}
                                     >
                                       <i className="ti ti-edit fs-13"></i>
                                       <span>Edit</span>
@@ -1674,8 +1686,8 @@ export default function ProcessReturnForm({
                                       className="btn btn-primary btn-sm px-3 py-1 fs-12 fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
                                       style={{ background: '#4f46e5', borderColor: '#4f46e5' }}
                                       onClick={(e) => {
-                                        handleSubmit(e, false);
-                                        if (isReadOnly || isLocked) setEditingSection(null);
+                                        setEditingLotKeys(prev => ({ ...prev, [lotKey]: false }));
+                                        handleSubmit(e, false, true);
                                       }}
                                     >
                                       <i className="ti ti-device-floppy fs-13"></i>

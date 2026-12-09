@@ -4200,8 +4200,17 @@ export default function OrderDetailView({
                     let sumPcs = 0;
                     let sumDyed = 0;
                     let sumGreige = 0;
+                    const primaryRowByArtColor = new Map();
+                    activeRows.forEach((r, i) => {
+                      const k = `${(r.articleName || r.article || '').trim().toLowerCase()}___${(r.colorName || r.color || '').trim().toLowerCase()}`;
+                      if (!primaryRowByArtColor.has(k) || r.isMainFabric) {
+                        primaryRowByArtColor.set(k, i);
+                      }
+                    });
                     const trs = activeRows.map((r, idx) => {
                       const pcs = parseInt(r.pcs, 10) || 0;
+                      const k = `${(r.articleName || r.article || '').trim().toLowerCase()}___${(r.colorName || r.color || '').trim().toLowerCase()}`;
+                      const isPrimaryPcsRow = primaryRowByArtColor.get(k) === idx;
                       const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
                       const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
                       const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
@@ -4211,7 +4220,7 @@ export default function OrderDetailView({
                       const greigeRate = isDyed ? dyedRate : (shrink < 100 ? dyedRate * (1 + shrink / 100) : dyedRate);
                       const dyed = dyedRate > 0 ? dyedRate * pcs : (parseFloat(r.totalDyed) || 0);
                       const greige = greigeRate > 0 ? greigeRate * pcs : (parseFloat(r.totalGreige) || 0);
-                      sumPcs += pcs;
+                      if (isPrimaryPcsRow) sumPcs += pcs;
                       sumDyed += dyed;
                       sumGreige += greige;
                       return (
@@ -4220,7 +4229,7 @@ export default function OrderDetailView({
                           <td className="px-3 text-dark">{r.fabricQuality || r.fabricName || '—'}</td>
                           <td className="px-3 text-dark">{r.colorName || r.color || '—'}</td>
                           <td className="px-3 font-monospace text-secondary">{r.width || '—'}</td>
-                          <td className="px-3 text-end font-monospace">{pcs.toLocaleString()}</td>
+                          <td className="px-3 text-end font-monospace">{isPrimaryPcsRow ? pcs.toLocaleString() : <span className="text-muted">—</span>}</td>
                           <td className="px-3 text-end font-monospace">{dyed.toFixed(1)} m</td>
                           <td className="px-3 text-end font-monospace fw-bold text-success">{greige.toFixed(1)} m</td>
                         </tr>
@@ -4954,6 +4963,31 @@ export default function OrderDetailView({
                 <tbody>
                   {articleSections.map((section, sIdx) => {
                     let isFirstRowOfArticle = true;
+                    const primaryPcsGroupByColor = new Map();
+                    const flatPcsMeta = [];
+                    section.fabricGroups.forEach((fg, fgIdx) => {
+                      fg.rows.forEach((r, rowIdx) => {
+                        const cKey = (r.colorName || '').trim().toLowerCase();
+                        if (!primaryPcsGroupByColor.has(cKey) || r.isMainFabric) {
+                          primaryPcsGroupByColor.set(cKey, fgIdx);
+                        }
+                        flatPcsMeta.push({ fgIdx, rowIdx, colorKey: cKey });
+                      });
+                    });
+                    const pcsCellMeta = new Map();
+                    for (let i = 0; i < flatPcsMeta.length; i++) {
+                      const cur = flatPcsMeta[i];
+                      const prev = i > 0 ? flatPcsMeta[i - 1] : null;
+                      if (prev && prev.colorKey === cur.colorKey) {
+                        pcsCellMeta.set(`${cur.fgIdx}_${cur.rowIdx}`, { skip: true, rowSpan: 1 });
+                      } else {
+                        let span = 1;
+                        while (i + span < flatPcsMeta.length && flatPcsMeta[i + span].colorKey === cur.colorKey) {
+                          span++;
+                        }
+                        pcsCellMeta.set(`${cur.fgIdx}_${cur.rowIdx}`, { skip: false, rowSpan: span });
+                      }
+                    }
 
                     return section.fabricGroups.map((group, gIdx) => {
                       const isDyedSourced = group.sourcing === 'Dyed';
@@ -4968,6 +5002,9 @@ export default function OrderDetailView({
                       return group.rows.map((row, rIdx) => {
                         const isFirstRow = rIdx === 0;
                         const pcs = parseInt(row.pcs, 10) || 0;
+                        const colorKey = (row.colorName || '').trim().toLowerCase();
+                        const showRowPcs = primaryPcsGroupByColor.get(colorKey) === gIdx;
+                        const pcsMeta = pcsCellMeta.get(`${gIdx}_${rIdx}`) || { skip: false, rowSpan: 1 };
                         const greigePerPc = hasDyedVal ? (isDyedSourced ? dyedVal : dyedVal * (1 + shrinkPct / 100)) : null;
                         const totalDyed = (hasDyedVal && pcs > 0) ? dyedVal * pcs : null;
                         const totalGreige = (greigePerPc !== null && pcs > 0) ? greigePerPc * pcs : null;
@@ -5518,38 +5555,46 @@ export default function OrderDetailView({
                               </td>
                             )}
 
-                            {/* 8. PCS (Rendered per selected width) */}
-                            <td
-                              style={{
-                                padding: '4px 3px',
-                                textAlign: 'center',
-                                backgroundColor: '#ffffff'
-                              }}
-                            >
-                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                {widthsToRender.map((w, wIdx) => (
-                                  <div key={w || `pcs_${wIdx}`} className="d-flex justify-content-center align-items-center">
-                                    <div
-                                      className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                                      style={{
-                                        minWidth: '44px',
-                                        height: '25px',
-                                        padding: '0 4px',
-                                        borderRadius: '2px',
-                                        backgroundColor: '#ffffff',
-                                        color: pcs > 0 ? '#0f172a' : '#94a3b8',
-                                        border: '1px solid #cbd5e1',
-                                        fontSize: '11.5px',
-                                        userSelect: 'none'
-                                      }}
-                                      title="Ordered pieces"
-                                    >
-                                      {pcs > 0 ? pcs : '0'}
-                                    </div>
+                            {/* 8. PCS (Merged across consecutive rows of the same color; shown once per article+color) */}
+                            {!pcsMeta.skip && (
+                              <td
+                                rowSpan={pcsMeta.rowSpan > 1 ? pcsMeta.rowSpan : undefined}
+                                style={{
+                                  padding: '4px 3px',
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                {(showRowPcs || pcsMeta.rowSpan > 1) ? (
+                                  <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                    {widthsToRender.map((w, wIdx) => (
+                                      <div key={w || `pcs_${wIdx}`} className="d-flex justify-content-center align-items-center">
+                                        <div
+                                          className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                                          style={{
+                                            minWidth: '44px',
+                                            height: '25px',
+                                            padding: '0 4px',
+                                            borderRadius: '2px',
+                                            backgroundColor: '#ffffff',
+                                            color: pcs > 0 ? '#0f172a' : '#94a3b8',
+                                            border: '1px solid #cbd5e1',
+                                            fontSize: '11.5px',
+                                            userSelect: 'none'
+                                          }}
+                                          title="Ordered pieces"
+                                        >
+                                          {pcs > 0 ? pcs : '0'}
+                                        </div>
+                                      </div>
+                                    ))}
                                   </div>
-                                ))}
-                              </div>
-                            </td>
+                                ) : (
+                                  <span className="text-muted small">—</span>
+                                )}
+                              </td>
+                            )}
 
                             {/* 9. TOTAL DYED */}
                             <td

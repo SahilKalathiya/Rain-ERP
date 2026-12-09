@@ -218,7 +218,7 @@ export default function ProcessModule({ initialTab = 'pos', currentRoute = '/pro
   };
 
   // 3. Process Return Handlers
-  const handleSaveReturn = (returnData, andInspectQC = false) => {
+  const handleSaveReturn = (returnData, andInspectQC = false, stayOnForm = false) => {
     let updated;
     const existingIndex = returns.findIndex(r => r.id === returnData.id);
     if (existingIndex >= 0) {
@@ -265,6 +265,11 @@ export default function ProcessModule({ initialTab = 'pos', currentRoute = '/pro
       const updatedBales = [newOpenBale, ...openBales];
       setOpenBales(updatedBales);
       saveStoredOpenBales(updatedBales);
+    }
+
+    if (stayOnForm) {
+      setEditingReturn(returnData);
+      return;
     }
 
     setShowReturnForm(false);

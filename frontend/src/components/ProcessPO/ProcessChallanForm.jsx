@@ -2843,12 +2843,14 @@ export default function ProcessChallanForm({
                     })
                   );
 
+                  const defaultAutoColors = new Set(['ivory', 'natural', 'grey / natural', 'raw / greige', 'greige (undyed)']);
                   const groupsMap = new Map();
                   filteredBales.forEach(roll => {
                     const avail = Number(roll.availableMeters !== undefined ? roll.availableMeters : roll.meters) || 0;
                     const fabName = String(roll.fabricQuality || roll.fabric || 'Fabric').replace(/\s*\[[^\]]+\]/g, '').trim();
                     const widthStr = String(roll.width || '48"').replace(/"/g, '').trim() + '"';
-                    const colorStr = String(roll.color || 'Grey').trim();
+                    const rawColor = String(roll.color || '').trim();
+                    const colorStr = (!rawColor || defaultAutoColors.has(rawColor.toLowerCase())) ? '' : rawColor;
                     const gKey = `${fabName.toLowerCase()}___${widthStr.toLowerCase()}___${colorStr.toLowerCase()}`;
                     if (!groupsMap.has(gKey)) {
                       groupsMap.set(gKey, {
@@ -2959,21 +2961,25 @@ export default function ProcessChallanForm({
                                     <span className="font-monospace text-dark">{grp.width}</span>
                                   </td>
                                   <td>
-                                    <div className="d-flex align-items-center gap-2">
-                                      <span
-                                        className="d-inline-block rounded-circle border"
-                                        style={{
-                                          width: '12px',
-                                          height: '12px',
-                                          backgroundColor:
-                                            grp.color.toLowerCase().includes('black') ? '#0f172a' :
-                                            grp.color.toLowerCase().includes('white') ? '#ffffff' :
-                                            grp.color.toLowerCase().includes('blue') ? '#1d4ed8' :
-                                            grp.color.toLowerCase().includes('natural') ? '#f5f0e1' : '#94a3b8'
-                                        }}
-                                      ></span>
-                                      <span className="fw-medium text-dark">{grp.color}</span>
-                                    </div>
+                                    {grp.color ? (
+                                      <div className="d-flex align-items-center gap-2">
+                                        <span
+                                          className="d-inline-block rounded-circle border"
+                                          style={{
+                                            width: '12px',
+                                            height: '12px',
+                                            backgroundColor:
+                                              grp.color.toLowerCase().includes('black') ? '#0f172a' :
+                                              grp.color.toLowerCase().includes('white') ? '#ffffff' :
+                                              grp.color.toLowerCase().includes('blue') ? '#1d4ed8' :
+                                              grp.color.toLowerCase().includes('natural') ? '#f5f0e1' : '#94a3b8'
+                                          }}
+                                        ></span>
+                                        <span className="fw-medium text-dark">{grp.color}</span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-muted">—</span>
+                                    )}
                                   </td>
                                   {targets.length > 0 && (
                                     <td className="text-end">
@@ -3032,7 +3038,9 @@ export default function ProcessChallanForm({
                           <div className="vr" style={{ height: '20px' }}></div>
                           <span className="fw-bold text-dark fs-13">{activeGroup.fabricQuality}</span>
                           <span className="badge bg-light text-dark border font-monospace fs-11">{activeGroup.width}</span>
-                          <span className="badge bg-primary-subtle text-primary border border-primary-subtle fs-11">{activeGroup.color}</span>
+                          {activeGroup.color && (
+                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle fs-11">{activeGroup.color}</span>
+                          )}
                         </div>
                         <div className="d-flex align-items-center gap-2">
                           <span className="text-muted fs-12">Available in Group:</span>
