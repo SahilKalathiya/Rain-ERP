@@ -172,13 +172,34 @@ export default function ProcessPOForm({
       }
 
       const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, '').trim() : '44';
-      const colName = String(fc.color || fc.colorName || '').trim();
+      const artMatchForFab = Array.isArray(o.articles)
+        ? o.articles.find(a => String(a.name || '').toLowerCase() === artName.toLowerCase())
+        : null;
+      const fabMatchForFab = artMatchForFab
+        ? ((artMatchForFab.fabrics || []).find(f =>
+            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase() &&
+            (!roleName || String(f.role || '').toLowerCase() === roleName.toLowerCase())
+          ) ||
+          (artMatchForFab.fabrics || []).find(f =>
+            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
+          ) ||
+          artMatchForFab.fabrics?.[0])
+        : null;
+
+      const fabRoleColour = String(fabMatchForFab?.color || fabMatchForFab?.colorName || '').trim();
+      const rawColName = String(fc.color || fc.colorName || '').trim();
+      const colName = (fabRoleColour && fabRoleColour.toLowerCase() !== 'self') ? fabRoleColour : rawColName;
+      const resolvedProcess = String(fc.process || fc.firstProcess || fabMatchForFab?.process || '').trim();
+      const masterColMatch = (getStoredColorsMaster() || []).find(
+        mc => (mc.name || '').trim().toLowerCase() === colName.toLowerCase()
+      );
+      const resolvedColorHex = masterColMatch?.hexCode || masterColMatch?.hex || fc.colorHex || '#cbd5e1';
       const itemStyle = fc.styleName || o.styleName || (styles[0] || '');
 
-      // Composite grouping key: combine by fabric + color + width, or keep articles separate
+      // Composite grouping key: combine by fabric + color + width + process, or keep articles separate
       const groupKey = shouldCombine
-        ? `${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}`
-        : `${(artName || '').toLowerCase().trim()}___${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}___${idx}`;
+        ? `${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}___${resolvedProcess.toLowerCase()}`
+        : `${(artName || '').toLowerCase().trim()}___${(fabName || '').toLowerCase().trim()}___${(colName || '').toLowerCase().trim()}___${cleanWidthStr}___${resolvedProcess.toLowerCase()}___${idx}`;
 
       let currentPcs = parseInt(fc.pcs || fc.quantity_pieces || fc.totalPieces || fc.orderQty || 0, 10) || 0;
       if (currentPcs === 0 && Array.isArray(o.articles)) {
@@ -249,7 +270,8 @@ export default function ProcessPOForm({
           fabric: fabName || 'Fabric',
           fabricId: fc.fabricId || 'FAB-001',
           color: colName,
-          colorHex: fc.colorHex || '#cbd5e1',
+          colorHex: resolvedColorHex,
+          process: resolvedProcess,
           articles: artName ? [artName] : [],
           width: cleanWidthStr,
           rate: itemRate,
@@ -346,6 +368,7 @@ export default function ProcessPOForm({
         fabricId: entry.fabricId,
         color: entry.color,
         colorHex: entry.colorHex,
+        process: entry.process || '',
         article: joinedArticles,
         articlesList: entry.articles,
         width: entry.width,
@@ -1857,9 +1880,16 @@ export default function ProcessPOForm({
         const ordObj = availableSalesOrders.find((o) => o.id === oid);
         if (!ordObj) return null;
         const ordAlert = getOrderWidthAlert(oid);
-        const ordItems = isStyleCombined(ordIdx)
+        const rawOrdItems = isStyleCombined(ordIdx)
           ? (ordObj.items || [])
           : (ordObj.separateItems || ordObj.items || []);
+        const ordItems = rawOrdItems.filter(
+          (ordIt) =>
+            !processType ||
+            processType === 'All Processes' ||
+            !ordIt.process ||
+            ordIt.process.toLowerCase() === processType.toLowerCase()
+        );
         const selectedCount = ordItems.filter((ordIt) => isOrderRequirementSelected(ordIt)).length;
 
         return (
@@ -1927,6 +1957,7 @@ export default function ProcessPOForm({
                           <th className="py-2 px-3">Fabric Quality</th>
                           <th className="py-2 px-3">Color</th>
                           <th className="py-2 px-3">Article</th>
+                          <th className="py-2 px-3 text-center">Process</th>
                           <th className="py-2 px-3 text-center">Width</th>
                           <th className="py-2 px-3 text-center" style={{ minWidth: '110px' }}>Rate (₹)</th>
                           <th className="py-2 px-3 text-end">Required (M)</th>
@@ -1939,13 +1970,13 @@ export default function ProcessPOForm({
                       <tbody>
                         {ordItems.length === 0 ? (
                           <tr>
-                            <td colSpan={11} className="text-center py-3 text-muted fs-12">
-                              No fabric requirements found in Order {ordObj.id}.
+                            <td colSpan={12} className="text-center py-3 text-muted fs-12">
+                              No fabric requirements found in Order {ordObj.id}{processType && processType !== 'All Processes' ? ` for ${processType}` : ''}.
                             </td>
                           </tr>
                         ) : (hideSelectedRequirements && selectedCount === ordItems.length) ? (
                           <tr>
-                            <td colSpan={11} className="text-center py-4 bg-success bg-opacity-10">
+                            <td colSpan={12} className="text-center py-4 bg-success bg-opacity-10">
                               <div className="d-flex flex-column align-items-center gap-1">
                                 <i className="ti ti-circle-check text-success fs-24"></i>
                                 <span className="fw-semibold text-dark fs-13">All fabric requirements for {ordObj.id} have been selected!</span>
@@ -2012,6 +2043,15 @@ export default function ProcessPOForm({
                                       </span>
                                     )}
                                   </div>
+                                </td>
+                                <td className="px-3 py-2 text-center">
+                                  {ordIt.process ? (
+                                    <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fs-11 fw-semibold">
+                                      {ordIt.process}
+                                    </span>
+                                  ) : (
+                                    <span className="text-muted fs-11">—</span>
+                                  )}
                                 </td>
                                 <td className="px-3 py-2 text-center fw-medium text-dark">
                                   {ordIt.width ? `${ordIt.width}"` : '—'}

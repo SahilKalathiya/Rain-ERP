@@ -170,6 +170,9 @@ export function computeChallanMetrics(challan) {
   const toAssign = Math.max(0, totalQty - assignedQty);
   const pendingFromWorker = Math.max(0, assignedQty - totalReceived);
 
+  const finishingSubmissions = Array.isArray(challan?.finishingSubmissions) ? challan.finishingSubmissions : [];
+  const alterations = Array.isArray(challan?.alterations) ? challan.alterations : [];
+
   const perSize = sizeEntries.map(([size, qty]) => {
     const sizeTotal = Number(qty) || 0;
     const sizeAssignments = assignments.filter((a) => a.size === size);
@@ -177,6 +180,25 @@ export function computeChallanMetrics(challan) {
     const sizeOk = sizeAssignments.reduce((s, a) => s + (Number(a.okReceived) || 0), 0);
     const sizeReject = sizeAssignments.reduce((s, a) => s + (Number(a.rejectReceived) || 0), 0);
     const sizeReceived = sizeOk + sizeReject;
+
+    const acceptedOk = finishingSubmissions
+      .filter((s) => s.size === size && s.type === 'ok' && s.status === 'accepted')
+      .reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
+    const acceptedReject = finishingSubmissions
+      .filter((s) => s.size === size && s.type === 'reject' && s.status === 'accepted')
+      .reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
+
+    const pendingOkToSubmit = Math.max(0, sizeOk - acceptedOk);
+    const pendingRejectToSubmit = Math.max(0, sizeReject - acceptedReject);
+
+    const alterQty = alterations
+      .filter((a) => a.size === size && a.status === 'in_alteration')
+      .reduce((sum, a) => sum + (Number(a.qty) || 0), 0);
+    const alterReturnedQty = alterations
+      .filter((a) => a.size === size && a.status === 'rework_returned')
+      .reduce((sum, a) => sum + (Number(a.qty) || 0), 0);
+    const pendingAlterFixedToSubmit = alterReturnedQty;
+
     return {
       size,
       total: sizeTotal,
@@ -185,10 +207,24 @@ export function computeChallanMetrics(challan) {
       okReceived: sizeOk,
       rejectReceived: sizeReject,
       received: sizeReceived,
+      pendingTotal: Math.max(0, sizeTotal - sizeReceived),
       pendingFromWorker: Math.max(0, sizeAssigned - sizeReceived),
+      acceptedOk,
+      pendingOkToSubmit,
+      acceptedReject,
+      pendingRejectToSubmit,
+      alterQty,
+      alterReturnedQty,
+      pendingAlterFixedToSubmit,
       assignments: sizeAssignments
     };
   });
+
+  const totalPending = Math.max(0, totalQty - totalReceived);
+  const totalAlter = perSize.reduce((s, sz) => s + sz.alterQty, 0);
+  const pendingOkToSubmit = perSize.reduce((s, sz) => s + sz.pendingOkToSubmit, 0);
+  const pendingRejectToSubmit = perSize.reduce((s, sz) => s + sz.pendingRejectToSubmit, 0);
+  const pendingAlterFixedToSubmit = perSize.reduce((s, sz) => s + sz.pendingAlterFixedToSubmit, 0);
 
   return {
     totalQty,
@@ -196,6 +232,11 @@ export function computeChallanMetrics(challan) {
     okReceived,
     rejectReceived,
     totalReceived,
+    totalPending,
+    totalAlter,
+    pendingOkToSubmit,
+    pendingRejectToSubmit,
+    pendingAlterFixedToSubmit,
     toAssign,
     pendingFromWorker,
     perSize

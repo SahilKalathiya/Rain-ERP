@@ -100,7 +100,10 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       const alreadySent = Number(c.sentToFinishingPcs) || 0;
       return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
     });
-    const alterations = challans.filter((c) => computeChallanMetrics(c).rejectReceived > 0);
+    const alterations = challans.filter((c) => {
+      const m = computeChallanMetrics(c);
+      return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === 'in_alteration');
+    });
     const finishingEditApproval = challans.filter((c) =>
       (c.finishingEditRequests || []).some((r) => r.status === 'pending')
     );
@@ -804,7 +807,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           const alreadySent = Number(c.sentToFinishingPcs) || 0;
           return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
         }
-        if (stitchFilter === 'alterations') return m.rejectReceived > 0;
+        if (stitchFilter === 'alterations') {
+          return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === 'in_alteration');
+        }
         if (stitchFilter === 'finishing_edit_approval') {
           return (c.finishingEditRequests || []).some((r) => r.status === 'pending');
         }
@@ -868,17 +873,39 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb mb-1 text-muted fs-12">
               <li className="breadcrumb-item">Production</li>
-              <li className="breadcrumb-item active text-primary fw-medium">Stitching (Module 5)</li>
+              <li className="breadcrumb-item active text-primary fw-medium">
+                {roleView === 'finishing'
+                  ? 'Finishing Supervisor'
+                  : roleView === 'stitching'
+                    ? 'Stitching Supervisor'
+                    : roleView === 'cutting'
+                      ? 'Cutting Challans'
+                      : 'Stitching (Module 5)'}
+              </li>
             </ol>
           </nav>
-          <h2 className="fw-bold text-dark mb-1 fs-24">Stitching Challan Workflow</h2>
+          <h2 className="fw-bold text-dark mb-1 fs-24">
+            {roleView === 'finishing'
+              ? 'Finishing Challan Workflow'
+              : roleView === 'stitching'
+                ? 'Stitching Supervisor Workflow'
+                : roleView === 'cutting'
+                  ? 'Cutting Challan Workflow'
+                  : 'Stitching & Finishing Challans'}
+          </h2>
           <p className="text-secondary mb-0 fs-13">
-            Cutting Dispatch &rarr; Stitching Acknowledgement &rarr; Worker Allocation &amp; Receiving &rarr; Finishing
+            {roleView === 'finishing'
+              ? 'Garment Receiving → Alteration → Quality & Dispatch'
+              : roleView === 'stitching'
+                ? 'Challan Acknowledgement → Worker Allocation & Receiving → Send to Finishing'
+                : roleView === 'cutting'
+                  ? 'Prepare Garment Bundle Quantities → Dispatch to Stitching'
+                  : 'Cutting Dispatch → Stitching Acknowledgement → Worker Allocation & Receiving → Finishing'}
           </p>
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">
-          {subView === 'list' && (
+          {subView === 'list' && (roleView === 'cutting' || roleView === 'all') && (
             <button
               type="button"
               className="btn btn-primary d-flex align-items-center gap-2 px-3 py-2 fw-semibold shadow-sm rounded-3"
@@ -911,6 +938,7 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         <StitchingChallanDetail
           challan={selectedChallan}
           roleView={roleView === 'finishing' ? 'finishing' : roleView === 'stitching' ? 'stitching' : 'cutting'}
+          finishingFilter={finishingFilter}
           onBack={() => setSubView('list')}
           onEditChallan={(c) => {
             setEditingChallan(c);
