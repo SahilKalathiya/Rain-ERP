@@ -12,6 +12,8 @@ const STATUS_BADGE = {
   'Not Issued': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Not Issued' },
   'Partly Issued': { bg: '#fefce8', color: '#a16207', border: '#fde047', label: 'Partly Issued' },
   'Fully Issued': { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0', label: 'Fully Issued' },
+  'Pending acceptance': { bg: '#fef3c7', color: '#b45309', border: '#fde68a', label: 'Pending acceptance' },
+  'In finishing': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'In finishing' },
   'Sent to Finishing': { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Sent to Finishing' }
 };
 
@@ -31,12 +33,18 @@ export default function StitchingChallanDetail({
   onEditReceived,
   onUpdateRate,
   onAddConversation,
-  onSendToFinishing
+  onSendToFinishing,
+  onAcceptFinishingBatch,
+  onRequestFinishingEdit,
+  onResolveFinishingEdit,
+  onSendForAlteration,
+  onMarkAlterationReturned
 }) {
   const metrics = useMemo(() => computeChallanMetrics(challan), [challan]);
   const [workers, setWorkers] = useState(() => getStitchingWorkers());
 
   const [showActivityLog, setShowActivityLog] = useState(false);
+  const [showAlterationLog, setShowAlterationLog] = useState(false);
   const [showMsgInput, setShowMsgInput] = useState(false);
   const [msgText, setMsgText] = useState('');
 
@@ -76,6 +84,48 @@ export default function StitchingChallanDetail({
   const [editRecOk, setEditRecOk] = useState('');
   const [editRecReject, setEditRecReject] = useState('');
   const [editRecReason, setEditRecReason] = useState('');
+
+  // Finishing Accept ("Check before accepting") Modal
+  const [acceptModal, setAcceptModal] = useState(null);
+  const [acceptQty, setAcceptQty] = useState('');
+  const [acceptNotes, setAcceptNotes] = useState('');
+  const [checkBrand, setCheckBrand] = useState(true);
+  const [checkLot, setCheckLot] = useState(true);
+  const [checkSize, setCheckSize] = useState(true);
+
+  // Finishing Edit Request Modal
+  const [editFinishingModal, setEditFinishingModal] = useState(null);
+  const [editFinishingQty, setEditFinishingQty] = useState('');
+  const [editFinishingNotes, setEditFinishingNotes] = useState('');
+
+  // Send for Alteration Modal
+  const [showAlterModal, setShowAlterModal] = useState(false);
+  const [alterSize, setAlterSize] = useState('');
+  const [alterQty, setAlterQty] = useState('');
+  const [alterReason, setAlterReason] = useState('');
+
+  const openAcceptModal = (size, type, defaultQty) => {
+    setAcceptModal({ size, type, defaultQty });
+    setAcceptQty(String(defaultQty));
+    setAcceptNotes('');
+    setCheckBrand(true);
+    setCheckLot(true);
+    setCheckSize(true);
+  };
+
+  const openEditFinishingModal = (size, batchType, oldQty) => {
+    setEditFinishingModal({ size, batchType, oldQty });
+    setEditFinishingQty(String(oldQty));
+    setEditFinishingNotes('');
+  };
+
+  const openAlterModal = (presetSize = '') => {
+    const firstSz = presetSize || metrics.perSize[0]?.size || '';
+    setAlterSize(firstSz);
+    setAlterQty('');
+    setAlterReason('');
+    setShowAlterModal(true);
+  };
 
   if (!challan) return null;
 
@@ -191,7 +241,7 @@ export default function StitchingChallanDetail({
                 <h4 className="fw-bold text-dark mb-0">{challan.style}</h4>
                 <span
                   className="badge fw-bold px-2.5 py-1 fs-12"
-                  style={{ backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }}
+                  style={{ backgroundColor: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' }}
                 >
                   Challan {challan.challanNo}
                 </span>
@@ -201,8 +251,18 @@ export default function StitchingChallanDetail({
                 >
                   {badge.label}
                 </span>
+                {roleView === 'finishing' && (
+                  <span
+                    className="badge fw-semibold px-2.5 py-1 fs-12"
+                    style={{ backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}
+                  >
+                    <i className="ti ti-building me-1"></i>
+                    {challan.jobWorkerType || 'In-House'}
+                  </span>
+                )}
               </div>
               <div className="text-muted fs-13 mt-1">
+                <i className="ti ti-shirt me-1 text-primary"></i>
                 {challan.article} &bull; {challan.colour} &bull; Lot {challan.lot}
                 {challan.brand ? ` • ${challan.brand}` : ''}
                 {challan.date ? ` • ${challan.date}` : ''}
@@ -210,7 +270,18 @@ export default function StitchingChallanDetail({
             </div>
           </div>
 
-          {/* Contextual Action Buttons */}
+          {roleView === 'finishing' ? (
+            <div className="d-flex align-items-center gap-2">
+              <div
+                className="px-3 py-2 rounded-3 text-end"
+                style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}
+              >
+                <div className="text-muted fs-10 fw-bold text-uppercase">Total Challan</div>
+                <div className="fw-bold fs-16" style={{ color: '#2e37a4' }}>{metrics.totalQty} Pcs</div>
+              </div>
+            </div>
+          ) : (
+          /* Contextual Action Buttons */
           <div className="d-flex flex-wrap align-items-center gap-2">
             {roleView === 'cutting' && challan.status === 'Draft' && (
               <>
@@ -333,6 +404,7 @@ export default function StitchingChallanDetail({
                 </>
               )}
           </div>
+          )}
         </div>
       </div>
 
@@ -341,6 +413,42 @@ export default function StitchingChallanDetail({
         {/* Left Column: KPIs, Finishing Banner, Size Breakdown */}
         <div className="col-lg-8">
           {/* KPI Tiles */}
+          {roleView === 'finishing' ? (
+            <div className="row g-3 mb-4">
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">कुल पीस &bull; Total Qty</div>
+                    <div className="fs-20 fw-bold text-dark mt-1">{metrics.totalQty} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">ठीक प्राप्त &bull; OK Received</div>
+                    <div className="fs-20 fw-bold text-success mt-1">{metrics.okReceived} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">रिजेक्ट &bull; Rejected</div>
+                    <div className="fs-20 fw-bold text-danger mt-1">{metrics.rejectReceived} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">अल्टर &bull; Alteration</div>
+                    <div className="fs-20 fw-bold text-primary mt-1">{metrics.totalAlter} pcs</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="row g-3 mb-4">
             <div className="col-6 col-md-3">
               <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
@@ -375,8 +483,10 @@ export default function StitchingChallanDetail({
               </div>
             </div>
           </div>
+          )}
 
           {/* Rate / Piece & Job Workers Info Bar */}
+          {roleView !== 'finishing' && (
           <div className="card border-0 shadow-sm rounded-4 bg-white mb-4">
             <div className="card-body p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
               <div className="d-flex align-items-center gap-4">
@@ -430,9 +540,10 @@ export default function StitchingChallanDetail({
               </div>
             </div>
           </div>
+          )}
 
           {/* Finishing Master Acknowledgement Banner */}
-          {metrics.okReceived > 0 && (
+          {roleView !== 'finishing' && metrics.okReceived > 0 && (
             <div
               className="alert border-0 shadow-sm rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4"
               style={{ backgroundColor: '#ecfdf5', borderLeft: '4px solid #16a34a' }}
@@ -460,15 +571,104 @@ export default function StitchingChallanDetail({
             </div>
           )}
 
+          {/* Pending Finishing Edit Approvals Banner */}
+          {(challan.finishingEditRequests || []).some((r) => r.status === 'pending') && (
+            <div
+              className="card border-0 shadow-sm rounded-4 mb-4"
+              style={{ backgroundColor: '#fdf2f8', borderLeft: '4px solid #db2777' }}
+            >
+              <div className="card-body p-3 px-4">
+                <div className="fw-bold fs-14 mb-2" style={{ color: '#be185d' }}>
+                  <i className="ti ti-list-check me-1.5"></i>
+                  फिनिशिंग एडिट — मंज़ूरी &bull; Finishing Edit Approval
+                </div>
+                <div className="d-flex flex-column gap-2">
+                  {(challan.finishingEditRequests || [])
+                    .filter((r) => r.status === 'pending')
+                    .map((req) => (
+                      <div
+                        key={req.id}
+                        className="bg-white rounded-3 p-2.5 px-3 border d-flex flex-wrap align-items-center justify-content-between gap-2"
+                      >
+                        <div className="fs-13">
+                          <span className="badge bg-light text-dark border me-2">{req.size}</span>
+                          <span className="fw-semibold text-dark text-uppercase me-2">{req.batchType}</span>
+                          <span className="text-muted">
+                            {req.oldQty} &rarr; <strong className="text-primary">{req.newQty} pcs</strong>
+                          </span>
+                          {req.notes && <span className="text-muted fs-12 ms-2">({req.notes})</span>}
+                        </div>
+                        {onResolveFinishingEdit && (
+                          <div className="d-flex gap-2">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger px-2.5 py-1 fs-12"
+                              onClick={() => onResolveFinishingEdit(challan.id, req.id, 'rejected')}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-success px-2.5 py-1 fs-12 fw-semibold"
+                              onClick={() => onResolveFinishingEdit(challan.id, req.id, 'approved')}
+                            >
+                              <i className="ti ti-check me-1"></i> Approve
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Size × Quantity Breakdown */}
           <div className="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
             <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
-              <h6 className="fw-bold text-dark mb-0 fs-15">Size &times; Quantity &amp; Worker Allocation</h6>
+              <h6 className="fw-bold text-dark mb-0 fs-15">
+                {roleView === 'finishing' ? 'Size × Quantity' : 'Size × Quantity & Worker Allocation'}
+              </h6>
               <span className="badge bg-light text-secondary border fs-12">
                 {metrics.perSize.length} Sizes &bull; {metrics.totalQty} Pcs
               </span>
             </div>
             <div className="card-body p-4">
+              {/* Total Summary Bar (कुल · Total) */}
+              <div
+                className="p-3 rounded-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3"
+                style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}
+              >
+                <div
+                  className="px-3 py-1.5 rounded-3 fw-bold fs-14"
+                  style={{ backgroundColor: '#e0e7ff', color: '#3730a3' }}
+                >
+                  Total &bull; {metrics.totalQty}
+                </div>
+                <div className="d-flex flex-wrap align-items-center gap-4 text-center">
+                  <div>
+                    <div className="fw-bold text-success fs-16">{metrics.okReceived}</div>
+                    <div className="text-muted fs-11">OK</div>
+                  </div>
+                  <div>
+                    <div className="fw-bold text-danger fs-16">{metrics.rejectReceived}</div>
+                    <div className="text-muted fs-11">Rej</div>
+                  </div>
+                  <div>
+                    <div className="fw-bold text-dark fs-16">{metrics.totalReceived}</div>
+                    <div className="text-muted fs-11">Total Received</div>
+                  </div>
+                  <div>
+                    <div className="fw-bold text-warning fs-16">{metrics.totalPending}</div>
+                    <div className="text-muted fs-11">Pend</div>
+                  </div>
+                  <div>
+                    <div className="fw-bold text-primary fs-16">{metrics.totalAlter}</div>
+                    <div className="text-muted fs-11">Alter</div>
+                  </div>
+                </div>
+              </div>
+
               <div className="d-flex flex-column gap-3">
                 {metrics.perSize.map((sz) => (
                   <div
@@ -480,29 +680,36 @@ export default function StitchingChallanDetail({
                       <div className="d-flex align-items-center gap-2">
                         <span
                           className="badge fw-bold px-2.5 py-1 fs-13"
-                          style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1px solid #c7d2fe' }}
+                          style={{ backgroundColor: '#e0e7ff', color: '#3730a3', border: '1px solid #c7d2fe' }}
                         >
-                          {sz.size}
+                          {sz.size}&bull;{sz.total}
                         </span>
-                        <span className="fw-bold text-dark fs-14">{sz.total} pcs</span>
+                      </div>
+
+                      <div className="d-flex flex-wrap align-items-center gap-3 text-center">
+                        <div>
+                          <div className="fw-bold text-success fs-14">{sz.okReceived}</div>
+                          <div className="text-muted" style={{ fontSize: '10px' }}>OK</div>
+                        </div>
+                        <div>
+                          <div className="fw-bold text-danger fs-14">{sz.rejectReceived}</div>
+                          <div className="text-muted" style={{ fontSize: '10px' }}>Rej</div>
+                        </div>
+                        <div>
+                          <div className="fw-bold text-dark fs-14">{sz.received}</div>
+                          <div className="text-muted" style={{ fontSize: '10px' }}>Total Received</div>
+                        </div>
+                        <div>
+                          <div className="fw-bold text-warning fs-14">{sz.pendingTotal}</div>
+                          <div className="text-muted" style={{ fontSize: '10px' }}>Pend</div>
+                        </div>
+                        <div>
+                          <div className="fw-bold text-primary fs-14">{sz.alterQty}</div>
+                          <div className="text-muted" style={{ fontSize: '10px' }}>Alter</div>
+                        </div>
                       </div>
 
                       <div className="d-flex flex-wrap align-items-center gap-2">
-                        <span
-                          className={`badge px-2.5 py-1 fs-11 ${
-                            sz.pendingAssign === 0
-                              ? 'bg-success-subtle text-success'
-                              : 'bg-warning-subtle text-warning-emphasis'
-                          }`}
-                        >
-                          Assigned {sz.assigned} / {sz.total}
-                          {sz.pendingAssign > 0 ? ` (${sz.pendingAssign} left)` : ''}
-                        </span>
-                        {sz.assigned > 0 && (
-                          <span className="badge bg-info-subtle text-info-emphasis px-2.5 py-1 fs-11">
-                            Rcd {sz.received} / {sz.assigned}
-                          </span>
-                        )}
                         {roleView === 'stitching' &&
                           ['Not Issued', 'Partly Issued', 'Fully Issued'].includes(challan.status) &&
                           sz.pendingAssign > 0 && (
@@ -517,8 +724,138 @@ export default function StitchingChallanDetail({
                       </div>
                     </div>
 
-                    {/* Worker assignment rows for this size */}
-                    {sz.assignments.length === 0 ? (
+                    {/* Finishing Piece Submission / Acknowledgement Rows */}
+                    {(sz.okReceived > 0 || sz.rejectReceived > 0 || sz.alterReturnedQty > 0) && (
+                      <div className="d-flex flex-column gap-2 my-2 pt-2 border-top">
+                        {sz.pendingOkToSubmit > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border">
+                            <div className="fs-13">
+                              <strong className="text-success">{sz.pendingOkToSubmit}</strong>{' '}
+                              <span className="text-dark fw-medium">OK पीस &middot; जमा करें</span>
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm px-2.5 py-1"
+                                title="Accept / Submit OK pieces"
+                                onClick={() => openAcceptModal(sz.size, 'ok', sz.pendingOkToSubmit)}
+                              >
+                                <i className="ti ti-check fs-15"></i>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm px-2.5 py-1"
+                                style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
+                                title="Request Finishing Edit"
+                                onClick={() => openEditFinishingModal(sz.size, 'ok', sz.pendingOkToSubmit)}
+                              >
+                                <i className="ti ti-adjustments-horizontal fs-15"></i>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {sz.acceptedOk > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border">
+                            <div className="fs-13">
+                              <strong className="text-success">{sz.acceptedOk}</strong>{' '}
+                              <span className="text-muted">OK पीस &middot; जमा किया</span>
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <span
+                                className="btn btn-sm px-2.5 py-1 disabled"
+                                style={{ backgroundColor: '#bbf7d0', color: '#15803d', border: 'none' }}
+                              >
+                                <i className="ti ti-check fs-15"></i>
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-sm px-2.5 py-1"
+                                style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
+                                title="Request Finishing Edit"
+                                onClick={() => openEditFinishingModal(sz.size, 'ok', sz.acceptedOk)}
+                              >
+                                <i className="ti ti-adjustments-horizontal fs-15"></i>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {sz.pendingRejectToSubmit > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border">
+                            <div className="fs-13">
+                              <strong className="text-danger">{sz.pendingRejectToSubmit}</strong>{' '}
+                              <span className="text-dark fw-medium">रिजेक्ट पीस &middot; जमा करें</span>
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm px-2.5 py-1"
+                                title="Accept / Submit Reject pieces"
+                                onClick={() => openAcceptModal(sz.size, 'reject', sz.pendingRejectToSubmit)}
+                              >
+                                <i className="ti ti-check fs-15"></i>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm px-2.5 py-1"
+                                style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
+                                title="Request Finishing Edit"
+                                onClick={() => openEditFinishingModal(sz.size, 'reject', sz.pendingRejectToSubmit)}
+                              >
+                                <i className="ti ti-adjustments-horizontal fs-15"></i>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {sz.acceptedReject > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border">
+                            <div className="fs-13">
+                              <strong className="text-danger">{sz.acceptedReject}</strong>{' '}
+                              <span className="text-muted">रिजेक्ट पीस &middot; जमा किया</span>
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <span
+                                className="btn btn-sm px-2.5 py-1 disabled"
+                                style={{ backgroundColor: '#bbf7d0', color: '#15803d', border: 'none' }}
+                              >
+                                <i className="ti ti-check fs-15"></i>
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-sm px-2.5 py-1"
+                                style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
+                                title="Request Finishing Edit"
+                                onClick={() => openEditFinishingModal(sz.size, 'reject', sz.acceptedReject)}
+                              >
+                                <i className="ti ti-adjustments-horizontal fs-15"></i>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {sz.pendingAlterFixedToSubmit > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border border-warning-subtle">
+                            <div className="fs-13">
+                              <strong style={{ color: '#6d28d9' }}>{sz.pendingAlterFixedToSubmit}</strong>{' '}
+                              <span className="text-dark fw-medium">अल्टर ठीक पीस &middot; रिवर्क से वापस आए पीस</span>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-success btn-sm px-2.5 py-1"
+                              title="Accept Alter Fixed pieces"
+                              onClick={() => openAcceptModal(sz.size, 'alter_fixed', sz.pendingAlterFixedToSubmit)}
+                            >
+                              <i className="ti ti-check fs-15"></i>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Worker assignment rows for this size (Cutting / Stitching only) */}
+                    {roleView !== 'finishing' && (sz.assignments.length === 0 ? (
                       <div className="text-muted fs-12 fst-italic">No workers assigned yet.</div>
                     ) : (
                       <div className="table-responsive mt-2">
@@ -592,15 +929,30 @@ export default function StitchingChallanDetail({
                           </tbody>
                         </table>
                       </div>
-                    )}
+                    ))}
                   </div>
                 ))}
               </div>
             </div>
           </div>
+
+          {/* Send for Alteration Action Bar */}
+          {onSendForAlteration && (
+            <div className="mt-4">
+              <button
+                type="button"
+                className="btn btn-primary w-100 py-3 fw-bold fs-14 text-white rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-2"
+                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                onClick={() => openAlterModal()}
+              >
+                <i className="ti ti-tool fs-18"></i>
+                <span>अल्टर में भेजें &bull; Send for alteration</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Right Column: Activity Log & Conversation */}
+        {/* Right Column: Activity Log & Alteration / Conversation */}
         <div className="col-lg-4">
           {/* Activity Log */}
           <div className="card border-0 shadow-sm rounded-4 bg-white mb-4">
@@ -650,7 +1002,84 @@ export default function StitchingChallanDetail({
             )}
           </div>
 
-          {/* Conversation between Cutting & Stitching */}
+          {roleView === 'finishing' ? (
+            /* Alteration Activity Log (Finishing View) */
+            <div className="card border-0 shadow-sm rounded-4 bg-white">
+              <div
+                className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setShowAlterationLog((p) => !p)}
+              >
+                <h6 className="fw-bold text-dark mb-0 fs-14">
+                  <i className="ti ti-tools me-1.5 text-warning"></i>
+                  अल्टरेशन लॉग &bull; Alteration Log ({(challan.alterationLog || []).length})
+                </h6>
+                <i className={`ti ti-chevron-${showAlterationLog ? 'up' : 'down'} text-muted`}></i>
+              </div>
+              {showAlterationLog && (
+                <div className="card-body p-3" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                  {(challan.alterations || []).filter((a) => a.status === 'in_alteration').length > 0 && (
+                    <div className="mb-3">
+                      <div className="text-muted fs-11 fw-bold text-uppercase mb-1.5">Currently in Alteration</div>
+                      <div className="d-flex flex-column gap-1.5">
+                        {(challan.alterations || [])
+                          .filter((a) => a.status === 'in_alteration')
+                          .map((al) => (
+                            <div
+                              key={al.id}
+                              className="d-flex align-items-center justify-content-between p-2 rounded-2 bg-warning-subtle border border-warning-subtle"
+                            >
+                              <div className="fs-12">
+                                <strong>{al.size}</strong> &bull; {al.qty} pcs{al.reason ? ` (${al.reason})` : ''}
+                              </div>
+                              {onMarkAlterationReturned && (
+                                <button
+                                  type="button"
+                                  className="btn btn-xs btn-success px-2 py-0.5 fs-11 fw-semibold"
+                                  onClick={() => onMarkAlterationReturned(challan.id, al.id)}
+                                >
+                                  Rework Done
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                  {(challan.alterationLog || []).length === 0 ? (
+                    <div className="text-muted fs-12 text-center py-3">कोई अल्टरेशन लॉग नहीं &bull; No alteration logs.</div>
+                  ) : (
+                    <div className="d-flex flex-column gap-2">
+                      {(challan.alterationLog || []).map((act) => (
+                        <div
+                          key={act.id}
+                          style={{
+                            borderLeft: '3px solid #d97706',
+                            backgroundColor: '#fffbeb',
+                            borderRadius: '6px',
+                            padding: '8px 12px'
+                          }}
+                        >
+                          <div className="d-flex justify-content-between align-items-center gap-2">
+                            <span className="fw-bold text-dark fs-12">{act.action}</span>
+                            <span className="badge bg-white text-secondary border" style={{ fontSize: '10px' }}>
+                              {act.by}
+                            </span>
+                          </div>
+                          <div className="text-secondary fs-12 mt-0.5">{act.detail}</div>
+                          <div className="text-muted mt-1" style={{ fontSize: '10.5px' }}>
+                            <i className="ti ti-clock me-1"></i>
+                            {act.timestamp}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+          /* Conversation between Cutting & Stitching */
           <div className="card border-0 shadow-sm rounded-4 bg-white">
             <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
               <h6 className="fw-bold text-dark mb-0 fs-14">
@@ -702,6 +1131,7 @@ export default function StitchingChallanDetail({
               )}
             </div>
           </div>
+          )}
         </div>
       </div>
 
@@ -1129,6 +1559,247 @@ export default function StitchingChallanDetail({
                   }}
                 >
                   Save Changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 8: Check before accepting (Finishing Piece Verification) */}
+      {acceptModal && (
+        <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+          <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '400px' }}>
+            <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+              <h4 className="fw-bold text-dark mb-1">
+                {acceptModal.size} &mdash; {acceptModal.defaultQty}
+              </h4>
+              <div className="text-muted fs-13 mb-3">
+                {acceptModal.type === 'alter_fixed'
+                  ? 'अल्टर ठीक पीस · रिवर्क से वापस आए पीस'
+                  : acceptModal.type === 'reject'
+                    ? 'रिजेक्ट पीस · जमा करें'
+                    : 'OK पीस · जमा करें'}
+              </div>
+
+              <div className="fw-semibold text-secondary fs-13 mb-2">
+                Check before accepting &middot; स्वीकार से पहले जाँचें
+              </div>
+
+              <div className="d-flex flex-column gap-2 pb-3 mb-3 border-bottom">
+                {[
+                  { label: 'Brand', val: challan.brand || '—', ok: checkBrand, setOk: setCheckBrand },
+                  { label: 'Lot', val: challan.lot ? `Lot ${challan.lot}` : '—', ok: checkLot, setOk: setCheckLot },
+                  { label: 'Size', val: acceptModal.size, ok: checkSize, setOk: setCheckSize }
+                ].map((row) => (
+                  <div key={row.label} className="d-flex align-items-center justify-content-between">
+                    <div>
+                      <div className="text-muted fs-11">{row.label}</div>
+                      <div className="fw-bold text-dark fs-14">{row.val}</div>
+                    </div>
+                    <div className="d-flex gap-2">
+                      <button
+                        type="button"
+                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${
+                          row.ok ? 'btn-success' : 'btn-outline-secondary bg-white'
+                        }`}
+                        onClick={() => row.setOk(true)}
+                      >
+                        <i className="ti ti-check fs-16"></i>
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${
+                          !row.ok ? 'btn-danger' : 'btn-outline-danger bg-white'
+                        }`}
+                        onClick={() => row.setOk(false)}
+                      >
+                        <i className="ti ti-x fs-16"></i>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mb-2">
+                <label className="form-label fs-12 text-muted mb-1">Quantity &middot; मात्रा</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={acceptModal.defaultQty}
+                  className="form-control form-control-lg text-center fw-bold bg-white rounded-3"
+                  value={acceptQty}
+                  onChange={(e) => setAcceptQty(e.target.value)}
+                />
+                <div className="text-muted fs-11 mt-1">
+                  पूरा हिस्सा एक साथ जमा होता है — कम करने के लिए एडिट अनुरोध भेजें
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <input
+                  type="text"
+                  className="form-control bg-white rounded-3 py-2.5"
+                  placeholder="Notes · नोट्स (optional)"
+                  value={acceptNotes}
+                  onChange={(e) => setAcceptNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="d-flex justify-content-end align-items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-light border px-3"
+                  onClick={() => setAcceptModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-success fw-semibold px-4 py-2 rounded-3"
+                  disabled={!checkBrand || !checkLot || !checkSize || (parseInt(acceptQty, 10) || 0) <= 0}
+                  onClick={() => {
+                    onAcceptFinishingBatch(challan.id, {
+                      size: acceptModal.size,
+                      type: acceptModal.type,
+                      qty: parseInt(acceptQty, 10) || 0,
+                      notes: acceptNotes.trim()
+                    });
+                    setAcceptModal(null);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 9: Finishing Edit Request */}
+      {editFinishingModal && (
+        <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+              <h5 className="fw-bold text-dark mb-1">
+                फिनिशिंग एडिट अनुरोध &bull; Finishing Edit Request
+              </h5>
+              <div className="text-muted fs-12 mb-3">
+                Size {editFinishingModal.size} ({editFinishingModal.batchType.toUpperCase()}) &bull; Current: {editFinishingModal.oldQty} pcs
+              </div>
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold">New Quantity &middot; नई मात्रा</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="form-control"
+                  value={editFinishingQty}
+                  onChange={(e) => setEditFinishingQty(e.target.value)}
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold">Reason / Notes</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Why is this edit needed?"
+                  value={editFinishingNotes}
+                  onChange={(e) => setEditFinishingNotes(e.target.value)}
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-light border px-3" onClick={() => setEditFinishingModal(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn fw-semibold px-4 text-white"
+                  style={{ backgroundColor: '#db2777', borderColor: '#db2777' }}
+                  disabled={editFinishingQty === '' || parseInt(editFinishingQty, 10) < 0}
+                  onClick={() => {
+                    onRequestFinishingEdit(challan.id, {
+                      size: editFinishingModal.size,
+                      batchType: editFinishingModal.batchType,
+                      oldQty: editFinishingModal.oldQty,
+                      newQty: parseInt(editFinishingQty, 10) || 0,
+                      notes: editFinishingNotes.trim()
+                    });
+                    setEditFinishingModal(null);
+                  }}
+                >
+                  Send for Approval
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 10: Send for Alteration */}
+      {showAlterModal && (
+        <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+              <h5 className="fw-bold text-dark mb-1">
+                अल्टर में भेजें &bull; Send for Alteration
+              </h5>
+              <div className="text-muted fs-12 mb-3">
+                Challan {challan.challanNo} &bull; {challan.style}
+              </div>
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold">Size</label>
+                <select
+                  className="form-select"
+                  value={alterSize}
+                  onChange={(e) => setAlterSize(e.target.value)}
+                >
+                  {metrics.perSize.map((sz) => (
+                    <option key={sz.size} value={sz.size}>
+                      {sz.size} (Total: {sz.total} pcs)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold">Quantity &middot; मात्रा</label>
+                <input
+                  type="number"
+                  min={1}
+                  className="form-control"
+                  placeholder="Enter quantity"
+                  value={alterQty}
+                  onChange={(e) => setAlterQty(e.target.value)}
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label fs-12 fw-semibold">Alteration Reason / Notes</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="e.g. Stitching loose, button missing..."
+                  value={alterReason}
+                  onChange={(e) => setAlterReason(e.target.value)}
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-light border px-3" onClick={() => setShowAlterModal(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary fw-semibold px-4"
+                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                  disabled={!alterSize || (parseInt(alterQty, 10) || 0) <= 0}
+                  onClick={() => {
+                    onSendForAlteration(challan.id, {
+                      size: alterSize,
+                      qty: parseInt(alterQty, 10) || 0,
+                      reason: alterReason.trim()
+                    });
+                    setShowAlterModal(false);
+                  }}
+                >
+                  Send to Alteration
                 </button>
               </div>
             </div>

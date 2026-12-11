@@ -12,6 +12,7 @@ import {
 import { initialFabrics as procurementFabrics } from '../../data/procurementData';
 import ArticleMasterView from '../Masters/ArticleMasterView';
 import FabricMasterView from '../Procurement/FabricMasterView';
+import AddColorModal from '../Procurement/AddColorModal';
 
 // Clean and normalize color palette, removing duplicates and ensuring seasonal metadata
 export const deduplicateColors = (list) => {
@@ -264,6 +265,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [editingTarget, setEditingTarget] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const [articleModalTarget, setArticleModalTarget] = useState(null);
+  const [colorModalTarget, setColorModalTarget] = useState(null);
+  const [colourSlotSearch, setColourSlotSearch] = useState('');
 
   const [masterFabricsList, setMasterFabricsList] = useState(() => {
     try {
@@ -1161,6 +1164,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              setColourSlotSearch('');
                               setOpenColourSlotDropdown(isOpen ? null : slotKey);
                             }}
                             className="btn btn-sm bg-white border d-inline-flex align-items-center gap-1.5 fs-12 fw-bold"
@@ -1185,17 +1189,65 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                             <div
                               onClick={(e) => e.stopPropagation()}
                               className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
-                              style={{ width: '225px', zIndex: 1050, borderColor: '#cbd5e1' }}
+                              style={{ width: '240px', zIndex: 1050, borderColor: '#cbd5e1' }}
                             >
+                              <div className="d-flex align-items-center gap-1.5 pb-2 mb-1.5 border-bottom">
+                                <div className="position-relative flex-grow-1">
+                                  <i
+                                    className="ti ti-search text-muted"
+                                    style={{
+                                      position: 'absolute',
+                                      left: '9px',
+                                      top: '50%',
+                                      transform: 'translateY(-50%)',
+                                      fontSize: '12px',
+                                      pointerEvents: 'none'
+                                    }}
+                                  />
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm fs-12"
+                                    style={{ paddingLeft: '28px' }}
+                                    placeholder="Search colour..."
+                                    value={colourSlotSearch}
+                                    onChange={(e) => setColourSlotSearch(e.target.value)}
+                                    autoFocus
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenColourSlotDropdown(null);
+                                    setColorModalTarget({ buyerId: b.id, slotIdx: sIdx });
+                                  }}
+                                  className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0"
+                                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                                  title="Add new colour to Color Master"
+                                >
+                                  +
+                                </button>
+                              </div>
                               <div style={{ maxHeight: '185px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
-                                {allColourPool.length === 0 ? (
-                                  <div className="text-muted fs-11 text-center py-2">No colours in Color Master</div>
-                                ) : (
-                                  allColourPool.map(opt => (
+                                {(() => {
+                                  const q = colourSlotSearch.trim().toLowerCase();
+                                  const filteredPool = q
+                                    ? allColourPool.filter(opt => opt.toLowerCase().includes(q))
+                                    : allColourPool;
+                                  if (filteredPool.length === 0) {
+                                    return (
+                                      <div className="text-muted fs-11 text-center py-2">
+                                        No colours found. Click <strong>+</strong> to add in Color Master.
+                                      </div>
+                                    );
+                                  }
+                                  return filteredPool.map(opt => (
                                     <button
                                       key={opt}
                                       type="button"
-                                      onClick={() => handleSelectBuyerColourSlot(b.id, sIdx, opt)}
+                                      onClick={() => {
+                                        handleSelectBuyerColourSlot(b.id, sIdx, opt);
+                                        setColourSlotSearch('');
+                                      }}
                                       className="btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
                                     >
                                       <span
@@ -1209,31 +1261,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       />
                                       <span className="text-dark">{opt}</span>
                                     </button>
-                                  ))
-                                )}
-                              </div>
-                              <div className="pt-1.5 mt-1.5 border-top d-flex align-items-center gap-1">
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm fs-12"
-                                  placeholder="Add to Color Master..."
-                                  value={customColourInputs[slotKey] || ''}
-                                  onChange={(e) => setCustomColourInputs(prev => ({ ...prev, [slotKey]: e.target.value }))}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleAddCustomColour(b.id, sIdx);
-                                    }
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddCustomColour(b.id, sIdx)}
-                                  className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold"
-                                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                                >
-                                  +
-                                </button>
+                                  ));
+                                })()}
                               </div>
                             </div>
                           )}
@@ -1249,56 +1278,60 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
 
         {/* 2. Buyers & Side-by-Side Colour Configs */}
         {!allSavedConsolidated && (
-          <div className="d-flex flex-column gap-3 mb-3">
-            {buyers.map((buyer, bIdx) => {
-              const validColours = (buyer.colours || []).filter(c => c && c.trim());
-              return (
-                <div key={buyer.id} className="bg-white rounded-4 border shadow-2xs p-3 p-md-4" style={{ borderColor: '#e2e8f0' }}>
-                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2.5 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
-                    <div className="d-flex align-items-center gap-2">
-                      <span className="badge text-white px-2.5 py-1.5 fs-12 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
-                      <span className="fs-12 fw-bold text-secondary">Buyer Name:</span>
-                      <span
-                        className="fw-bold fs-13 text-dark px-2.5 py-1 rounded-3 bg-light border"
-                        style={{ borderColor: '#e2e8f0' }}
-                      >
-                        {buyer.name.trim() || `Buyer ${bIdx + 1}`}
-                      </span>
-                    </div>
-                    {buyers.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveBuyer(buyer.id)}
-                        className="btn btn-link btn-sm text-danger text-decoration-none fs-12 fw-semibold p-0"
-                      >
-                        <i className="ti ti-trash me-1"></i>Remove Buyer
-                      </button>
-                    )}
+        <div className="d-flex flex-column gap-3 mb-3">
+          {buyers.map((buyer, bIdx) => {
+            const validColours = (buyer.colours || []).filter(c => c && c.trim());
+            return (
+              <div key={buyer.id} className="bg-white rounded-4 border shadow-2xs p-3 p-md-4" style={{ borderColor: '#e2e8f0' }}>
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2.5 mb-3 border-bottom" style={{ borderColor: '#f1f5f9' }}>
+                  <div className="d-flex align-items-center gap-2">
+                    <span className="badge text-white px-2.5 py-1.5 fs-12 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
+                    <span className="fs-12 fw-bold text-secondary">Buyer Name:</span>
+                    <span
+                      className="fw-bold fs-13 text-dark px-2.5 py-1 rounded-3 bg-light border"
+                      style={{ borderColor: '#e2e8f0' }}
+                    >
+                      {buyer.name.trim() || `Buyer ${bIdx + 1}`}
+                    </span>
                   </div>
+                  {buyers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveBuyer(buyer.id)}
+                      className="btn btn-link btn-sm text-danger text-decoration-none fs-12 fw-semibold p-0"
+                    >
+                      <i className="ti ti-trash me-1"></i>Remove Buyer
+                    </button>
+                  )}
+                </div>
 
-                  {validColours.length === 0 ? (
-                    <div className="text-center text-muted fs-12 py-4 fst-italic">
-                      Select a colour for this buyer in the top bar to configure articles and sizes.
-                    </div>
-                  ) : (
-                    <div className="row g-3">
-                      {validColours.map((col, cIdx) => {
-                        const cfg = getCfg(buyer.id, col);
-                        const matrix = computeConfigMatrix(cfg);
-                        const prevCol = cIdx > 0 ? validColours[cIdx - 1] : null;
-                        const dotColor = getColourDot(col, masterColors);
-                        const artKey = `${buyer.id}:${col}`;
+                {validColours.length === 0 ? (
+                  <div className="text-center text-muted fs-12 py-4 fst-italic">
+                    Select a colour for this buyer in the top bar to configure articles and sizes.
+                  </div>
+                ) : (
+                  <div className="row g-3">
+                    {validColours.map((col, cIdx) => {
+                      const cfg = getCfg(buyer.id, col);
+                      const matrix = computeConfigMatrix(cfg);
+                      const prevColours = validColours.slice(0, cIdx);
+                      const dotColor = getColourDot(col, masterColors);
+                      const artKey = `${buyer.id}:${col}`;
 
-                        if (cfg.isSaved) {
-                          return (
-                            <div key={col} className="col-12 col-lg-6">
-                              <div className="rounded-3 border bg-light p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
-                                <div className="d-flex align-items-center justify-content-between gap-2 mb-2.5">
-                                  <div className="d-flex align-items-center gap-2">
-                                    <span className="rounded-circle d-inline-block" style={{ width: '10px', height: '10px', backgroundColor: dotColor }} />
-                                    <span className="fw-bold text-dark fs-14">{col}</span>
-                                    <span className="text-muted fs-11">&bull; {cfg.articles.join(' + ')}</span>
-                                  </div>
+                      if (cfg.isSaved) {
+                        return (
+                          <div key={col} className="col-12 col-lg-6">
+                            <div className="rounded-3 border bg-light p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                              <div className="d-flex align-items-center justify-content-between gap-2 mb-2.5">
+                                <div className="d-flex align-items-center gap-2">
+                                  <span className="rounded-circle d-inline-block" style={{ width: '10px', height: '10px', backgroundColor: dotColor }} />
+                                  <span className="fw-bold text-dark fs-14">{col}</span>
+                                  <span className="text-muted fs-11">&bull; {cfg.articles.join(' + ')}</span>
+                                </div>
+                                <div className="d-flex align-items-center gap-2">
+                                  <span className="badge bg-success-subtle text-success fs-11 px-2 py-1">
+                                    <i className="ti ti-check me-1"></i>Saved
+                                  </span>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1310,348 +1343,338 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                     <i className="ti ti-pencil me-1"></i>Edit
                                   </button>
                                 </div>
-                                <div className="table-responsive bg-white rounded-3 border">
-                                  <table className="table table-sm mb-0 fs-12">
-                                    <thead className="table-light">
-                                      <tr>
-                                        <th>Article</th>
-                                        {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
-                                        <th className="text-end">Total</th>
+                              </div>
+                              <div className="table-responsive bg-white rounded-3 border">
+                                <table className="table table-sm mb-0 fs-12">
+                                  <thead className="table-light">
+                                    <tr>
+                                      <th>Article</th>
+                                      {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
+                                      <th className="text-end">Total</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {matrix.articles.map(art => (
+                                      <tr key={art}>
+                                        <td className="fw-bold">{art}</td>
+                                        {matrix.sizes.map(sz => (
+                                          <td key={sz} className="text-center">
+                                            {matrix.rows[art]?.cells[sz] === null ? '—' : matrix.rows[art]?.cells[sz]}
+                                          </td>
+                                        ))}
+                                        <td className="text-end fw-bold">{matrix.rows[art]?.total || 0}</td>
                                       </tr>
-                                    </thead>
-                                    <tbody>
-                                      {matrix.articles.map(art => (
-                                        <tr key={art}>
-                                          <td className="fw-bold">{art}</td>
-                                          {matrix.sizes.map(sz => (
-                                            <td key={sz} className="text-center">
-                                              {matrix.rows[art]?.cells[sz] === null ? '—' : matrix.rows[art]?.cells[sz]}
-                                            </td>
-                                          ))}
-                                          <td className="text-end fw-bold">{matrix.rows[art]?.total || 0}</td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div key={col} className="col-12 col-lg-6">
-                            <div className="rounded-3 border bg-white p-3 h-100 d-flex flex-column gap-3" style={{ borderColor: '#cbd5e1' }}>
-                              {/* Card Header */}
-                              <div className="d-flex align-items-center justify-content-between gap-2 pb-2 border-bottom">
-                                <div className="d-flex align-items-center gap-2">
-                                  <span className="rounded-circle d-inline-block" style={{ width: '10px', height: '10px', backgroundColor: dotColor }} />
-                                  <span className="fw-bold text-dark fs-14">{col}</span>
-                                  <span className="text-muted fs-12">({buyer.name.trim() || `Buyer ${bIdx + 1}`})</span>
-                                </div>
-                                {prevCol && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyFromPreviousColour(buyer.id, col, prevCol)}
-                                    className="btn btn-sm btn-outline-primary fs-11 fw-bold px-2 py-1"
-                                  >
-                                    <i className="ti ti-copy me-1"></i>Same as {prevCol}
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* 1. Select Articles */}
-                              <div>
-                                <div className="d-flex align-items-center justify-content-between mb-1.5">
-                                  <span className="fs-11 fw-bold text-uppercase text-secondary">1. Select Articles</span>
-                                  <div className="d-flex align-items-center gap-2">
-                                    <span className="fs-11 text-muted">{cfg.articles.length} selected</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setArticleModalTarget({ buyerId: buyer.id, colour: col })}
-                                      className="btn btn-sm btn-light border fw-bold fs-11 px-2.5 py-0.5 text-nowrap flex-shrink-0"
-                                    >
-                                      + Add
-                                    </button>
-                                  </div>
-                                </div>
-                                <div className="d-flex flex-wrap gap-1.5">
-                                  {allArticlePool.map(art => {
-                                    const active = cfg.articles.includes(art);
-                                    return (
-                                      <button
-                                        key={art}
-                                        type="button"
-                                        onClick={() => handleToggleArticle(buyer.id, col, art)}
-                                        className={`btn btn-sm fs-12 fw-bold d-inline-flex align-items-center gap-1 ${active ? 'text-white' : 'btn-light border text-dark'
-                                          }`}
-                                        style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                      >
-                                        <i className={`ti ${active ? 'ti-square-check text-info' : 'ti-square text-muted'} fs-13`}></i>
-                                        <span>{art}</span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              {/* 2. Select Sizes */}
-                              <div className="pt-2 border-top">
-                                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                  <span className="fs-11 fw-bold text-uppercase text-secondary">2. Select Sizes</span>
-                                  <div className="btn-group btn-group-sm">
-                                    <button
-                                      type="button"
-                                      onClick={() => updateCfg(buyer.id, col, { differentSizesPerArticle: false })}
-                                      className={`btn fs-11 fw-bold ${!cfg.differentSizesPerArticle ? 'text-white' : 'btn-light border'}`}
-                                      style={!cfg.differentSizesPerArticle ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                    >
-                                      Same Sizes
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => updateCfg(buyer.id, col, { differentSizesPerArticle: true })}
-                                      className={`btn fs-11 fw-bold ${cfg.differentSizesPerArticle ? 'text-white' : 'btn-light border'}`}
-                                      style={cfg.differentSizesPerArticle ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                    >
-                                      Different per Article
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <div className="btn-group btn-group-sm mb-2 flex-wrap">
-                                  {Object.keys(sizeCategoriesMap).map(cat => {
-                                    const isActiveCat = (sizeCategoriesMap[cfg.sizeCategory] ? cfg.sizeCategory : defaultSizeCategory) === cat;
-                                    return (
-                                      <button
-                                        key={cat}
-                                        type="button"
-                                        onClick={() => {
-                                          updateCfg(buyer.id, col, cur => {
-                                            const nextPer = { ...(cur.perArticleSizes || {}) };
-                                            if (cur.differentSizesPerArticle) {
-                                              (cur.articles || []).forEach(a => { nextPer[a] = []; });
-                                            }
-                                            return { ...cur, sizeCategory: cat, sizes: [], perArticleSizes: nextPer };
-                                          });
-                                        }}
-                                        className={`btn fs-11 fw-bold ${isActiveCat ? 'text-white' : 'btn-light border text-dark'}`}
-                                        style={isActiveCat ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                      >
-                                        {cat}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-
-                                {!cfg.differentSizesPerArticle ? (
-                                  <div className="d-flex flex-wrap gap-1.5">
-                                    {(sizeCategoriesMap[cfg.sizeCategory] || sizeCategoriesMap[defaultSizeCategory] || defaultSizes).map(sz => {
-                                      const active = (cfg.sizes || []).includes(sz);
-                                      return (
-                                        <button
-                                          key={sz}
-                                          type="button"
-                                          onClick={() => {
-                                            updateCfg(buyer.id, col, cur => {
-                                              const list = [...(cur.sizes || [])];
-                                              const idx = list.indexOf(sz);
-                                              if (idx >= 0) {
-                                                list.splice(idx, 1);
-                                              } else {
-                                                list.push(sz);
-                                              }
-                                              return { ...cur, sizes: sortSizesByCategory(list, cur.sizeCategory) };
-                                            });
-                                          }}
-                                          className={`btn btn-sm fs-12 fw-bold ${active ? 'text-white' : 'btn-light border text-secondary'}`}
-                                          style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                        >
-                                          {sz}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                ) : (
-                                  <div className="d-flex flex-column gap-1.5">
-                                    {(cfg.articles || []).map(art => (
-                                      <div key={art} className="d-flex flex-wrap align-items-center gap-1.5">
-                                        <span className="fs-12 fw-bold text-dark" style={{ minWidth: '72px' }}>{art}:</span>
-                                        {(sizeCategoriesMap[cfg.sizeCategory] || sizeCategoriesMap[defaultSizeCategory] || defaultSizes).map(sz => {
-                                          const artSizes = getArticleSizes(cfg, art);
-                                          const active = artSizes.includes(sz);
-                                          return (
-                                            <button
-                                              key={sz}
-                                              type="button"
-                                              onClick={() => {
-                                                updateCfg(buyer.id, col, cur => {
-                                                  const nextPer = { ...(cur.perArticleSizes || {}) };
-                                                  const list = [...(nextPer[art] || cur.sizes || [])];
-                                                  const idx = list.indexOf(sz);
-                                                  if (idx >= 0) {
-                                                    list.splice(idx, 1);
-                                                  } else {
-                                                    list.push(sz);
-                                                  }
-                                                  nextPer[art] = sortSizesByCategory(list, cur.sizeCategory);
-                                                  return { ...cur, perArticleSizes: nextPer };
-                                                });
-                                              }}
-                                              className={`btn btn-xs px-2 py-0.5 fs-11 fw-bold ${active ? 'text-white' : 'btn-light border text-secondary'}`}
-                                              style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                            >
-                                              {sz}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
                                     ))}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* 3. Quantity Matrix */}
-                              <div className="pt-2 border-top">
-                                <div className="d-flex align-items-center justify-content-between mb-2">
-                                  <span className="fs-11 fw-bold text-uppercase text-secondary">3. Quantity Matrix</span>
-                                  <div className="btn-group btn-group-sm">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSetEntryMode(buyer.id, col, 'ratio')}
-                                      className={`btn fs-11 fw-bold ${cfg.mode === 'ratio' ? 'text-white' : 'btn-light border'}`}
-                                      style={cfg.mode === 'ratio' ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                    >
-                                      Ratio
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSetEntryMode(buyer.id, col, 'manual')}
-                                      className={`btn fs-11 fw-bold ${cfg.mode === 'manual' ? 'text-white' : 'btn-light border'}`}
-                                      style={cfg.mode === 'manual' ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
-                                    >
-                                      Manual
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {cfg.mode === 'ratio' && (
-                                  <div className="row g-2 p-2 rounded-3 bg-light border mb-2.5">
-                                    <div className="col-6">
-                                      <label className="form-label fs-10 fw-bold text-uppercase text-secondary mb-1">
-                                        Ratio ({matrix.sizes.join(':')})
-                                      </label>
-                                      <input
-                                        type="text"
-                                        className="form-control form-control-sm fw-bold fs-12 bg-white"
-                                        placeholder={`e.g. ${matrix.sizes.map(() => '1').join(':')}`}
-                                        value={cfg.ratioStr}
-                                        onChange={(e) => handleRatioChange(buyer.id, col, e.target.value)}
-                                      />
-                                    </div>
-                                    <div className="col-6">
-                                      <label className="form-label fs-10 fw-bold text-uppercase text-secondary mb-1">
-                                        Qty - Sets
-                                      </label>
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        className="form-control form-control-sm fw-bold fs-12 bg-white"
-                                        placeholder="e.g. 100"
-                                        value={cfg.ratioSets}
-                                        onChange={(e) => updateCfg(buyer.id, col, { ratioSets: e.target.value })}
-                                      />
-                                    </div>
-                                  </div>
-                                )}
-
-                                {matrix.articles.length === 0 ? (
-                                  <div className="text-center text-muted fs-12 py-3 border rounded-3 border-dashed">
-                                    Select articles above to enter quantities
-                                  </div>
-                                ) : matrix.sizes.length === 0 ? (
-                                  <div className="text-center text-muted fs-12 py-3 border rounded-3 border-dashed">
-                                    Select sizes above to enter quantities
-                                  </div>
-                                ) : (
-                                  <div className="border rounded-3 overflow-hidden">
-                                    <div className="table-responsive">
-                                      <table className="table table-sm mb-0 fs-12">
-                                        <thead className="table-light">
-                                          <tr>
-                                            <th>Article</th>
-                                            {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
-                                            <th className="text-end">Total</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {matrix.articles.map(art => (
-                                            <tr key={art}>
-                                              <td className="fw-bold align-middle">{art}</td>
-                                              {matrix.sizes.map(sz => {
-                                                const val = matrix.rows[art]?.cells[sz];
-                                                if (val === null) {
-                                                  return <td key={sz} className="text-center text-muted align-middle">—</td>;
-                                                }
-                                                if (cfg.mode === 'ratio') {
-                                                  return <td key={sz} className="text-center fw-semibold align-middle">{val}</td>;
-                                                }
-                                                const rawVal = cfg.manualMatrix?.[art]?.[sz];
-                                                return (
-                                                  <td key={sz} className="text-center align-middle">
-                                                    <input
-                                                      type="number"
-                                                      min="0"
-                                                      className="form-control form-control-sm text-center fw-bold px-1 mx-auto"
-                                                      style={{ width: '56px', height: '28px', fontSize: '12px' }}
-                                                      value={rawVal === undefined ? '' : rawVal}
-                                                      onChange={(e) => {
-                                                        const v = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
-                                                        updateCfg(buyer.id, col, cur => ({
-                                                          ...cur,
-                                                          manualMatrix: {
-                                                            ...(cur.manualMatrix || {}),
-                                                            [art]: {
-                                                              ...(cur.manualMatrix?.[art] || {}),
-                                                              [sz]: v
-                                                            }
-                                                          }
-                                                        }));
-                                                      }}
-                                                    />
-                                                  </td>
-                                                );
-                                              })}
-                                              <td className="text-end fw-bold align-middle">{matrix.rows[art]?.total || 0}</td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                    <div className="d-flex align-items-center justify-content-between px-3 py-2 bg-light border-top">
-                                      <span className="fs-11 text-muted">Click Save to lock values</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSaveColourCard(buyer.id, col)}
-                                        className="btn btn-sm text-white fw-bold fs-12 px-3 py-1"
-                                        style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                                      >
-                                        <i className="ti ti-check me-1"></i>Save
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
+                                  </tbody>
+                                </table>
                               </div>
                             </div>
                           </div>
                         );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                      }
+
+                      return (
+                        <div key={col} className="col-12 col-lg-6">
+                          <div className="rounded-3 border bg-white p-3 h-100 d-flex flex-column gap-3" style={{ borderColor: '#cbd5e1' }}>
+                            {/* Card Header */}
+                            <div className="d-flex flex-wrap align-items-center gap-2 pb-2 border-bottom">
+                              <div className="d-flex align-items-center gap-2">
+                                <span className="rounded-circle d-inline-block" style={{ width: '10px', height: '10px', backgroundColor: dotColor }} />
+                                <span className="fw-bold text-dark fs-14">{col}</span>
+                                <span className="text-muted fs-12">({buyer.name.trim() || `Buyer ${bIdx + 1}`})</span>
+                              </div>
+                              {prevColours.length > 0 && (
+                                <div className="d-flex flex-wrap align-items-center gap-1.5">
+                                  {prevColours.map(pCol => (
+                                    <button
+                                      key={pCol}
+                                      type="button"
+                                      onClick={() => handleCopyFromPreviousColour(buyer.id, col, pCol)}
+                                      className="btn btn-sm btn-outline-primary fs-11 fw-bold px-2 py-1"
+                                    >
+                                      <i className="ti ti-copy me-1"></i>Same as {pCol}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 1. Select Articles */}
+                            <div>
+                              <div className="d-flex align-items-center justify-content-between mb-1.5">
+                                <span className="fs-11 fw-bold text-uppercase text-secondary">1. Select Articles</span>
+                                <div className="d-flex align-items-center gap-2">
+                                  <span className="fs-11 text-muted">{cfg.articles.length} selected</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setArticleModalTarget({ buyerId: buyer.id, colour: col })}
+                                    className="btn btn-sm btn-light border fw-bold fs-11 px-2.5 py-0.5 text-nowrap flex-shrink-0"
+                                  >
+                                    + Add
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="d-flex flex-wrap gap-1.5">
+                                {allArticlePool.map(art => {
+                                  const active = cfg.articles.includes(art);
+                                  return (
+                                    <button
+                                      key={art}
+                                      type="button"
+                                      onClick={() => handleToggleArticle(buyer.id, col, art)}
+                                      className={`btn btn-sm fs-12 fw-bold d-inline-flex align-items-center gap-1 ${active ? 'text-white' : 'btn-light border text-dark'
+                                        }`}
+                                      style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                    >
+                                      <i className={`ti ${active ? 'ti-square-check text-info' : 'ti-square text-muted'} fs-13`}></i>
+                                      <span>{art}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* 2. Select Sizes */}
+                            <div className="pt-2 border-top">
+                              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span className="fs-11 fw-bold text-uppercase text-secondary">2. Select Sizes</span>
+                              </div>
+
+                              <div className="btn-group btn-group-sm mb-2 flex-wrap">
+                                {Object.keys(sizeCategoriesMap).map(cat => {
+                                  const isActiveCat = (sizeCategoriesMap[cfg.sizeCategory] ? cfg.sizeCategory : defaultSizeCategory) === cat;
+                                  return (
+                                    <button
+                                      key={cat}
+                                      type="button"
+                                      onClick={() => {
+                                        updateCfg(buyer.id, col, cur => {
+                                          const nextPer = { ...(cur.perArticleSizes || {}) };
+                                          if (cur.differentSizesPerArticle) {
+                                            (cur.articles || []).forEach(a => { nextPer[a] = []; });
+                                          }
+                                          return { ...cur, sizeCategory: cat, sizes: [], perArticleSizes: nextPer };
+                                        });
+                                      }}
+                                      className={`btn fs-11 fw-bold ${isActiveCat ? 'text-white' : 'btn-light border text-dark'}`}
+                                      style={isActiveCat ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                    >
+                                      {cat}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {!cfg.differentSizesPerArticle ? (
+                                <div className="d-flex flex-wrap gap-1.5">
+                                  {(sizeCategoriesMap[cfg.sizeCategory] || sizeCategoriesMap[defaultSizeCategory] || defaultSizes).map(sz => {
+                                    const active = (cfg.sizes || []).includes(sz);
+                                    return (
+                                      <button
+                                        key={sz}
+                                        type="button"
+                                        onClick={() => {
+                                          updateCfg(buyer.id, col, cur => {
+                                            const list = [...(cur.sizes || [])];
+                                            const idx = list.indexOf(sz);
+                                            if (idx >= 0) {
+                                              list.splice(idx, 1);
+                                            } else {
+                                              list.push(sz);
+                                            }
+                                            return { ...cur, sizes: sortSizesByCategory(list, cur.sizeCategory) };
+                                          });
+                                        }}
+                                        className={`btn btn-sm fs-12 fw-bold ${active ? 'text-white' : 'btn-light border text-secondary'}`}
+                                        style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                      >
+                                        {sz}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="d-flex flex-column gap-1.5">
+                                  {(cfg.articles || []).map(art => (
+                                    <div key={art} className="d-flex flex-wrap align-items-center gap-1.5">
+                                      <span className="fs-12 fw-bold text-dark" style={{ minWidth: '72px' }}>{art}:</span>
+                                      {(sizeCategoriesMap[cfg.sizeCategory] || sizeCategoriesMap[defaultSizeCategory] || defaultSizes).map(sz => {
+                                        const artSizes = getArticleSizes(cfg, art);
+                                        const active = artSizes.includes(sz);
+                                        return (
+                                          <button
+                                            key={sz}
+                                            type="button"
+                                            onClick={() => {
+                                              updateCfg(buyer.id, col, cur => {
+                                                const nextPer = { ...(cur.perArticleSizes || {}) };
+                                                const list = [...(nextPer[art] || cur.sizes || [])];
+                                                const idx = list.indexOf(sz);
+                                                if (idx >= 0) {
+                                                  list.splice(idx, 1);
+                                                } else {
+                                                  list.push(sz);
+                                                }
+                                                nextPer[art] = sortSizesByCategory(list, cur.sizeCategory);
+                                                return { ...cur, perArticleSizes: nextPer };
+                                              });
+                                            }}
+                                            className={`btn btn-xs px-2 py-0.5 fs-11 fw-bold ${active ? 'text-white' : 'btn-light border text-secondary'}`}
+                                            style={active ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                          >
+                                            {sz}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* 3. Quantity Matrix */}
+                            <div className="pt-2 border-top">
+                              <div className="d-flex align-items-center justify-content-between mb-2">
+                                <span className="fs-11 fw-bold text-uppercase text-secondary">3. Quantity Matrix</span>
+                                <div className="btn-group btn-group-sm">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetEntryMode(buyer.id, col, 'ratio')}
+                                    className={`btn fs-11 fw-bold ${cfg.mode === 'ratio' ? 'text-white' : 'btn-light border'}`}
+                                    style={cfg.mode === 'ratio' ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                  >
+                                    Ratio
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetEntryMode(buyer.id, col, 'manual')}
+                                    className={`btn fs-11 fw-bold ${cfg.mode === 'manual' ? 'text-white' : 'btn-light border'}`}
+                                    style={cfg.mode === 'manual' ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : {}}
+                                  >
+                                    Manual
+                                  </button>
+                                </div>
+                              </div>
+
+                              {cfg.mode === 'ratio' && (
+                                <div className="row g-2 p-2 rounded-3 bg-light border mb-2.5">
+                                  <div className="col-6">
+                                    <label className="form-label fs-10 fw-bold text-uppercase text-secondary mb-1">
+                                      Ratio ({matrix.sizes.join(':')})
+                                    </label>
+                                    <input
+                                      type="text"
+                                      className="form-control form-control-sm fw-bold fs-12 bg-white"
+                                      placeholder={`e.g. ${matrix.sizes.map(() => '1').join(':')}`}
+                                      value={cfg.ratioStr}
+                                      onChange={(e) => handleRatioChange(buyer.id, col, e.target.value)}
+                                    />
+                                  </div>
+                                  <div className="col-6">
+                                    <label className="form-label fs-10 fw-bold text-uppercase text-secondary mb-1">
+                                      Qty - Sets
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      className="form-control form-control-sm fw-bold fs-12 bg-white"
+                                      placeholder="e.g. 100"
+                                      value={cfg.ratioSets}
+                                      onChange={(e) => updateCfg(buyer.id, col, { ratioSets: e.target.value })}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+
+                              {matrix.articles.length === 0 ? (
+                                <div className="text-center text-muted fs-12 py-3 border rounded-3 border-dashed">
+                                  Select articles above to enter quantities
+                                </div>
+                              ) : matrix.sizes.length === 0 ? (
+                                <div className="text-center text-muted fs-12 py-3 border rounded-3 border-dashed">
+                                  Select sizes above to enter quantities
+                                </div>
+                              ) : (
+                                <div className="border rounded-3 overflow-hidden">
+                                  <div className="table-responsive">
+                                    <table className="table table-sm mb-0 fs-12">
+                                      <thead className="table-light">
+                                        <tr>
+                                          <th>Article</th>
+                                          {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
+                                          <th className="text-end">Total</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {matrix.articles.map(art => (
+                                          <tr key={art}>
+                                            <td className="fw-bold align-middle">{art}</td>
+                                            {matrix.sizes.map(sz => {
+                                              const val = matrix.rows[art]?.cells[sz];
+                                              if (val === null) {
+                                                return <td key={sz} className="text-center text-muted align-middle">—</td>;
+                                              }
+                                              if (cfg.mode === 'ratio') {
+                                                return <td key={sz} className="text-center fw-semibold align-middle">{val}</td>;
+                                              }
+                                              const rawVal = cfg.manualMatrix?.[art]?.[sz];
+                                              return (
+                                                <td key={sz} className="text-center align-middle">
+                                                  <input
+                                                    type="number"
+                                                    min="0"
+                                                    className="form-control form-control-sm text-center fw-bold px-1 mx-auto"
+                                                    style={{ width: '56px', height: '28px', fontSize: '12px' }}
+                                                    value={rawVal === undefined ? '' : rawVal}
+                                                    onChange={(e) => {
+                                                      const v = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
+                                                      updateCfg(buyer.id, col, cur => ({
+                                                        ...cur,
+                                                        manualMatrix: {
+                                                          ...(cur.manualMatrix || {}),
+                                                          [art]: {
+                                                            ...(cur.manualMatrix?.[art] || {}),
+                                                            [sz]: v
+                                                          }
+                                                        }
+                                                      }));
+                                                    }}
+                                                  />
+                                                </td>
+                                              );
+                                            })}
+                                            <td className="text-end fw-bold align-middle">{matrix.rows[art]?.total || 0}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Separate Box Save Footer */}
+                            <div className="d-flex align-items-center justify-content-between pt-2.5 mt-auto border-top">
+                              <span className="fs-11 text-muted">Click Save to lock this colour box</span>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveColourCard(buyer.id, col)}
+                                className="btn btn-sm text-white fw-bold fs-12 px-3 py-1.5"
+                                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                              >
+                                <i className="ti ti-check me-1"></i>Save
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
         )}
 
         {/* 3. Consolidated Colour-Wise Order Summary */}
@@ -1966,82 +1989,93 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         setOpenFabricColourDropdown(prev => prev === fqKey ? null : fqKey);
                                       }}
                                     >
-                                      {(roleObj.colour || 'Self') !== 'Self' && (
+                                      {roleObj.colour && roleObj.colour !== 'Self' && (
                                         <span
                                           className="rounded-circle flex-shrink-0 border"
                                           style={{ width: '9px', height: '9px', backgroundColor: getColourDot(roleObj.colour, masterColors) }}
                                         ></span>
                                       )}
-                                      <span className="text-truncate">{roleObj.colour || 'Self'}</span>
+                                      <span className={`text-truncate ${roleObj.colour && roleObj.colour !== 'Self' ? 'text-dark' : 'text-muted'}`}>
+                                        {roleObj.colour && roleObj.colour !== 'Self' ? roleObj.colour : 'Select Colour'}
+                                      </span>
                                     </button>
                                     {openFabricColourDropdown === fqKey && (
                                       <div
-                                        className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-1.5"
-                                        style={{ zIndex: 1055, minWidth: '190px' }}
+                                        className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
+                                        style={{ zIndex: 1055, minWidth: '215px', borderColor: '#cbd5e1' }}
                                         onClick={(e) => e.stopPropagation()}
                                       >
-                                        <input
-                                          type="text"
-                                          className="form-control form-control-sm fs-11 mb-1"
-                                          placeholder="Search colour..."
-                                          value={fabricColourSearch}
-                                          onChange={(e) => setFabricColourSearch(e.target.value)}
-                                          autoFocus
-                                        />
-                                        <div style={{ maxHeight: '180px', overflowY: 'auto' }}>
+                                        <div className="position-relative mb-1.5">
+                                          <i
+                                            className="ti ti-search text-muted"
+                                            style={{
+                                              position: 'absolute',
+                                              left: '9px',
+                                              top: '50%',
+                                              transform: 'translateY(-50%)',
+                                              fontSize: '12px',
+                                              pointerEvents: 'none'
+                                            }}
+                                          />
+                                          <input
+                                            type="text"
+                                            className="form-control form-control-sm fs-11"
+                                            style={{ paddingLeft: '28px' }}
+                                            placeholder="Search colour..."
+                                            value={fabricColourSearch}
+                                            onChange={(e) => setFabricColourSearch(e.target.value)}
+                                            autoFocus
+                                          />
+                                        </div>
+                                        <div style={{ maxHeight: '180px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
                                           {(() => {
                                             const q = fabricColourSearch.trim().toLowerCase();
                                             const masterOpts = allColourPool.filter(c => c.toLowerCase() !== 'self');
                                             const filteredMaster = masterOpts.filter(c => !q || c.toLowerCase().includes(q));
-                                            const showSelf = !q || 'self'.includes(q);
-                                            return (
-                                              <>
-                                                {showSelf && (
-                                                  <button
-                                                    type="button"
-                                                    className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 ${(roleObj.colour || 'Self') === 'Self' ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
-                                                      }`}
-                                                    onClick={() => {
-                                                      updateArticleDetail(artName, aIdx, cur => ({
-                                                        ...cur,
-                                                        roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, colour: 'Self' } : r)
-                                                      }));
-                                                      setOpenFabricColourDropdown(null);
-                                                    }}
-                                                  >
-                                                    Self
-                                                  </button>
-                                                )}
-                                                {filteredMaster.map(cOpt => {
-                                                  const isSelected = (roleObj.colour || 'Self') === cOpt;
-                                                  return (
-                                                    <button
-                                                      key={cOpt}
-                                                      type="button"
-                                                      className={`btn btn-sm w-100 text-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-1.5 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'
-                                                        }`}
-                                                      onClick={() => {
-                                                        updateArticleDetail(artName, aIdx, cur => ({
-                                                          ...cur,
-                                                          roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, colour: cOpt } : r)
-                                                        }));
-                                                        setOpenFabricColourDropdown(null);
-                                                      }}
-                                                    >
-                                                      <span
-                                                        className="rounded-circle flex-shrink-0 border"
-                                                        style={{ width: '9px', height: '9px', backgroundColor: getColourDot(cOpt, masterColors) }}
-                                                      ></span>
-                                                      <span className="text-truncate">{cOpt}</span>
-                                                    </button>
-                                                  );
-                                                })}
-                                                {!showSelf && filteredMaster.length === 0 && (
-                                                  <div className="text-muted fs-11 text-center py-2">No matching colour</div>
-                                                )}
-                                              </>
-                                            );
+                                            if (filteredMaster.length === 0) {
+                                              return (
+                                                <div className="text-muted fs-11 text-center py-2">No matching colour</div>
+                                              );
+                                            }
+                                            return filteredMaster.map(cOpt => {
+                                              const isSelected = roleObj.colour === cOpt;
+                                              return (
+                                                <button
+                                                  key={cOpt}
+                                                  type="button"
+                                                  className={`btn btn-sm w-100 text-start justify-content-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-2 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'}`}
+                                                  onClick={() => {
+                                                    updateArticleDetail(artName, aIdx, cur => ({
+                                                      ...cur,
+                                                      roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, colour: cOpt } : r)
+                                                    }));
+                                                    setOpenFabricColourDropdown(null);
+                                                    setFabricColourSearch('');
+                                                  }}
+                                                >
+                                                  <span
+                                                    className="rounded-circle flex-shrink-0 border"
+                                                    style={{ width: '9px', height: '9px', backgroundColor: getColourDot(cOpt, masterColors) }}
+                                                  ></span>
+                                                  <span className="text-truncate">{cOpt}</span>
+                                                </button>
+                                              );
+                                            });
                                           })()}
+                                        </div>
+                                        <div className="pt-1.5 mt-1.5 border-top">
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm w-100 text-white fs-11 fw-bold py-1 d-flex align-items-center justify-content-center gap-1"
+                                            style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                                            onClick={() => {
+                                              setOpenFabricColourDropdown(null);
+                                              setFabricColourSearch('');
+                                              setColorModalTarget({ type: 'fabric', artName, aIdx, rIdx });
+                                            }}
+                                          >
+                                            <span>+ New Color</span>
+                                          </button>
                                         </div>
                                       </div>
                                     )}
@@ -2183,6 +2217,59 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
             }
             setFabricModalTarget(null);
           }}
+        />
+      )}
+
+      {colorModalTarget && (
+        <AddColorModal
+          initialColor={null}
+          colors={getStoredColorsMaster()}
+          isModalEditMode={true}
+          onToggleEditMode={() => { }}
+          onSave={(savedColor) => {
+            if (!savedColor) return;
+            const cleanHex = (savedColor.hex || savedColor.hexCode || '#000000').toUpperCase().trim();
+            const cleanName = autoCapitalizeWords(String(savedColor.name || '').trim());
+            if (!cleanName) return;
+
+            const existingList = getStoredColorsMaster();
+            const existingMatch = existingList.find(
+              (c) => (c.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+            );
+            const nextNum = existingList.length + 1;
+            const colorObj = {
+              ...savedColor,
+              id: existingMatch?.id || savedColor.id || `COL-${String(nextNum).padStart(3, '0')}`,
+              name: cleanName,
+              hex: cleanHex,
+              hexCode: cleanHex,
+              pantone: (savedColor.pantone || savedColor.pantoneCode || '').trim(),
+              pantoneCode: (savedColor.pantone || savedColor.pantoneCode || '').trim(),
+              quarterTag: savedColor.quarterTag || 'All Season',
+              isTrending: Boolean(savedColor.isTrending),
+              active: true,
+              lastModified: new Date().toISOString()
+            };
+
+            const updatedList = existingMatch
+              ? existingList.map((c) => (c.id === existingMatch.id ? colorObj : c))
+              : [colorObj, ...existingList];
+
+            setStoredColorsMaster(updatedList);
+            setMasterColors(deduplicateColors(updatedList));
+            if (colorModalTarget.type === 'fabric') {
+              updateArticleDetail(colorModalTarget.artName, colorModalTarget.aIdx, cur => ({
+                ...cur,
+                roles: cur.roles.map((r, ri) => ri === colorModalTarget.rIdx ? { ...r, colour: colorObj.name } : r)
+              }));
+            } else {
+              handleSelectBuyerColourSlot(colorModalTarget.buyerId, colorModalTarget.slotIdx, colorObj.name);
+            }
+            setColorModalTarget(null);
+            setColourSlotSearch('');
+            showToast(`Color "${colorObj.name}" added to Color Master`);
+          }}
+          onClose={() => setColorModalTarget(null)}
         />
       )}
 

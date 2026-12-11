@@ -50,6 +50,7 @@ export const navigationMenu = [
         submenu: [
           { label: 'Cutting Challans', link: '/stitching-cutting' },
           { label: 'Stitching Supervisor', link: '/stitching-supervisor' },
+          { label: 'Finishing Supervisor', link: '/stitching-finishing' },
           { label: 'All Challans', link: '/stitching-all' }
         ]
       },

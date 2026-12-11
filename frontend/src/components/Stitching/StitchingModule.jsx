@@ -17,12 +17,15 @@ const STATUS_BADGE = {
   'Not Issued': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
   'Partly Issued': { bg: '#fefce8', color: '#a16207', border: '#fde047' },
   'Fully Issued': { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+  'Pending acceptance': { bg: '#fef3c7', color: '#b45309', border: '#fde68a' },
+  'In finishing': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
   'Sent to Finishing': { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe' }
 };
 
 export default function StitchingModule({ currentRoute = '/stitching-cutting', onNavigate }) {
   const [challans, setChallans] = useState(() => getInitialStitchingChallans());
   const [roleView, setRoleView] = useState(() => {
+    if (currentRoute.includes('finishing')) return 'finishing';
     if (currentRoute.includes('supervisor')) return 'stitching';
     if (currentRoute.includes('all')) return 'all';
     return 'cutting';
@@ -34,12 +37,16 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
 
   const [cuttingFilter, setCuttingFilter] = useState('all'); // 'all' | 'Draft' | 'Rejected' | 'Not Acknowledged'
   const [stitchFilter, setStitchFilter] = useState('new_challans'); // 'new_challans' | 'rejected' | 'workers_issued' | 'worker_receiving' | 'finishing' | 'alterations'
+  const [finishingFilter, setFinishingFilter] = useState('garment_receiving'); // 'garment_receiving' | 'alteration' | 'all' | 'file_transfer'
   const [unitFilter, setUnitFilter] = useState('All'); // 'All' | 'In-House' | 'Vendor'
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
   useEffect(() => {
-    if (currentRoute.includes('supervisor')) {
+    if (currentRoute.includes('finishing')) {
+      setRoleView('finishing');
+      setSubView('list');
+    } else if (currentRoute.includes('supervisor')) {
       setRoleView('stitching');
       setSubView('list');
     } else if (currentRoute.includes('all')) {
@@ -94,13 +101,45 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
     });
     const alterations = challans.filter((c) => computeChallanMetrics(c).rejectReceived > 0);
+    const finishingEditApproval = challans.filter((c) =>
+      (c.finishingEditRequests || []).some((r) => r.status === 'pending')
+    );
     return {
       newChallans: newChallans.length,
       rejected: rejected.length,
       workersIssued: workersIssued.length,
       workerReceiving: workerReceiving.length,
       finishing: finishing.length,
-      alterations: alterations.length
+      alterations: alterations.length,
+      finishingEditApproval: finishingEditApproval.length,
+      all: challans.length
+    };
+  }, [challans]);
+
+  // Finishing Supervisor counts
+  const finishingCounts = useMemo(() => {
+    const isFinishingStage = (c) =>
+      ['Pending acceptance', 'In finishing', 'Sent to Finishing'].includes(c.status) ||
+      computeChallanMetrics(c).okReceived > 0;
+    const garmentReceiving = challans.filter((c) => {
+      const m = computeChallanMetrics(c);
+      const hasPendingToAccept = m.pendingOkToSubmit > 0 || m.pendingRejectToSubmit > 0 || m.pendingAlterFixedToSubmit > 0;
+      return (
+        ['Pending acceptance', 'Sent to Finishing'].includes(c.status) ||
+        (isFinishingStage(c) && (hasPendingToAccept || c.status !== 'In finishing'))
+      );
+    });
+    const alteration = challans.filter((c) => {
+      const m = computeChallanMetrics(c);
+      return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === 'rework_returned');
+    });
+    const allFinishing = challans.filter(isFinishingStage);
+    const fileTransfer = challans.filter((c) => c.status === 'In finishing' || (c.finishingSubmissions || []).length > 0);
+    return {
+      garmentReceiving: garmentReceiving.length,
+      alteration: alteration.length,
+      all: allFinishing.length,
+      fileTransfer: fileTransfer.length
     };
   }, [challans]);
 
@@ -510,7 +549,7 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         const m = computeChallanMetrics(c);
         return {
           ...c,
-          status: 'Sent to Finishing',
+          status: 'Pending acceptance',
           sentToFinishingPcs: m.okReceived,
           activityLog: [
             {
@@ -525,6 +564,219 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         };
       },
       'Sent to Finishing Master!'
+    );
+  };
+
+  const handleAcceptFinishingBatch = (id, { size, type, qty, notes }) => {
+    const typeLabel = type === 'ok' ? 'OK पीस' : type === 'reject' ? 'रिजेक्ट पीस' : 'अल्टर ठीक पीस';
+    updateChallanById(
+      id,
+      (c) => {
+        const nextSubs = [
+          ...(c.finishingSubmissions || []),
+          {
+            id: `fsub-${Date.now()}`,
+            size,
+            type,
+            qty,
+            status: 'accepted',
+            brandChecked: true,
+            lotChecked: true,
+            sizeChecked: true,
+            notes: notes || '',
+            submittedBy: 'Finishing Supervisor',
+            submittedAt: nowStr()
+          }
+        ];
+        const nextAlterations =
+          type === 'alter_fixed'
+            ? (c.alterations || []).map((al) =>
+                al.size === size && al.status === 'rework_returned'
+                  ? { ...al, status: 'accepted', acceptedAt: nowStr() }
+                  : al
+              )
+            : c.alterations || [];
+        return {
+          ...c,
+          status: 'In finishing',
+          finishingSubmissions: nextSubs,
+          alterations: nextAlterations,
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: `Finishing Accepted (${size})`,
+              detail: `Accepted ${qty} ${typeLabel} for Size ${size}${notes ? ` — ${notes}` : ''}`,
+              by: 'Finishing Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      `Accepted ${qty} pcs (${size} · ${typeLabel})`
+    );
+  };
+
+  const handleRequestFinishingEdit = (id, { size, batchType, oldQty, newQty, notes }) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        finishingEditRequests: [
+          ...(c.finishingEditRequests || []),
+          {
+            id: `fedit-${Date.now()}`,
+            size,
+            batchType,
+            oldQty,
+            newQty,
+            notes: notes || '',
+            status: 'pending',
+            requestedBy: 'Finishing Supervisor',
+            requestedAt: nowStr()
+          }
+        ],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Finishing Edit Requested',
+            detail: `Size ${size} (${batchType}): ${oldQty} → ${newQty} pcs${notes ? ` (${notes})` : ''}`,
+            by: 'Finishing Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      'Finishing edit request sent for approval!'
+    );
+  };
+
+  const handleResolveFinishingEdit = (id, requestId, decision) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const req = (c.finishingEditRequests || []).find((r) => r.id === requestId);
+        if (!req) return c;
+        const nextReqs = (c.finishingEditRequests || []).map((r) =>
+          r.id === requestId
+            ? { ...r, status: decision, resolvedBy: 'Finishing Supervisor', resolvedAt: nowStr() }
+            : r
+        );
+        let nextSubs = c.finishingSubmissions || [];
+        if (decision === 'approved') {
+          let updated = false;
+          nextSubs = nextSubs.map((s) => {
+            if (!updated && s.size === req.size && s.type === req.batchType && s.status === 'accepted') {
+              updated = true;
+              return { ...s, qty: req.newQty, notes: req.notes || s.notes };
+            }
+            return s;
+          });
+          if (!updated) {
+            nextSubs = [
+              ...nextSubs,
+              {
+                id: `fsub-${Date.now()}`,
+                size: req.size,
+                type: req.batchType,
+                qty: req.newQty,
+                status: 'accepted',
+                brandChecked: true,
+                lotChecked: true,
+                sizeChecked: true,
+                notes: req.notes || '',
+                submittedBy: 'Finishing Supervisor',
+                submittedAt: nowStr()
+              }
+            ];
+          }
+        }
+        return {
+          ...c,
+          finishingEditRequests: nextReqs,
+          finishingSubmissions: nextSubs,
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: `Finishing Edit ${decision === 'approved' ? 'Approved' : 'Rejected'}`,
+              detail: `Size ${req.size} (${req.batchType}): ${req.oldQty} → ${req.newQty} pcs`,
+              by: 'Finishing Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
+      `Finishing edit ${decision}!`
+    );
+  };
+
+  const handleSendForAlteration = (id, { size, qty, reason }) => {
+    updateChallanById(
+      id,
+      (c) => ({
+        ...c,
+        alterations: [
+          ...(c.alterations || []),
+          {
+            id: `alt-${Date.now()}`,
+            size,
+            qty,
+            reason: reason || '',
+            status: 'in_alteration',
+            sentAt: nowStr(),
+            sentBy: 'Finishing Supervisor'
+          }
+        ],
+        alterationLog: [
+          {
+            id: `alog-${Date.now()}`,
+            action: `Sent for Alteration (${size})`,
+            detail: `${qty} pcs sent for alteration${reason ? ` — ${reason}` : ''}`,
+            by: 'Finishing Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.alterationLog || [])
+        ],
+        activityLog: [
+          {
+            id: `act-${Date.now()}`,
+            action: 'Sent for Alteration',
+            detail: `${qty} pcs of Size ${size} sent for alteration${reason ? ` (${reason})` : ''}`,
+            by: 'Finishing Supervisor',
+            timestamp: nowStr()
+          },
+          ...(c.activityLog || [])
+        ]
+      }),
+      `Sent ${qty} pcs (${size}) for alteration`
+    );
+  };
+
+  const handleMarkAlterationReturned = (id, alterationId) => {
+    updateChallanById(
+      id,
+      (c) => {
+        const target = (c.alterations || []).find((a) => a.id === alterationId);
+        if (!target) return c;
+        return {
+          ...c,
+          alterations: (c.alterations || []).map((a) =>
+            a.id === alterationId ? { ...a, status: 'rework_returned', returnedAt: nowStr() } : a
+          ),
+          alterationLog: [
+            {
+              id: `alog-${Date.now()}`,
+              action: `Returned from Rework (${target.size})`,
+              detail: `${target.qty} pcs returned from alteration rework (ready to accept)`,
+              by: 'Stitching / Rework',
+              timestamp: nowStr()
+            },
+            ...(c.alterationLog || [])
+          ]
+        };
+      },
+      'Marked as returned from rework!'
     );
   };
 
@@ -553,10 +805,34 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
         }
         if (stitchFilter === 'alterations') return m.rejectReceived > 0;
+        if (stitchFilter === 'finishing_edit_approval') {
+          return (c.finishingEditRequests || []).some((r) => r.status === 'pending');
+        }
+        if (stitchFilter === 'all_challans') return true;
+      } else if (roleView === 'finishing') {
+        const m = computeChallanMetrics(c);
+        const isFinishingStage =
+          ['Pending acceptance', 'In finishing', 'Sent to Finishing'].includes(c.status) ||
+          m.okReceived > 0;
+        if (!isFinishingStage) return false;
+        if (finishingFilter === 'garment_receiving') {
+          const hasPendingToAccept = m.pendingOkToSubmit > 0 || m.pendingRejectToSubmit > 0 || m.pendingAlterFixedToSubmit > 0;
+          return (
+            ['Pending acceptance', 'Sent to Finishing'].includes(c.status) ||
+            (hasPendingToAccept || c.status !== 'In finishing')
+          );
+        }
+        if (finishingFilter === 'alteration') {
+          return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === 'rework_returned');
+        }
+        if (finishingFilter === 'all') return true;
+        if (finishingFilter === 'file_transfer') {
+          return c.status === 'In finishing' || (c.finishingSubmissions || []).length > 0;
+        }
       }
       return true;
     });
-  }, [challans, roleView, cuttingFilter, stitchFilter, unitFilter, searchTerm]);
+  }, [challans, roleView, cuttingFilter, stitchFilter, finishingFilter, unitFilter, searchTerm]);
 
   const selectedChallan = useMemo(
     () => challans.find((c) => c.id === selectedChallanId) || null,
@@ -634,7 +910,7 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       {subView === 'detail' && selectedChallan && (
         <StitchingChallanDetail
           challan={selectedChallan}
-          roleView={roleView === 'stitching' ? 'stitching' : 'cutting'}
+          roleView={roleView === 'finishing' ? 'finishing' : roleView === 'stitching' ? 'stitching' : 'cutting'}
           onBack={() => setSubView('list')}
           onEditChallan={(c) => {
             setEditingChallan(c);
@@ -652,6 +928,11 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           onUpdateRate={handleUpdateRate}
           onAddConversation={handleAddConversation}
           onSendToFinishing={handleSendToFinishing}
+          onAcceptFinishingBatch={handleAcceptFinishingBatch}
+          onRequestFinishingEdit={handleRequestFinishingEdit}
+          onResolveFinishingEdit={handleResolveFinishingEdit}
+          onSendForAlteration={handleSendForAlteration}
+          onMarkAlterationReturned={handleMarkAlterationReturned}
         />
       )}
 
@@ -771,7 +1052,7 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
             </div>
           )}
 
-          {/* Stitching Supervisor 6 KPI Cards */}
+          {/* Stitching Supervisor 8 KPI Cards */}
           {roleView === 'stitching' && (
             <div className="row g-3 mb-4">
               {[
@@ -780,11 +1061,13 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                 { key: 'workers_issued', label: 'कारीगर को देना', sub: 'Workers Issued', count: stitchCounts.workersIssued, color: '#2563eb', bg: '#eff6ff', icon: 'ti-users' },
                 { key: 'worker_receiving', label: 'कारीगर से लेना', sub: 'Worker Receiving', count: stitchCounts.workerReceiving, color: '#0891b2', bg: '#ecfeff', icon: 'ti-package-import' },
                 { key: 'finishing', label: 'फिनिशिंग स्वीकृति बाकी', sub: 'Finishing Master Ack', count: stitchCounts.finishing, color: '#7c3aed', bg: '#f5f3ff', icon: 'ti-checks' },
-                { key: 'alterations', label: 'अल्टर', sub: 'Alterations', count: stitchCounts.alterations, color: '#d97706', bg: '#fefce8', icon: 'ti-tools' }
+                { key: 'alterations', label: 'अल्टर', sub: 'Alterations', count: stitchCounts.alterations, color: '#d97706', bg: '#fefce8', icon: 'ti-tools' },
+                { key: 'finishing_edit_approval', label: 'फिनिशिंग एडिट — मंज़ूरी', sub: 'Finishing Edit Approval', count: stitchCounts.finishingEditApproval, color: '#db2777', bg: '#fdf2f8', icon: 'ti-list-check' },
+                { key: 'all_challans', label: 'सभी चालान', sub: 'All Challans', count: stitchCounts.all, color: '#0d9488', bg: '#f0fdfa', icon: 'ti-layout-grid' }
               ].map((tile) => {
                 const isActive = stitchFilter === tile.key;
                 return (
-                  <div key={tile.key} className="col-6 col-md-4 col-xl-2">
+                  <div key={tile.key} className="col-6 col-md-4 col-xl-3">
                     <div
                       className="card border-0 shadow-sm rounded-4 h-100"
                       style={{
@@ -793,6 +1076,43 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                         borderBottom: isActive ? `3px solid ${tile.color}` : '3px solid transparent'
                       }}
                       onClick={() => setStitchFilter(tile.key)}
+                    >
+                      <div className="card-body p-3">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <i className={`ti ${tile.icon} fs-18`} style={{ color: tile.color }}></i>
+                          <span className="fs-20 fw-bold" style={{ color: tile.color }}>
+                            {tile.count}
+                          </span>
+                        </div>
+                        <div className="fw-semibold text-dark fs-12">{tile.label}</div>
+                        <div className="text-muted" style={{ fontSize: '10.5px' }}>{tile.sub}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Finishing Supervisor KPI Cards */}
+          {roleView === 'finishing' && (
+            <div className="row g-3 mb-4">
+              {[
+                { key: 'garment_receiving', label: 'गारमेंट प्राप्ति', sub: 'Garment Receiving', count: finishingCounts.garmentReceiving, color: '#7c3aed', bg: '#f5f3ff', icon: 'ti-package-import' },
+                { key: 'alteration', label: 'अल्टरेशन', sub: 'Alteration', count: finishingCounts.alteration, color: '#d97706', bg: '#fefce8', icon: 'ti-tools' },
+                { key: 'all', label: 'सभी चालान', sub: 'All Challans', count: finishingCounts.all, color: '#0d9488', bg: '#f0fdfa', icon: 'ti-layout-grid' }
+              ].map((tile) => {
+                const isActive = finishingFilter === tile.key;
+                return (
+                  <div key={tile.key} className="col-12 col-md-4">
+                    <div
+                      className="card border-0 shadow-sm rounded-4 h-100"
+                      style={{
+                        cursor: 'pointer',
+                        backgroundColor: isActive ? tile.bg : '#ffffff',
+                        borderBottom: isActive ? `3px solid ${tile.color}` : '3px solid transparent'
+                      }}
+                      onClick={() => setFinishingFilter(tile.key)}
                     >
                       <div className="card-body p-3">
                         <div className="d-flex justify-content-between align-items-center mb-1">

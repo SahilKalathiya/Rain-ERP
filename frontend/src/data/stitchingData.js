@@ -1,4 +1,10 @@
-import { getStoredData, setStoredData, getStoredArticlesMaster } from './salesOrderData';
+import {
+  getStoredData,
+  setStoredData,
+  getStoredArticlesMaster,
+  getStoredColorsMaster,
+  initialSizeSeries
+} from './salesOrderData';
 import { getStoredWorkersMaster } from '../components/Masters/WorkerMasterView';
 
 export const LS_STITCHING_CHALLANS = 'raindrop_stitching_challans_v1';
@@ -54,23 +60,66 @@ export const DEFAULT_STITCHING_SIZE_SERIES = [
 export function getStitchingArticles() {
   const master = getStoredArticlesMaster();
   const masterNames = Array.isArray(master)
-    ? master.map((a) => a?.name).filter(Boolean)
+    ? master
+        .filter((a) => a && a.active !== false && (a.name || a.articleName))
+        .map((a) => String(a.name || a.articleName).trim())
+        .filter(Boolean)
     : [];
-  return Array.from(new Set([...DEFAULT_STITCHING_ARTICLES, ...masterNames]));
+  if (masterNames.length > 0) {
+    return Array.from(new Set(masterNames));
+  }
+  return [...DEFAULT_STITCHING_ARTICLES];
+}
+
+export function getStitchingColors() {
+  const master = getStoredColorsMaster();
+  const seen = new Set();
+  const result = [];
+  (Array.isArray(master) ? master : []).forEach((c) => {
+    if (!c || c.active === false) return;
+    const name = String(c.name || c.colorName || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push({
+      id: c.id || key,
+      name,
+      hex: c.hexCode || c.hex || '#64748b'
+    });
+  });
+  return result;
 }
 
 export function getStitchingSizeSeries() {
-  const customSeries = getStoredData('erp_size_series_v1', []);
-  const mappedCustom = Array.isArray(customSeries)
-    ? customSeries
-        .filter((s) => s && s.name && Array.isArray(s.sizes) && s.sizes.length > 0)
-        .map((s) => ({
-          id: s.id || s.name.toLowerCase().replace(/\s+/g, '_'),
-          name: `${s.name} (${s.sizes.length})`,
-          sizes: s.sizes
-        }))
-    : [];
-  return [...DEFAULT_STITCHING_SIZE_SERIES, ...mappedCustom];
+  const stored = getStoredData('erp_size_series_v1', null);
+  const rawList =
+    Array.isArray(stored) && stored.length > 0
+      ? stored
+      : Array.isArray(initialSizeSeries) && initialSizeSeries.length > 0
+        ? initialSizeSeries
+        : DEFAULT_STITCHING_SIZE_SERIES;
+
+  const mapped = rawList
+    .filter((s) => s && s.active !== false && (s.name || s.alias))
+    .map((s) => {
+      const rawName = String(s.name || s.alias || '').trim();
+      const sizes =
+        Array.isArray(s.sizes) && s.sizes.length > 0
+          ? s.sizes
+          : Array.isArray(s.sizeRecords)
+            ? s.sizeRecords.map((r) => r.sizeName || r.size).filter(Boolean)
+            : [];
+      return {
+        id: s.id || rawName.toLowerCase().replace(/\s+/g, '_'),
+        name: `${rawName} (${sizes.length})`,
+        rawName,
+        sizes
+      };
+    })
+    .filter((s) => s.sizes.length > 0);
+
+  return mapped.length > 0 ? mapped : [...DEFAULT_STITCHING_SIZE_SERIES];
 }
 
 export function getStitchingWorkers() {
