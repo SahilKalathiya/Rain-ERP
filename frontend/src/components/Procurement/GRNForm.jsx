@@ -1196,7 +1196,9 @@ export default function GRNForm({
   // Declared total meters from header
   const declaredTotal = Number(formData.declaredTotalMeters || formData.totalQty || 0);
 
-  const hasBaleEntries = (formData.bales || []).some((b) => (b.pieces || []).length > 0);
+  const hasBaleEntries = (formData.bales || []).some((b) =>
+    (b.pieces || []).some((p) => (Number(typeof p === 'object' && p !== null ? p.length : p) || 0) > 0)
+  );
   const hasDeclaredBaleEntries = (formData.bales || []).some((b) => (parseFloat(b.declaredBaleMeters) || 0) > 0);
   const isBaleQtyMatch = declaredTotal > 0 && Math.abs(totalDeclaredBaleMeters - declaredTotal) < 0.01;
   const isMatch = declaredTotal > 0 && Math.abs(totalMetersEntered - declaredTotal) < 0.01;
@@ -1319,8 +1321,9 @@ export default function GRNForm({
           poId: piecePoId
         };
       });
-      const bTotal = normPieces.length > 0
-        ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0)
+      const normPieceSum = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+      const bTotal = normPieceSum > 0
+        ? normPieceSum
         : (parseFloat(b.declaredBaleMeters) || 0);
       const hasCustom = Boolean(b.hasCustomBaleNo || (b.baleNo && String(b.baleNo).trim() !== '' && String(b.baleNo).trim() !== String(idx + 1)));
       const baleNoVal = hasCustom ? String(b.baleNo).trim() : '';
@@ -1547,9 +1550,8 @@ export default function GRNForm({
       const targetBale = (formData.bales || [])[specificBaleIdx];
       if (targetBale) {
         const decBale = parseFloat(targetBale.declaredBaleMeters) || 0;
-        const hasPieces = (targetBale.pieces || []).length > 0;
         const actBale = (targetBale.pieces || []).reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
-        if (hasPieces && decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
+        if (actBale > 0 && decBale > 0 && Math.abs(actBale - decBale) > 0.01) {
           showToast(
             `Container #${specificBaleIdx + 1}: Piece total (${actBale}m) does not match Declared Bale Qty (${decBale}m)!`,
             'danger'
@@ -1596,8 +1598,9 @@ export default function GRNForm({
           poId: piecePoId
         };
       });
-      const bTotal = normPieces.length > 0
-        ? normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0)
+      const normPieceSum = normPieces.reduce((s, p) => s + (Number(p.length) || 0), 0);
+      const bTotal = normPieceSum > 0
+        ? normPieceSum
         : (parseFloat(b.declaredBaleMeters) || 0);
       const isTarget = isSingle ? (idx === specificBaleIdx) : true;
       const hasCustom = Boolean(b.hasCustomBaleNo || (b.baleNo && String(b.baleNo).trim() !== '' && String(b.baleNo).trim() !== String(idx + 1)));
@@ -1740,7 +1743,7 @@ export default function GRNForm({
       return;
     }
     if (!formData.bales || formData.bales.length === 0) {
-      showToast('Please generate at least one bale and enter piece meters before submitting.', 'warning');
+      showToast('Please generate at least one bale before submitting.', 'warning');
       return;
     }
 
@@ -1771,8 +1774,8 @@ export default function GRNForm({
         const b = formData.bales[bIdx];
         const decBale = parseFloat(b.declaredBaleMeters) || 0;
         const bPieces = Array.isArray(b.pieces) ? b.pieces : [];
-        if (bPieces.length > 0 && decBale > 0) {
-          const actBale = bPieces.reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+        const actBale = bPieces.reduce((s, p) => s + (Number(typeof p === 'object' && p !== null ? p.length : p) || 0), 0);
+        if (actBale > 0 && decBale > 0) {
           if (Math.abs(actBale - decBale) >= 0.01) {
             showToast(
               `Cannot submit to QC! Container #${bIdx + 1} piece total (${actBale}m) does not match its Bale Qty (${decBale}m).`,
@@ -1819,7 +1822,7 @@ export default function GRNForm({
       return {
         ...b,
         baleNo: (b.baleNo && String(b.baleNo).trim()) ? String(b.baleNo).trim() : '',
-        totalLength: bPieces.length > 0 ? bPieceLen : (parseFloat(b.declaredBaleMeters) || 0)
+        totalLength: bPieceLen > 0 ? bPieceLen : (parseFloat(b.declaredBaleMeters) || 0)
       };
     });
 
@@ -3146,7 +3149,7 @@ export default function GRNForm({
                       >
                         <div className="d-flex align-items-center justify-content-between mb-2.5">
                           <span className="fs-12 fw-semibold text-dark text-uppercase" style={{ letterSpacing: '0.04em' }}>
-                            Piece-Wise Length (Meters)
+                            Piece-Wise Length (Meters) <span className="text-muted fw-normal" style={{ textTransform: 'none', letterSpacing: 0 }}>(Optional)</span>
                           </span>
                           <span className="fs-11 text-muted fw-medium">
                             {(bale.pieces || []).length > 0
@@ -3158,7 +3161,7 @@ export default function GRNForm({
                         {!bale.pieces || bale.pieces.length === 0 ? (
                           <div className="py-3 px-3 text-center text-muted fs-12 bg-white rounded-2 border border-dashed">
                             <i className="ti ti-info-circle me-1.5 text-primary"></i>
-                            Enter number of pieces above to generate piece length inputs.
+                            Optional — Enter number of pieces above only if you want piece-wise length inputs.
                           </div>
                         ) : (
                           <div className="d-flex flex-wrap align-items-end gap-3 pt-1">
