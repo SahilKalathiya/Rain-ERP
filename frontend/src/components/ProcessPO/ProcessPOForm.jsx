@@ -70,10 +70,9 @@ export default function ProcessPOForm({
         srcMap[`${artName}___${fabName}___`] ||
         srcMap[`${artName}_${fabName}`] ||
         srcMap[artName] ||
-        '';
-      const isDyedSourced =
-        String(sourcingMode).toLowerCase() === 'dyed' ||
-        String(fc.source || '').toLowerCase().includes('dyed');
+        fc.source ||
+        'Greige';
+      const isDyedSourced = String(sourcingMode).toLowerCase().includes('dyed');
       if (isDyedSourced) return;
 
       let req = parseFloat(
@@ -171,17 +170,17 @@ export default function ProcessPOForm({
         }
       }
 
-      const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, '').trim() : '44';
+      const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, '').trim() : '';
       const artMatchForFab = Array.isArray(o.articles)
-        ? o.articles.find(a => String(a.name || '').toLowerCase() === artName.toLowerCase())
+        ? o.articles.find(a => String(a.name || '').trim().toLowerCase() === artName.toLowerCase())
         : null;
       const fabMatchForFab = artMatchForFab
         ? ((artMatchForFab.fabrics || []).find(f =>
-            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase() &&
-            (!roleName || String(f.role || '').toLowerCase() === roleName.toLowerCase())
-          ) ||
+          String(f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === fabName.toLowerCase() &&
+          (!roleName || String(f.role || f.pieceLabel || 'Main').trim().toLowerCase() === roleName.toLowerCase())
+        ) ||
           (artMatchForFab.fabrics || []).find(f =>
-            String(f.fabricQuality || f.fabricName || '').toLowerCase() === fabName.toLowerCase()
+            String(f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === fabName.toLowerCase()
           ) ||
           artMatchForFab.fabrics?.[0])
         : null;
@@ -633,6 +632,9 @@ export default function ProcessPOForm({
         setPoNumber(generateProcessPONumber(newType));
       }
     }
+    if (linkedOrderId) {
+      setMultipleWidthsAlert(getOrderWidthAlert(linkedOrderId, newType));
+    }
   };
 
   // Requirement 2: Dynamically filter vendors strictly based on the selected Process PO Type
@@ -931,7 +933,7 @@ export default function ProcessPOForm({
   const [multipleWidthsAlert, setMultipleWidthsAlert] = useState('');
 
   // Compute width alert message for any given Sales Order ID
-  const getOrderWidthAlert = (orderId) => {
+  const getOrderWidthAlert = (orderId, targetProcessType = processType) => {
     if (!orderId) return '';
     const unresolvedWidths = new Set();
     let missingPoWidthSelection = false;
@@ -947,16 +949,41 @@ export default function ProcessPOForm({
           const art = String(fc.article || fc.articleName || '').trim();
           const fab = String(fc.fabricQuality || fc.fabricName || '').trim();
           const role = String(fc.role || '').trim();
-          const mode = srcMap[`${art}___${fab}___${role}`] || srcMap[`${art}___${fab}___`] || srcMap[`${art}_${fab}`] || srcMap[art] || '';
-          return String(mode).toLowerCase() === 'dyed' || String(fc.source || '').toLowerCase().includes('dyed');
+          const mode = srcMap[`${art}___${fab}___${role}`] || srcMap[`${art}___${fab}___`] || srcMap[`${art}_${fab}`] || srcMap[art] || fc.source || 'Greige';
+          return String(mode).toLowerCase().includes('dyed');
         };
-        const fcList = (Array.isArray(rawOrd.fabricConsumptions) ? rawOrd.fabricConsumptions : []).filter(fc => !isFcDyed(fc));
+        const getFcProcess = (fc) => {
+          const art = String(fc.article || fc.articleName || '').trim();
+          const fab = String(fc.fabricQuality || fc.fabricName || '').trim();
+          const role = String(fc.role || '').trim();
+          const artMatch = Array.isArray(rawOrd.articles)
+            ? rawOrd.articles.find(a => String(a.name || '').trim().toLowerCase() === art.toLowerCase())
+            : null;
+          const fabMatch = artMatch
+            ? ((artMatch.fabrics || []).find(f =>
+              String(f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === fab.toLowerCase() &&
+              (!role || String(f.role || f.pieceLabel || 'Main').trim().toLowerCase() === role.toLowerCase())
+            ) ||
+              (artMatch.fabrics || []).find(f =>
+                String(f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === fab.toLowerCase()
+              ) ||
+              artMatch.fabrics?.[0])
+            : null;
+          return String(fc.process || fc.firstProcess || fabMatch?.process || '').trim();
+        };
+        const matchesProcess = (fc) => {
+          if (!targetProcessType || targetProcessType === 'All Processes') return true;
+          const p = getFcProcess(fc);
+          return !p || p.toLowerCase() === String(targetProcessType).toLowerCase();
+        };
+        const fcList = (Array.isArray(rawOrd.fabricConsumptions) ? rawOrd.fabricConsumptions : [])
+          .filter(fc => !isFcDyed(fc) && matchesProcess(fc));
         const activeGroupKeys = new Set(
           fcList.map(fc => `${fc.articleName}___${fc.fabricQuality || ''}___${fc.role || ''}`)
         );
 
         Object.entries(selectedWidthsMap).forEach(([k, arr]) => {
-          if (activeGroupKeys.size > 0 && !activeGroupKeys.has(k)) return;
+          if (!activeGroupKeys.has(k)) return;
           const matchingFc = fcList.find(fc => `${fc.articleName}___${fc.fabricQuality || ''}___${fc.role || ''}` === k);
           const poVal = poWidthsMap[k];
           const hasPoWidth = Boolean(
@@ -974,20 +1001,34 @@ export default function ProcessPOForm({
           }
         });
 
-        if (Object.keys(poWidthsMap).length === 0 && fcList.length > 0) {
-          fcList.forEach(fc => {
-            const hasFcPo = Boolean(fc?.poWidth && fc.poWidth !== '—' && fc.poWidth !== '-');
-            if (!hasFcPo) {
-              missingPoWidthSelection = true;
-              if (Array.isArray(fc?.selectedWidths)) {
-                fc.selectedWidths.forEach(w => {
-                  const clean = String(w || '').replace(/["\s—-]/g, '');
-                  if (clean) unresolvedWidths.add(`${clean}"`);
-                });
-              }
+        fcList.forEach(fc => {
+          const art = String(fc.article || fc.articleName || '').trim();
+          const fab = String(fc.fabricQuality || fc.fabricName || '').trim();
+          const role = String(fc.role || '').trim();
+          const kExact = `${art}___${fab}___${role}`;
+          const kNoRole = `${art}___${fab}___`;
+          const poVal = poWidthsMap[kExact] ?? poWidthsMap[kNoRole];
+          const hasPoMapW = Array.isArray(poVal)
+            ? poVal.some(w => w && String(w).trim() && w !== '—' && w !== '-')
+            : Boolean(poVal && String(poVal).trim() && poVal !== '—' && poVal !== '-');
+          const hasFcW = Boolean(
+            (fc?.poWidth && fc.poWidth !== '—' && fc.poWidth !== '-') ||
+            (fc?.width && fc.width !== '—' && fc.width !== '-') ||
+            (fc?.selectedWidth && fc.selectedWidth !== '—' && fc.selectedWidth !== '-') ||
+            (Array.isArray(fc?.selectedWidths) && fc.selectedWidths.length === 1 && fc.selectedWidths[0] && fc.selectedWidths[0] !== '—')
+          );
+          const selArr = selectedWidthsMap[kExact] ?? selectedWidthsMap[kNoRole];
+          const hasSingleSelW = Array.isArray(selArr) && selArr.length === 1 && selArr[0] && selArr[0] !== '—';
+          if (!hasPoMapW && !hasFcW && !hasSingleSelW) {
+            missingPoWidthSelection = true;
+            if (Array.isArray(fc?.selectedWidths)) {
+              fc.selectedWidths.forEach(w => {
+                const clean = String(w || '').replace(/["\s—-]/g, '');
+                if (clean) unresolvedWidths.add(`${clean}"`);
+              });
             }
-          });
-        }
+          }
+        });
       }
     } catch (e) { }
 
@@ -1568,12 +1609,26 @@ export default function ProcessPOForm({
                       onChange={(e) => handleProcessTypeChange(e.target.value)}
                     >
                       <option value="">-- Select Vendor Type --</option>
-                      <option value="Dyeing">Dyeing</option>
-                      <option value="Printing">Printing</option>
-                      <option value="Processing">Processing</option>
-                      <option value="Embroidery">Embroidery</option>
-                      <option value="Washing">Washing</option>
-                      <option value="Stitching / Job Worker">Stitching / Job Worker</option>
+                      {(() => {
+                        const baseTypes = ['Dyeing', 'Printing', 'Processing', 'Embroidery', 'Washing', 'Stitching / Job Worker'];
+                        const seen = new Set(baseTypes.map(t => t.toLowerCase()));
+                        const dynamicTypes = [...baseTypes];
+                        (vendorList || []).forEach(v => {
+                          getVendorTypes(v).forEach(t => {
+                            const clean = String(t || '').trim();
+                            if (clean && clean.toLowerCase() !== 'all processes' && !seen.has(clean.toLowerCase())) {
+                              seen.add(clean.toLowerCase());
+                              dynamicTypes.push(clean);
+                            }
+                          });
+                        });
+                        if (processType && processType !== 'All Processes' && !seen.has(processType.toLowerCase())) {
+                          dynamicTypes.push(processType);
+                        }
+                        return dynamicTypes.map(t => (
+                          <option key={t} value={t}>{t}</option>
+                        ));
+                      })()}
                       <option value="All Processes">All Processes</option>
                     </select>
                   </div>
@@ -1972,6 +2027,11 @@ export default function ProcessPOForm({
                           <tr>
                             <td colSpan={12} className="text-center py-3 text-muted fs-12">
                               No fabric requirements found in Order {ordObj.id}{processType && processType !== 'All Processes' ? ` for ${processType}` : ''}.
+                              {rawOrdItems.length > 0 && (
+                                <span className="ms-1 text-secondary">
+                                  (Found processes: {Array.from(new Set(rawOrdItems.map(x => x.process || 'None'))).join(', ')})
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ) : (hideSelectedRequirements && selectedCount === ordItems.length) ? (

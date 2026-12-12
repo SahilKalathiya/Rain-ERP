@@ -48,6 +48,8 @@ export default function StitchingChallanDetail({
   const [showAlterationLog, setShowAlterationLog] = useState(false);
   const [showMsgInput, setShowMsgInput] = useState(false);
   const [msgText, setMsgText] = useState('');
+  const [showFinishingMsgInput, setShowFinishingMsgInput] = useState(false);
+  const [finishingMsgText, setFinishingMsgText] = useState('');
 
   // Rate inline edit
   const [isEditingRate, setIsEditingRate] = useState(false);
@@ -87,13 +89,17 @@ export default function StitchingChallanDetail({
   const [editRecReject, setEditRecReject] = useState('');
   const [editRecReason, setEditRecReason] = useState('');
 
+  // Fix / Rework Rejected Modal
+  const [fixRejectModal, setFixRejectModal] = useState(null);
+  const [fixRejectQty, setFixRejectQty] = useState('');
+
   // Finishing Accept ("Check before accepting") Modal
   const [acceptModal, setAcceptModal] = useState(null);
   const [acceptQty, setAcceptQty] = useState('');
   const [acceptNotes, setAcceptNotes] = useState('');
-  const [checkBrand, setCheckBrand] = useState(true);
-  const [checkLot, setCheckLot] = useState(true);
-  const [checkSize, setCheckSize] = useState(true);
+  const [checkBrand, setCheckBrand] = useState(null);
+  const [checkLot, setCheckLot] = useState(null);
+  const [checkSize, setCheckSize] = useState(null);
 
   // Finishing Edit Request Modal
   const [editFinishingModal, setEditFinishingModal] = useState(null);
@@ -106,13 +112,37 @@ export default function StitchingChallanDetail({
   const [alterQty, setAlterQty] = useState('');
   const [alterReason, setAlterReason] = useState('');
 
-  const openAcceptModal = (size, type, defaultQty) => {
-    setAcceptModal({ size, type, defaultQty });
-    setAcceptQty(String(defaultQty));
-    setAcceptNotes('');
-    setCheckBrand(true);
-    setCheckLot(true);
-    setCheckSize(true);
+  // Stitching Rework -> Send to Finishing Modal
+  const [reworkSendModal, setReworkSendModal] = useState(null);
+  const [reworkRepairedQty, setReworkRepairedQty] = useState('');
+  const [reworkRejectedQty, setReworkRejectedQty] = useState('0');
+  const [reworkWorker, setReworkWorker] = useState('');
+
+  const openReworkSendModal = (al) => {
+    setReworkSendModal(al);
+    setReworkRepairedQty(String(al.qty || 0));
+    setReworkRejectedQty('0');
+    setReworkWorker(al.worker || workers[0] || '');
+  };
+
+  const openAcceptModal = (size, type, defaultQty, isEditAccepted = false) => {
+    const existingSub = isEditAccepted
+      ? (challan.finishingSubmissions || []).find(
+        (s) => s.size === size && s.type === type && s.status === 'accepted'
+      )
+      : null;
+    setAcceptModal({ size, type, defaultQty, isEditAccepted });
+    setAcceptQty(String(existingSub ? existingSub.qty : defaultQty));
+    setAcceptNotes(existingSub?.notes || '');
+    setCheckBrand(
+      existingSub && typeof existingSub.brandChecked === 'boolean' ? existingSub.brandChecked : null
+    );
+    setCheckLot(
+      existingSub && typeof existingSub.lotChecked === 'boolean' ? existingSub.lotChecked : null
+    );
+    setCheckSize(
+      existingSub && typeof existingSub.sizeChecked === 'boolean' ? existingSub.sizeChecked : null
+    );
   };
 
   const openEditFinishingModal = (size, batchType, oldQty) => {
@@ -221,6 +251,21 @@ export default function StitchingChallanDetail({
     setShowMsgInput(false);
   };
 
+  const handleSendFinishingMsg = () => {
+    if (!finishingMsgText.trim()) return;
+    onAddConversation(
+      challan.id,
+      {
+        senderRole: roleView === 'finishing' ? 'Finishing Supervisor' : 'Stitching Supervisor',
+        senderName: roleView === 'finishing' ? 'finishing' : 'stitching',
+        message: finishingMsgText.trim()
+      },
+      'stitching_finishing'
+    );
+    setFinishingMsgText('');
+    setShowFinishingMsgInput(false);
+  };
+
   const filteredWorkers = workers.filter((w) =>
     w.toLowerCase().includes(assignWorkerSearch.trim().toLowerCase())
   );
@@ -279,134 +324,138 @@ export default function StitchingChallanDetail({
                 className="px-3 py-2 rounded-3 text-end"
                 style={{ backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}
               >
-                <div className="text-muted fs-10 fw-bold text-uppercase">Total Challan</div>
-                <div className="fw-bold fs-16" style={{ color: '#2e37a4' }}>{metrics.totalQty} Pcs</div>
+                <div className="text-muted fs-10 fw-bold text-uppercase">
+                  {roleView === 'finishing' ? 'Sent to Finishing' : 'Total Challan'}
+                </div>
+                <div className="fw-bold fs-16" style={{ color: '#2e37a4' }}>
+                  {metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty} Pcs
+                </div>
               </div>
             </div>
           ) : (
-          /* Contextual Action Buttons */
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            {roleView === 'cutting' && challan.status === 'Draft' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
-                  onClick={() => onEditChallan(challan)}
-                >
-                  <i className="ti ti-edit me-1"></i> बदलें • Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm"
-                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                  onClick={() => onSendToStitching(challan.id)}
-                >
-                  <i className="ti ti-send me-1"></i> सिलाई को भेजें • Send to Stitching
-                </button>
-              </>
-            )}
-
-            {roleView === 'cutting' && challan.status === 'Not Acknowledged' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
-                  onClick={() => onEditChallan(challan)}
-                >
-                  <i className="ti ti-edit me-1"></i> बदलें • Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-warning btn-sm px-3 py-2 fw-semibold text-dark"
-                  onClick={() => setShowPullBackModal(true)}
-                >
-                  <i className="ti ti-arrow-back-up me-1"></i> वापस लें • Pull Back
-                </button>
-              </>
-            )}
-
-            {roleView === 'cutting' && challan.status === 'Rejected' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
-                  onClick={() => onEditChallan(challan)}
-                >
-                  <i className="ti ti-edit me-1"></i> बदलें • Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm"
-                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                  onClick={() => {
-                    setResendReply('');
-                    setShowResendModal(true);
-                  }}
-                >
-                  <i className="ti ti-send me-1"></i> दोबारा भेजें • Re-send
-                </button>
-              </>
-            )}
-
-            {roleView === 'stitching' && challan.status === 'Not Acknowledged' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-outline-danger btn-sm px-3 py-2 fw-semibold"
-                  onClick={() => {
-                    setRejectReason('');
-                    setShowRejectModal(true);
-                  }}
-                >
-                  <i className="ti ti-x me-1"></i> अस्वीकार • Reject
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success btn-sm px-4 py-2 fw-semibold shadow-sm"
-                  onClick={() => onAcknowledge(challan.id)}
-                >
-                  <i className="ti ti-check me-1"></i> स्वीकार करें • Acknowledge
-                </button>
-              </>
-            )}
-
-            {roleView === 'stitching' &&
-              ['Not Issued', 'Partly Issued', 'Fully Issued', 'Sent to Finishing'].includes(challan.status) && (
+            /* Contextual Action Buttons */
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              {roleView === 'cutting' && challan.status === 'Draft' && (
                 <>
-                  {metrics.assignedQty === 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-outline-warning btn-sm px-3 py-2 fw-semibold text-dark"
-                      onClick={() => {
-                        setRejectReason('');
-                        setShowRejectModal(true);
-                      }}
-                    >
-                      <i className="ti ti-arrow-back-up me-1"></i> कटिंग को वापस • Send Back
-                    </button>
-                  )}
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm px-3.5 py-2 fw-semibold shadow-sm"
-                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                    disabled={metrics.toAssign <= 0}
-                    onClick={() => openAssignModal()}
+                    className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
+                    onClick={() => onEditChallan(challan)}
                   >
-                    <i className="ti ti-user-plus me-1"></i> काम बाँटें • Assign ({metrics.toAssign})
+                    <i className="ti ti-edit me-1"></i> बदलें • Edit
                   </button>
-                  {metrics.assignedQty > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-success btn-sm px-3.5 py-2 fw-semibold shadow-sm"
-                      disabled={metrics.pendingFromWorker <= 0}
-                      onClick={openReceiveModal}
-                    >
-                      <i className="ti ti-package-import me-1"></i> माल लें • Receive ({metrics.pendingFromWorker})
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm"
+                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                    onClick={() => onSendToStitching(challan.id)}
+                  >
+                    <i className="ti ti-send me-1"></i> सिलाई को भेजें • Send to Stitching
+                  </button>
                 </>
               )}
-          </div>
+
+              {roleView === 'cutting' && challan.status === 'Not Acknowledged' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
+                    onClick={() => onEditChallan(challan)}
+                  >
+                    <i className="ti ti-edit me-1"></i> बदलें • Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-warning btn-sm px-3 py-2 fw-semibold text-dark"
+                    onClick={() => setShowPullBackModal(true)}
+                  >
+                    <i className="ti ti-arrow-back-up me-1"></i> वापस लें • Pull Back
+                  </button>
+                </>
+              )}
+
+              {roleView === 'cutting' && challan.status === 'Rejected' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold"
+                    onClick={() => onEditChallan(challan)}
+                  >
+                    <i className="ti ti-edit me-1"></i> बदलें • Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm"
+                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                    onClick={() => {
+                      setResendReply('');
+                      setShowResendModal(true);
+                    }}
+                  >
+                    <i className="ti ti-send me-1"></i> दोबारा भेजें • Re-send
+                  </button>
+                </>
+              )}
+
+              {roleView === 'stitching' && challan.status === 'Not Acknowledged' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm px-3 py-2 fw-semibold"
+                    onClick={() => {
+                      setRejectReason('');
+                      setShowRejectModal(true);
+                    }}
+                  >
+                    <i className="ti ti-x me-1"></i> अस्वीकार • Reject
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-success btn-sm px-4 py-2 fw-semibold shadow-sm"
+                    onClick={() => onAcknowledge(challan.id)}
+                  >
+                    <i className="ti ti-check me-1"></i> स्वीकार करें • Acknowledge
+                  </button>
+                </>
+              )}
+
+              {roleView === 'stitching' &&
+                ['Not Issued', 'Partly Issued', 'Fully Issued', 'Sent to Finishing'].includes(challan.status) && (
+                  <>
+                    {metrics.assignedQty === 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-warning btn-sm px-3 py-2 fw-semibold text-dark"
+                        onClick={() => {
+                          setRejectReason('');
+                          setShowRejectModal(true);
+                        }}
+                      >
+                        <i className="ti ti-arrow-back-up me-1"></i> कटिंग को वापस • Send Back
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm px-3.5 py-2 fw-semibold shadow-sm"
+                      style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                      disabled={metrics.toAssign <= 0}
+                      onClick={() => openAssignModal()}
+                    >
+                      <i className="ti ti-user-plus me-1"></i> काम बाँटें • Assign ({metrics.toAssign})
+                    </button>
+                    {metrics.assignedQty > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-success btn-sm px-3.5 py-2 fw-semibold shadow-sm"
+                        disabled={metrics.pendingFromWorker <= 0}
+                        onClick={openReceiveModal}
+                      >
+                        <i className="ti ti-package-import me-1"></i> माल लें • Receive ({metrics.pendingFromWorker})
+                      </button>
+                    )}
+                  </>
+                )}
+            </div>
           )}
         </div>
       </div>
@@ -429,8 +478,8 @@ export default function StitchingChallanDetail({
               <div className="col-6 col-md-3">
                 <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
                   <div className="card-body p-3">
-                    <div className="text-muted fs-11 fw-semibold">ठीक प्राप्त &bull; OK Received</div>
-                    <div className="fs-20 fw-bold text-success mt-1">{metrics.okReceived} pcs</div>
+                    <div className="text-muted fs-11 fw-semibold">ठीक प्राप्त &bull; OK Accepted</div>
+                    <div className="fs-20 fw-bold text-success mt-1">{metrics.finishingAcceptedOk} pcs</div>
                   </div>
                 </div>
               </div>
@@ -438,7 +487,7 @@ export default function StitchingChallanDetail({
                 <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
                   <div className="card-body p-3">
                     <div className="text-muted fs-11 fw-semibold">रिजेक्ट &bull; Rejected</div>
-                    <div className="fs-20 fw-bold text-danger mt-1">{metrics.rejectReceived} pcs</div>
+                    <div className="fs-20 fw-bold text-danger mt-1">{metrics.finishingAcceptedReject} pcs</div>
                   </div>
                 </div>
               </div>
@@ -452,101 +501,104 @@ export default function StitchingChallanDetail({
               </div>
             </div>
           ) : (
-          <div className="row g-3 mb-4">
-            <div className="col-6 col-md-3">
-              <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
-                <div className="card-body p-3">
-                  <div className="text-muted fs-11 fw-semibold">कुल पीस &bull; Quantity</div>
-                  <div className="fs-20 fw-bold text-dark mt-1">{metrics.totalQty} pcs</div>
+            <div className="row g-3 mb-4">
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">कुल पीस &bull; Quantity</div>
+                    <div className="fs-20 fw-bold text-dark mt-1">{metrics.totalQty} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">बाँटे गए &bull; Assigned</div>
+                    <div className="fs-20 fw-bold text-primary mt-1">{metrics.assignedQty} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">ठीक प्राप्त &bull; OK Received</div>
+                    <div className="fs-20 fw-bold text-success mt-1">{metrics.okReceived} pcs</div>
+                  </div>
+                </div>
+              </div>
+              <div className="col-6 col-md-3">
+                <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
+                  <div className="card-body p-3">
+                    <div className="text-muted fs-11 fw-semibold">रिजेक्ट &bull; Rejected</div>
+                    <div className="fs-20 fw-bold text-danger mt-1">{metrics.rejectReceived} pcs</div>
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="col-6 col-md-3">
-              <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
-                <div className="card-body p-3">
-                  <div className="text-muted fs-11 fw-semibold">बाँटे गए &bull; Assigned</div>
-                  <div className="fs-20 fw-bold text-primary mt-1">{metrics.assignedQty} pcs</div>
-                </div>
-              </div>
-            </div>
-            <div className="col-6 col-md-3">
-              <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
-                <div className="card-body p-3">
-                  <div className="text-muted fs-11 fw-semibold">ठीक प्राप्त &bull; OK Received</div>
-                  <div className="fs-20 fw-bold text-success mt-1">{metrics.okReceived} pcs</div>
-                </div>
-              </div>
-            </div>
-            <div className="col-6 col-md-3">
-              <div className="card border-0 shadow-sm rounded-3 h-100 bg-white">
-                <div className="card-body p-3">
-                  <div className="text-muted fs-11 fw-semibold">रिजेक्ट &bull; Rejected</div>
-                  <div className="fs-20 fw-bold text-danger mt-1">{metrics.rejectReceived} pcs</div>
-                </div>
-              </div>
-            </div>
-          </div>
           )}
 
           {/* Rate / Piece & Job Workers Info Bar */}
           {roleView !== 'finishing' && (
-          <div className="card border-0 shadow-sm rounded-4 bg-white mb-4">
-            <div className="card-body p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-              <div className="d-flex align-items-center gap-4">
-                <div>
-                  <div className="text-muted fs-11 fw-semibold text-uppercase">Job Workers Unit</div>
-                  <div className="fw-bold text-dark fs-14 mt-0.5">
-                    {challan.jobWorkerType}
-                    {challan.vendorName ? ` — ${challan.vendorName}` : ''}
+            <div className="card border-0 shadow-sm rounded-4 bg-white mb-4">
+              <div className="card-body p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div className="d-flex align-items-center gap-4">
+                  <div>
+                    <div className="text-muted fs-11 fw-semibold text-uppercase">Job Workers Unit</div>
+                    <div className="fw-bold text-dark fs-14 mt-0.5">
+                      {challan.jobWorkerType}
+                      {challan.vendorName ? ` — ${challan.vendorName}` : ''}
+                    </div>
+                  </div>
+                  <div className="vr"></div>
+                  <div>
+                    <div className="text-muted fs-11 fw-semibold text-uppercase">Total Received</div>
+                    <div className="fw-bold text-dark fs-14 mt-0.5">{metrics.totalReceived} / {metrics.totalQty} pcs</div>
                   </div>
                 </div>
-                <div className="vr"></div>
-                <div>
-                  <div className="text-muted fs-11 fw-semibold text-uppercase">Total Received</div>
-                  <div className="fw-bold text-dark fs-14 mt-0.5">{metrics.totalReceived} / {metrics.totalQty} pcs</div>
-                </div>
-              </div>
 
-              <div className="d-flex align-items-center gap-2">
-                <span className="text-muted fs-12 fw-semibold">Rate / piece:</span>
-                {isEditingRate ? (
-                  <div className="input-group input-group-sm" style={{ width: '160px' }}>
-                    <span className="input-group-text">₹</span>
-                    <input
-                      type="number"
-                      className="form-control"
-                      placeholder="0"
-                      value={rateDraft}
-                      onChange={(e) => setRateDraft(e.target.value)}
-                    />
-                    <button type="button" className="btn btn-primary" onClick={handleSaveRate}>
-                      <i className="ti ti-check"></i>
+                <div className="d-flex align-items-center gap-2">
+                  <span className="text-muted fs-12 fw-semibold">Rate / piece:</span>
+                  {isEditingRate ? (
+                    <div className="input-group input-group-sm" style={{ width: '160px' }}>
+                      <span className="input-group-text">₹</span>
+                      <input
+                        type="number"
+                        className="form-control"
+                        placeholder="0"
+                        value={rateDraft}
+                        onChange={(e) => setRateDraft(e.target.value)}
+                      />
+                      <button type="button" className="btn btn-primary" onClick={handleSaveRate}>
+                        <i className="ti ti-check"></i>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-light border d-flex align-items-center gap-1.5"
+                      onClick={() => {
+                        setRateDraft(challan.ratePerPiece || '');
+                        setIsEditingRate(true);
+                      }}
+                    >
+                      {challan.ratePerPiece ? (
+                        <span className="fw-bold text-dark">₹{challan.ratePerPiece}</span>
+                      ) : (
+                        <span className="text-warning fw-semibold">Ask / Set Rate</span>
+                      )}
+                      <i className="ti ti-pencil fs-13 text-muted"></i>
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-light border d-flex align-items-center gap-1.5"
-                    onClick={() => {
-                      setRateDraft(challan.ratePerPiece || '');
-                      setIsEditingRate(true);
-                    }}
-                  >
-                    {challan.ratePerPiece ? (
-                      <span className="fw-bold text-dark">₹{challan.ratePerPiece}</span>
-                    ) : (
-                      <span className="text-warning fw-semibold">Ask / Set Rate</span>
-                    )}
-                    <i className="ti ti-pencil fs-13 text-muted"></i>
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
             </div>
-          </div>
           )}
 
           {/* Finishing Master Acknowledgement Banner */}
-          {roleView !== 'finishing' && metrics.totalReceived > 0 && (
+          {roleView !== 'finishing' &&
+            metrics.totalReceived > 0 &&
+            (!['Pending acceptance', 'In finishing', 'Sent to Finishing'].includes(challan.status) ||
+              (challan.sentToFinishingPcs != null && metrics.okReceived > Number(challan.sentToFinishingPcs))) && (
             <div
               className="alert border-0 shadow-sm rounded-4 mb-4"
               style={{ backgroundColor: '#ecfdf5', borderLeft: '4px solid #16a34a' }}
@@ -563,15 +615,18 @@ export default function StitchingChallanDetail({
                       : `${metrics.okReceived} फिनिशिंग को देने बाकी • ${metrics.rejectReceived} रिजेक्ट (ख़राब)`}
                   </div>
                 </div>
-                {roleView === 'stitching' && challan.status !== 'Sent to Finishing' && metrics.okReceived > 0 && onSendToFinishing && (
-                  <button
-                    type="button"
-                    className="btn btn-success btn-sm px-3 fw-semibold"
-                    onClick={() => onSendToFinishing(challan.id)}
-                  >
-                    <i className="ti ti-arrow-right me-1"></i> Send to Finishing ({metrics.okReceived} pcs)
-                  </button>
-                )}
+                {roleView === 'stitching' &&
+                  (challan.status !== 'Sent to Finishing' || metrics.okReceived > (Number(challan.sentToFinishingPcs) || 0)) &&
+                  metrics.okReceived > 0 &&
+                  onSendToFinishing && (
+                    <button
+                      type="button"
+                      className="btn btn-success btn-sm px-3 fw-semibold"
+                      onClick={() => onSendToFinishing(challan.id)}
+                    >
+                      <i className="ti ti-arrow-right me-1"></i> Send to Finishing ({metrics.okReceived} pcs)
+                    </button>
+                  )}
               </div>
               <div className="d-flex flex-wrap gap-2 mt-2.5 pt-2 border-top" style={{ borderColor: '#bbf7d0' }}>
                 {metrics.perSize
@@ -664,23 +719,33 @@ export default function StitchingChallanDetail({
                   className="px-3 py-1.5 rounded-3 fw-bold fs-14"
                   style={{ backgroundColor: '#e0e7ff', color: '#3730a3' }}
                 >
-                  Total &bull; {metrics.totalQty}
+                  Total &bull; {roleView === 'finishing' && metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty}
                 </div>
                 <div className="d-flex flex-wrap align-items-center gap-4 text-center">
                   <div>
-                    <div className="fw-bold text-success fs-16">{metrics.okReceived}</div>
+                    <div className="fw-bold text-success fs-16">
+                      {roleView === 'finishing' ? metrics.finishingAcceptedOk : metrics.netOkReceived}
+                    </div>
                     <div className="text-muted fs-11">OK</div>
                   </div>
                   <div>
-                    <div className="fw-bold text-danger fs-16">{metrics.rejectReceived}</div>
+                    <div className="fw-bold text-danger fs-16">
+                      {roleView === 'finishing' ? metrics.finishingAcceptedReject : metrics.rejectReceived}
+                    </div>
                     <div className="text-muted fs-11">Rej</div>
                   </div>
                   <div>
-                    <div className="fw-bold text-dark fs-16">{metrics.totalReceived}</div>
+                    <div className="fw-bold text-dark fs-16">
+                      {roleView === 'finishing' ? metrics.finishingAcceptedTotal : metrics.netTotalReceived}
+                    </div>
                     <div className="text-muted fs-11">Total Received</div>
                   </div>
                   <div>
-                    <div className="fw-bold text-warning fs-16">{metrics.totalPending}</div>
+                    <div className="fw-bold text-warning fs-16">
+                      {roleView === 'finishing'
+                        ? Math.max(0, (metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty) - metrics.finishingAcceptedOk)
+                        : metrics.totalPending}
+                    </div>
                     <div className="text-muted fs-11">Pend</div>
                   </div>
                   <div>
@@ -709,19 +774,29 @@ export default function StitchingChallanDetail({
 
                       <div className="d-flex flex-wrap align-items-center gap-3 text-center">
                         <div>
-                          <div className="fw-bold text-success fs-14">{sz.okReceived}</div>
+                          <div className="fw-bold text-success fs-14">
+                            {roleView === 'finishing' ? sz.acceptedOk : sz.netOkReceived}
+                          </div>
                           <div className="text-muted" style={{ fontSize: '10px' }}>OK</div>
                         </div>
                         <div>
-                          <div className="fw-bold text-danger fs-14">{sz.rejectReceived}</div>
+                          <div className="fw-bold text-danger fs-14">
+                            {roleView === 'finishing' ? sz.acceptedReject : sz.rejectReceived}
+                          </div>
                           <div className="text-muted" style={{ fontSize: '10px' }}>Rej</div>
                         </div>
                         <div>
-                          <div className="fw-bold text-dark fs-14">{sz.received}</div>
+                          <div className="fw-bold text-dark fs-14">
+                            {roleView === 'finishing' ? sz.finishingAcceptedTotal : sz.netReceived}
+                          </div>
                           <div className="text-muted" style={{ fontSize: '10px' }}>Total Received</div>
                         </div>
                         <div>
-                          <div className="fw-bold text-warning fs-14">{sz.pendingTotal}</div>
+                          <div className="fw-bold text-warning fs-14">
+                            {roleView === 'finishing'
+                              ? Math.max(0, (sz.okReceived > 0 ? sz.okReceived : sz.total) - sz.acceptedOk)
+                              : sz.pendingTotal}
+                          </div>
                           <div className="text-muted" style={{ fontSize: '10px' }}>Pend</div>
                         </div>
                         <div>
@@ -746,7 +821,7 @@ export default function StitchingChallanDetail({
                     </div>
 
                     {/* Finishing Piece Submission / Acknowledgement Rows */}
-                    {roleView === 'finishing' && (sz.okReceived > 0 || sz.rejectReceived > 0 || sz.alterQty > 0 || sz.alterReturnedQty > 0) && (
+                    {roleView === 'finishing' && (sz.okReceived > 0 || sz.rejectReceived > 0 || sz.alterQty > 0 || sz.alterReturnedQty > 0 || sz.acceptedAlterFixed > 0) && (
                       <div className="d-flex flex-column gap-2 my-2 pt-2 border-top">
                         {sz.alterQty > 0 && (
                           <div
@@ -781,8 +856,8 @@ export default function StitchingChallanDetail({
                                 type="button"
                                 className="btn btn-sm px-2.5 py-1"
                                 style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
-                                title="Request Finishing Edit"
-                                onClick={() => openEditFinishingModal(sz.size, 'ok', sz.pendingOkToSubmit)}
+                                title="Check & Edit before accepting"
+                                onClick={() => openAcceptModal(sz.size, 'ok', sz.pendingOkToSubmit, false)}
                               >
                                 <i className="ti ti-adjustments-horizontal fs-15"></i>
                               </button>
@@ -807,8 +882,8 @@ export default function StitchingChallanDetail({
                                 type="button"
                                 className="btn btn-sm px-2.5 py-1"
                                 style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
-                                title="Request Finishing Edit"
-                                onClick={() => openEditFinishingModal(sz.size, 'ok', sz.acceptedOk)}
+                                title="Edit Accepted Batch"
+                                onClick={() => openAcceptModal(sz.size, 'ok', sz.acceptedOk, true)}
                               >
                                 <i className="ti ti-adjustments-horizontal fs-15"></i>
                               </button>
@@ -835,8 +910,8 @@ export default function StitchingChallanDetail({
                                 type="button"
                                 className="btn btn-sm px-2.5 py-1"
                                 style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
-                                title="Request Finishing Edit"
-                                onClick={() => openEditFinishingModal(sz.size, 'reject', sz.pendingRejectToSubmit)}
+                                title="Check & Edit before accepting"
+                                onClick={() => openAcceptModal(sz.size, 'reject', sz.pendingRejectToSubmit, false)}
                               >
                                 <i className="ti ti-adjustments-horizontal fs-15"></i>
                               </button>
@@ -861,8 +936,8 @@ export default function StitchingChallanDetail({
                                 type="button"
                                 className="btn btn-sm px-2.5 py-1"
                                 style={{ border: '1px solid #7c3aed', color: '#7c3aed', backgroundColor: '#f5f3ff' }}
-                                title="Request Finishing Edit"
-                                onClick={() => openEditFinishingModal(sz.size, 'reject', sz.acceptedReject)}
+                                title="Edit Accepted Batch"
+                                onClick={() => openAcceptModal(sz.size, 'reject', sz.acceptedReject, true)}
                               >
                                 <i className="ti ti-adjustments-horizontal fs-15"></i>
                               </button>
@@ -884,6 +959,21 @@ export default function StitchingChallanDetail({
                             >
                               <i className="ti ti-check fs-15"></i>
                             </button>
+                          </div>
+                        )}
+
+                        {sz.acceptedAlterFixed > 0 && (
+                          <div className="d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border">
+                            <div className="fs-13">
+                              <strong style={{ color: '#6d28d9' }}>{sz.acceptedAlterFixed}</strong>{' '}
+                              <span className="text-muted">अल्टर ठीक पीस &middot; जमा किया</span>
+                            </div>
+                            <span
+                              className="btn btn-sm px-2.5 py-1 disabled"
+                              style={{ backgroundColor: '#bbf7d0', color: '#15803d', border: 'none' }}
+                            >
+                              <i className="ti ti-check fs-15"></i>
+                            </span>
                           </div>
                         )}
                       </div>
@@ -955,6 +1045,19 @@ export default function StitchingChallanDetail({
                                             Edit Rcd
                                           </button>
                                         )}
+                                        {rej > 0 && (
+                                          <button
+                                            type="button"
+                                            className="btn btn-xs text-white px-2 py-0.5 fw-semibold"
+                                            style={{ backgroundColor: '#d97706', borderColor: '#d97706' }}
+                                            onClick={() => {
+                                              setFixRejectModal(a);
+                                              setFixRejectQty(String(rej));
+                                            }}
+                                          >
+                                            Fix Rej ({rej})
+                                          </button>
+                                        )}
                                       </div>
                                     </td>
                                   )}
@@ -1010,9 +1113,9 @@ export default function StitchingChallanDetail({
                       {onMarkAlterationReturned && (
                         <button
                           type="button"
-                          className="btn btn-sm text-white fw-semibold px-3 py-1.5"
-                          style={{ backgroundColor: '#d97706', borderColor: '#d97706' }}
-                          onClick={() => onMarkAlterationReturned(challan.id, al.id)}
+                          className="btn btn-sm btn-primary text-white fw-semibold px-3 py-1.5"
+                          style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                          onClick={() => openReworkSendModal(al)}
                         >
                           <i className="ti ti-check me-1"></i>Send to finishing
                         </button>
@@ -1166,58 +1269,113 @@ export default function StitchingChallanDetail({
               )}
             </div>
           ) : (
-          /* Conversation between Cutting & Stitching */
-          <div className="card border-0 shadow-sm rounded-4 bg-white">
-            <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
-              <h6 className="fw-bold text-dark mb-0 fs-14">
-                <i className="ti ti-messages me-1.5 text-primary"></i>
-                {roleView === 'stitching'
-                  ? 'बातचीत • Conversation (Cutting)'
-                  : 'बातचीत • Conversation (Stitching)'}
-              </h6>
-              <button
-                type="button"
-                className="btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold"
-                onClick={() => setShowMsgInput((p) => !p)}
-              >
-                + Add
-              </button>
-            </div>
-            <div className="card-body p-3">
-              {showMsgInput && (
-                <div className="mb-3 d-flex gap-2">
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="Write a note..."
-                    value={msgText}
-                    onChange={(e) => setMsgText(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSendMsg()}
-                  />
-                  <button type="button" className="btn btn-primary btn-sm px-3" onClick={handleSendMsg}>
-                    Send
-                  </button>
-                </div>
-              )}
-              {(challan.conversation || []).length === 0 ? (
-                <div className="text-muted fs-12 text-center py-3">No messages yet.</div>
-              ) : (
-                <div className="d-flex flex-column gap-2.5" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                  {(challan.conversation || []).map((c) => (
-                    <div key={c.id} className="p-2.5 rounded-3 bg-light border">
-                      <div className="d-flex justify-content-between align-items-center mb-1">
-                        <span className="fw-bold text-dark fs-11">{c.senderRole}</span>
-                        <span className="text-muted" style={{ fontSize: '10px' }}>
-                          {c.timestamp}
-                        </span>
+            /* Conversation between Cutting & Stitching */
+            <div className="card border-0 shadow-sm rounded-4 bg-white">
+              <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
+                <h6 className="fw-bold text-dark mb-0 fs-14">
+                  <i className="ti ti-messages me-1.5 text-primary"></i>
+                  {roleView === 'stitching'
+                    ? 'बातचीत • Conversation (Cutting)'
+                    : 'बातचीत • Conversation (Stitching)'}
+                </h6>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold"
+                  onClick={() => setShowMsgInput((p) => !p)}
+                >
+                  + Add
+                </button>
+              </div>
+              <div className="card-body p-3">
+                {showMsgInput && (
+                  <div className="mb-3 d-flex gap-2">
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Write a note..."
+                      value={msgText}
+                      onChange={(e) => setMsgText(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSendMsg()}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm px-3" onClick={handleSendMsg}>
+                      Send
+                    </button>
+                  </div>
+                )}
+                {(challan.conversation || []).length === 0 ? (
+                  <div className="text-muted fs-12 text-center py-3">No messages yet.</div>
+                ) : (
+                  <div className="d-flex flex-column gap-2.5" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                    {(challan.conversation || []).map((c) => (
+                      <div key={c.id} className="p-2.5 rounded-3 bg-light border">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <span className="fw-bold text-dark fs-11">{c.senderRole}</span>
+                          <span className="text-muted" style={{ fontSize: '10px' }}>
+                            {c.timestamp}
+                          </span>
+                        </div>
+                        <div className="text-dark fs-12">{c.message}</div>
                       </div>
-                      <div className="text-dark fs-12">{c.message}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Conversation between Stitching & Finishing */}
+          {(roleView === 'finishing' || roleView === 'stitching') && (
+            <div className="card border-0 shadow-sm rounded-4 bg-white mt-4">
+              <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
+                <h6 className="fw-bold text-dark mb-0 fs-14">
+                  <i className="ti ti-messages me-1.5 text-primary"></i>
+                  {roleView === 'finishing'
+                    ? 'बातचीत • Conversation (Stitching)'
+                    : 'बातचीत • Conversation (Finishing)'}
+                </h6>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold"
+                  onClick={() => setShowFinishingMsgInput((p) => !p)}
+                >
+                  + Add
+                </button>
+              </div>
+              <div className="card-body p-3">
+                {showFinishingMsgInput && (
+                  <div className="mb-3 d-flex gap-2">
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="Write a note..."
+                      value={finishingMsgText}
+                      onChange={(e) => setFinishingMsgText(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSendFinishingMsg()}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm px-3" onClick={handleSendFinishingMsg}>
+                      Send
+                    </button>
+                  </div>
+                )}
+                {(challan.finishingConversation || []).length === 0 ? (
+                  <div className="text-muted fs-12 text-center py-3">No messages yet.</div>
+                ) : (
+                  <div className="d-flex flex-column gap-2.5" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                    {(challan.finishingConversation || []).map((c) => (
+                      <div key={c.id} className="p-2.5 rounded-3 bg-light border">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <span className="fw-bold text-dark fs-11">{c.senderRole}</span>
+                          <span className="text-muted" style={{ fontSize: '10px' }}>
+                            {c.timestamp}
+                          </span>
+                        </div>
+                        <div className="text-dark fs-12">{c.message}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -1437,9 +1595,8 @@ export default function StitchingChallanDetail({
                               setAssignWorkerSearch(w);
                               setAssignWorkerDropdownOpen(false);
                             }}
-                            className={`btn btn-sm border-0 text-start justify-content-between d-flex align-items-center px-2.5 py-1.5 rounded-2 ${
-                              isPicked ? 'bg-success-subtle text-success fw-bold' : 'btn-light bg-transparent text-dark'
-                            }`}
+                            className={`btn btn-sm border-0 text-start justify-content-between d-flex align-items-center px-2.5 py-1.5 rounded-2 ${isPicked ? 'bg-success-subtle text-success fw-bold' : 'btn-light bg-transparent text-dark'
+                              }`}
                           >
                             <span>{w}</span>
                             {isPicked && <i className="ti ti-circle-check fs-16 text-success"></i>}
@@ -1643,7 +1800,7 @@ export default function StitchingChallanDetail({
                       !selectedReceiveAssignment ||
                       (parseInt(receiveOkQty, 10) || 0) + (parseInt(receiveRejectQty, 10) || 0) <= 0 ||
                       (parseInt(receiveOkQty, 10) || 0) + (parseInt(receiveRejectQty, 10) || 0) >
-                        (selectedReceiveAssignment?.left || 0) ||
+                      (selectedReceiveAssignment?.left || 0) ||
                       (Number(receiveRejectQty) > 0 && !receiveRejectReason.trim())
                     }
                     onClick={handleConfirmReceive}
@@ -1711,7 +1868,7 @@ export default function StitchingChallanDetail({
                   style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
                   disabled={
                     (parseInt(editRecOk, 10) || 0) + (parseInt(editRecReject, 10) || 0) >
-                      (Number(editingReceived.assignedQty) || 0) ||
+                    (Number(editingReceived.assignedQty) || 0) ||
                     (Number(editRecReject) > 0 && !editRecReason.trim())
                   }
                   onClick={() => {
@@ -1765,19 +1922,15 @@ export default function StitchingChallanDetail({
                     <div className="d-flex gap-2">
                       <button
                         type="button"
-                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${
-                          row.ok ? 'btn-success' : 'btn-outline-secondary bg-white'
-                        }`}
-                        onClick={() => row.setOk(true)}
+                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${row.ok === true ? 'btn-success' : 'btn-outline-success bg-white'}`}
+                        onClick={() => row.setOk(row.ok === true ? null : true)}
                       >
                         <i className="ti ti-check fs-16"></i>
                       </button>
                       <button
                         type="button"
-                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${
-                          !row.ok ? 'btn-danger' : 'btn-outline-danger bg-white'
-                        }`}
-                        onClick={() => row.setOk(false)}
+                        className={`btn btn-sm px-3 py-1.5 rounded-3 ${row.ok === false ? 'btn-danger' : 'btn-outline-danger bg-white'}`}
+                        onClick={() => row.setOk(row.ok === false ? null : false)}
                       >
                         <i className="ti ti-x fs-16"></i>
                       </button>
@@ -1799,6 +1952,18 @@ export default function StitchingChallanDetail({
                 <div className="text-muted fs-11 mt-1">
                   पूरा हिस्सा एक साथ जमा होता है — कम करने के लिए एडिट अनुरोध भेजें
                 </div>
+                {!acceptModal.isEditAccepted &&
+                  (parseInt(acceptQty, 10) || 0) > 0 &&
+                  (parseInt(acceptQty, 10) || 0) < acceptModal.defaultQty && (
+                    <div
+                      className="rounded-3 px-2.5 py-2 mt-2 fs-11 fw-semibold"
+                      style={{ backgroundColor: '#fdf2f8', color: '#be185d', border: '1px solid #fbcfe8' }}
+                    >
+                      <i className="ti ti-list-check me-1"></i>
+                      {acceptModal.defaultQty - (parseInt(acceptQty, 10) || 0)} पीस कम हैं &mdash; Save करने पर यह{' '}
+                      <strong>फिनिशिंग एडिट — मंज़ूरी</strong> में जाएगा।
+                    </div>
+                  )}
               </div>
 
               <div className="mb-4">
@@ -1811,7 +1976,7 @@ export default function StitchingChallanDetail({
                 />
               </div>
 
-              <div className="d-flex justify-content-end align-items-center gap-2">
+              <div className="d-flex flex-wrap justify-content-end align-items-center gap-2">
                 <button
                   type="button"
                   className="btn btn-light border px-3"
@@ -1819,16 +1984,49 @@ export default function StitchingChallanDetail({
                 >
                   Cancel
                 </button>
+                {onSendForAlteration && !acceptModal.isEditAccepted && (
+                  <button
+                    type="button"
+                    className="btn btn-warning text-dark fw-semibold px-3 py-2 rounded-3"
+                    disabled={(parseInt(acceptQty, 10) || 0) <= 0}
+                    onClick={() => {
+                      const issues = [];
+                      if (checkBrand === false) issues.push('Brand mismatch');
+                      if (checkLot === false) issues.push('Lot mismatch');
+                      if (checkSize === false) issues.push('Size mismatch');
+                      const noteStr = acceptNotes.trim();
+                      const reason = [issues.join(', '), noteStr].filter(Boolean).join(' — ') || 'Sent for rework from Finishing check';
+                      onSendForAlteration(challan.id, {
+                        size: acceptModal.size,
+                        qty: parseInt(acceptQty, 10) || 0,
+                        reason
+                      });
+                      setAcceptModal(null);
+                    }}
+                  >
+                    <i className="ti ti-tools me-1"></i>Send to Rework
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-success fw-semibold px-4 py-2 rounded-3"
-                  disabled={!checkBrand || !checkLot || !checkSize || (parseInt(acceptQty, 10) || 0) <= 0}
+                  disabled={
+                    checkBrand === null ||
+                    checkLot === null ||
+                    checkSize === null ||
+                    (parseInt(acceptQty, 10) || 0) <= 0
+                  }
                   onClick={() => {
                     onAcceptFinishingBatch(challan.id, {
                       size: acceptModal.size,
                       type: acceptModal.type,
                       qty: parseInt(acceptQty, 10) || 0,
-                      notes: acceptNotes.trim()
+                      expectedQty: acceptModal.defaultQty,
+                      notes: acceptNotes.trim(),
+                      brandChecked: checkBrand === true,
+                      lotChecked: checkLot === true,
+                      sizeChecked: checkSize === true,
+                      isEditAccepted: Boolean(acceptModal.isEditAccepted)
                     });
                     setAcceptModal(null);
                   }}
@@ -1910,86 +2108,260 @@ export default function StitchingChallanDetail({
         const parsedAlterQty = parseInt(alterQty, 10) || 0;
         const exceedsMax = parsedAlterQty > maxAlterable;
         return (
-        <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
-              <h5 className="fw-bold text-dark mb-1">
-                अल्टर में भेजें &bull; Send for Alteration
-              </h5>
-              <div className="text-muted fs-12 mb-3">
-                Challan {challan.challanNo} &bull; {challan.style}
-              </div>
-              <div className="mb-3">
-                <label className="form-label fs-12 fw-semibold">Size</label>
-                <select
-                  className="form-select"
-                  value={alterSize}
-                  onChange={(e) => setAlterSize(e.target.value)}
-                >
-                  {metrics.perSize.map((sz) => {
-                    const avail = Math.max(0, sz.received - sz.alterQty - sz.alterReturnedQty);
-                    return (
-                      <option key={sz.size} value={sz.size}>
-                        {sz.size} (Received: {sz.received} • Available: {avail} pcs)
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div className="mb-3">
-                <div className="d-flex justify-content-between align-items-center mb-1">
-                  <label className="form-label fs-12 fw-semibold mb-0">Quantity &middot; मात्रा</label>
-                  <span className="text-muted fs-11 fw-semibold">Max available: {maxAlterable} pcs</span>
+          <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+            <div className="modal-dialog modal-dialog-centered">
+              <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+                <h5 className="fw-bold text-dark mb-1">
+                  अल्टर में भेजें &bull; Send for Alteration
+                </h5>
+                <div className="text-muted fs-12 mb-3">
+                  Challan {challan.challanNo} &bull; {challan.style}
                 </div>
-                <input
-                  type="number"
-                  min={1}
-                  max={maxAlterable}
-                  className={`form-control ${exceedsMax ? 'is-invalid' : ''}`}
-                  placeholder={`Enter qty (1 - ${maxAlterable})`}
-                  value={alterQty}
-                  onChange={(e) => setAlterQty(e.target.value)}
-                />
-                {exceedsMax && (
-                  <div className="invalid-feedback d-block fs-11">
-                    Cannot send {parsedAlterQty} pcs — only {maxAlterable} received pcs available for alteration.
+                <div className="mb-3">
+                  <label className="form-label fs-12 fw-semibold">Size</label>
+                  <select
+                    className="form-select"
+                    value={alterSize}
+                    onChange={(e) => setAlterSize(e.target.value)}
+                  >
+                    {metrics.perSize.map((sz) => {
+                      const avail = Math.max(0, sz.received - sz.alterQty - sz.alterReturnedQty);
+                      return (
+                        <option key={sz.size} value={sz.size}>
+                          {sz.size} (Received: {sz.received} • Available: {avail} pcs)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div className="mb-3">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <label className="form-label fs-12 fw-semibold mb-0">Quantity &middot; मात्रा</label>
+                    <span className="text-muted fs-11 fw-semibold">Max available: {maxAlterable} pcs</span>
                   </div>
-                )}
-              </div>
-              <div className="mb-3">
-                <label className="form-label fs-12 fw-semibold">Alteration Reason / Notes</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Stitching loose, button missing..."
-                  value={alterReason}
-                  onChange={(e) => setAlterReason(e.target.value)}
-                />
-              </div>
-              <div className="d-flex justify-content-end gap-2">
-                <button type="button" className="btn btn-light border px-3" onClick={() => setShowAlterModal(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary fw-semibold px-4"
-                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                  disabled={!alterSize || parsedAlterQty <= 0 || exceedsMax}
-                  onClick={() => {
-                    onSendForAlteration(challan.id, {
-                      size: alterSize,
-                      qty: parsedAlterQty,
-                      reason: alterReason.trim()
-                    });
-                    setShowAlterModal(false);
-                  }}
-                >
-                  Send to Alteration
-                </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxAlterable}
+                    className={`form-control ${exceedsMax ? 'is-invalid' : ''}`}
+                    placeholder={`Enter qty (1 - ${maxAlterable})`}
+                    value={alterQty}
+                    onChange={(e) => setAlterQty(e.target.value)}
+                  />
+                  {exceedsMax && (
+                    <div className="invalid-feedback d-block fs-11">
+                      Cannot send {parsedAlterQty} pcs — only {maxAlterable} received pcs available for alteration.
+                    </div>
+                  )}
+                </div>
+                <div className="mb-3">
+                  <label className="form-label fs-12 fw-semibold">Alteration Reason / Notes</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. Stitching loose, button missing..."
+                    value={alterReason}
+                    onChange={(e) => setAlterReason(e.target.value)}
+                  />
+                </div>
+                <div className="d-flex justify-content-end gap-2">
+                  <button type="button" className="btn btn-light border px-3" onClick={() => setShowAlterModal(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary fw-semibold px-4"
+                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                    disabled={!alterSize || parsedAlterQty <= 0 || exceedsMax}
+                    onClick={() => {
+                      onSendForAlteration(challan.id, {
+                        size: alterSize,
+                        qty: parsedAlterQty,
+                        reason: alterReason.trim()
+                      });
+                      setShowAlterModal(false);
+                    }}
+                  >
+                    Send to Alteration
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        );
+      })()}
+      {/* MODAL 11: Stitching Alteration Rework -> Send to Finishing */}
+      {reworkSendModal && (() => {
+        const totalBatch = Number(reworkSendModal.qty) || 0;
+        const rep = Math.max(0, parseInt(reworkRepairedQty, 10) || 0);
+        const rej = Math.max(0, parseInt(reworkRejectedQty, 10) || 0);
+        const sum = rep + rej;
+        const remaining = Math.max(0, totalBatch - sum);
+        const isInvalid = sum <= 0 || sum > totalBatch;
+        return (
+          <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+            <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '420px' }}>
+              <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+                <h5 className="fw-bold text-dark mb-1">
+                  {reworkSendModal.size} ({totalBatch}) &middot; Send to finishing
+                </h5>
+                <div className="text-muted fs-12 mb-3">
+                  इस बैच के {totalBatch} पीस में से कितने ठीक हुए और कितने रिजेक्ट? बाकी रिवर्क में रहेंगे।
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label fs-12 fw-semibold text-dark">ठीक हुए &middot; Repaired</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={totalBatch}
+                    className={`form-control ${sum > totalBatch ? 'is-invalid' : ''}`}
+                    value={reworkRepairedQty}
+                    onChange={(e) => setReworkRepairedQty(e.target.value)}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label fs-12 fw-semibold text-dark">रिजेक्ट / स्क्रैप &middot; Rejected</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={totalBatch}
+                    className={`form-control ${sum > totalBatch ? 'is-invalid' : ''}`}
+                    value={reworkRejectedQty}
+                    onChange={(e) => setReworkRejectedQty(e.target.value)}
+                  />
+                </div>
+
+                {sum > totalBatch ? (
+                  <div className="alert alert-danger py-2 px-3 fs-12 fw-semibold mb-3">
+                    Repaired + Rejected ({sum}) cannot exceed batch qty ({totalBatch}).
+                  </div>
+                ) : remaining === 0 ? (
+                  <div
+                    className="rounded-3 px-3 py-2 mb-3 fs-12 fw-semibold"
+                    style={{ backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}
+                  >
+                    <i className="ti ti-circle-check me-1"></i>
+                    पूरा बैच वापस भेजा जाएगा &middot; full batch sent back
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-3 px-3 py-2 mb-3 fs-12 fw-semibold"
+                    style={{ backgroundColor: '#eef2ff', color: '#3730a3', border: '1px solid #c7d2fe' }}
+                  >
+                    {remaining} पीस अभी भी रिवर्क में रहेंगे &middot; {remaining} pcs remain in rework
+                  </div>
+                )}
+
+                <div className="mb-4">
+                  <label className="form-label fs-12 fw-semibold text-dark">Worker &middot; कारीगर</label>
+                  <select
+                    className="form-select"
+                    value={reworkWorker}
+                    onChange={(e) => setReworkWorker(e.target.value)}
+                  >
+                    <option value="">-- Select Worker --</option>
+                    {workers.map((w) => (
+                      <option key={w} value={w}>
+                        {w}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="d-flex justify-content-end gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-light border px-3"
+                    onClick={() => setReworkSendModal(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary fw-semibold px-4"
+                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                    disabled={isInvalid}
+                    onClick={() => {
+                      onMarkAlterationReturned(challan.id, reworkSendModal.id, {
+                        repairedQty: rep,
+                        rejectedQty: rej,
+                        worker: reworkWorker
+                      });
+                      setReworkSendModal(null);
+                    }}
+                  >
+                    Send to finishing
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {/* MODAL 12: Fix / Rework Rejected Pieces */}
+      {fixRejectModal && (() => {
+        const curOk = Number(fixRejectModal.okReceived) || 0;
+        const curRej = Number(fixRejectModal.rejectReceived) || 0;
+        const fixedNum = parseInt(fixRejectQty, 10) || 0;
+        const invalidFix = fixedNum <= 0 || fixedNum > curRej;
+        return (
+          <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.55)', zIndex: 1070 }}>
+            <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: '400px' }}>
+              <div className="modal-content border-0 shadow-lg rounded-4 p-4 bg-white">
+                <h5 className="fw-bold text-dark mb-1">
+                  Rework / Fix Rejected &bull; Size {fixRejectModal.size}
+                </h5>
+                <div className="text-muted fs-12 mb-3">
+                  Worker: {fixRejectModal.worker} &bull; Rejected: <strong className="text-danger">{curRej} pcs</strong>
+                  {fixRejectModal.rejectReason ? ` (${fixRejectModal.rejectReason})` : ''}
+                </div>
+                <div className="mb-3">
+                  <label className="form-label fs-12 fw-semibold text-dark">
+                    Fixed / Ready OK Pieces (max {curRej})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={curRej}
+                    className={`form-control ${fixedNum > curRej ? 'is-invalid' : ''}`}
+                    value={fixRejectQty}
+                    onChange={(e) => setFixRejectQty(e.target.value)}
+                  />
+                  {fixedNum > curRej && (
+                    <div className="invalid-feedback d-block fs-11">
+                      Cannot exceed {curRej} rejected pieces.
+                    </div>
+                  )}
+                </div>
+                <div className="p-2.5 rounded-3 bg-light border mb-3 fs-12">
+                  After saving: <strong className="text-success">{curOk + Math.min(fixedNum, curRej)} OK</strong> &bull;{' '}
+                  <strong className="text-danger">{Math.max(0, curRej - Math.min(fixedNum, curRej))} Rej</strong>
+                </div>
+                <div className="d-flex justify-content-end gap-2">
+                  <button type="button" className="btn btn-light border px-3" onClick={() => setFixRejectModal(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-success fw-semibold px-4"
+                    disabled={invalidFix}
+                    onClick={() => {
+                      onEditReceived(challan.id, fixRejectModal.id, {
+                        okPcs: curOk + fixedNum,
+                        rejectPcs: curRej - fixedNum,
+                        rejectReason: curRej - fixedNum > 0 ? (fixRejectModal.rejectReason || '') : ''
+                      });
+                      setFixRejectModal(null);
+                    }}
+                  >
+                    <i className="ti ti-check me-1"></i>Mark Fixed (OK)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         );
       })()}
     </div>

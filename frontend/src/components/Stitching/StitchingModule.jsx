@@ -97,8 +97,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
     });
     const finishing = challans.filter((c) => {
       const m = computeChallanMetrics(c);
-      const alreadySent = Number(c.sentToFinishingPcs) || 0;
-      return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
+      const isAlreadySent = ['Pending acceptance', 'In finishing', 'Sent to Finishing'].includes(c.status);
+      const hasUnsentOk = c.sentToFinishingPcs != null && m.okReceived > Number(c.sentToFinishingPcs);
+      return m.okReceived > 0 && (!isAlreadySent || hasUnsentOk);
     });
     const alterations = challans.filter((c) => {
       const m = computeChallanMetrics(c);
@@ -531,13 +532,14 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
     );
   };
 
-  const handleAddConversation = (id, msgObj) => {
+  const handleAddConversation = (id, msgObj, channel = 'cutting_stitching') => {
+    const field = channel === 'stitching_finishing' ? 'finishingConversation' : 'conversation';
     updateChallanById(
       id,
       (c) => ({
         ...c,
-        conversation: [
-          ...(c.conversation || []),
+        [field]: [
+          ...(c[field] || []),
           { id: `msg-${Date.now()}`, ...msgObj, timestamp: nowStr() }
         ]
       }),
@@ -568,29 +570,70 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
       },
       'Sent to Finishing Master!'
     );
+    setSubView('list');
   };
 
-  const handleAcceptFinishingBatch = (id, { size, type, qty, notes }) => {
+  const handleAcceptFinishingBatch = (id, { size, type, qty, expectedQty = null, notes, brandChecked = true, lotChecked = true, sizeChecked = true, isEditAccepted = false }) => {
     const typeLabel = type === 'ok' ? 'OK पीस' : type === 'reject' ? 'रिजेक्ट पीस' : 'अल्टर ठीक पीस';
+    const isShortQty = !isEditAccepted && expectedQty && qty < expectedQty && (type === 'ok' || type === 'reject');
     updateChallanById(
       id,
       (c) => {
-        const nextSubs = [
-          ...(c.finishingSubmissions || []),
-          {
-            id: `fsub-${Date.now()}`,
-            size,
-            type,
-            qty,
-            status: 'accepted',
-            brandChecked: true,
-            lotChecked: true,
-            sizeChecked: true,
-            notes: notes || '',
-            submittedBy: 'Finishing Supervisor',
-            submittedAt: nowStr()
+        const existingSubs = c.finishingSubmissions || [];
+        let nextSubs;
+        if (isEditAccepted) {
+          let updated = false;
+          nextSubs = existingSubs.map((s) => {
+            if (!updated && s.size === size && s.type === type && s.status === 'accepted') {
+              updated = true;
+              return {
+                ...s,
+                qty,
+                brandChecked,
+                lotChecked,
+                sizeChecked,
+                notes: notes || s.notes || '',
+                submittedAt: nowStr()
+              };
+            }
+            return s;
+          });
+          if (!updated) {
+            nextSubs = [
+              ...existingSubs,
+              {
+                id: `fsub-${Date.now()}`,
+                size,
+                type,
+                qty,
+                status: 'accepted',
+                brandChecked,
+                lotChecked,
+                sizeChecked,
+                notes: notes || '',
+                submittedBy: 'Finishing Supervisor',
+                submittedAt: nowStr()
+              }
+            ];
           }
-        ];
+        } else {
+          nextSubs = [
+            ...existingSubs,
+            {
+              id: `fsub-${Date.now()}`,
+              size,
+              type,
+              qty,
+              status: 'accepted',
+              brandChecked,
+              lotChecked,
+              sizeChecked,
+              notes: notes || '',
+              submittedBy: 'Finishing Supervisor',
+              submittedAt: nowStr()
+            }
+          ];
+        }
         const nextAlterations =
           type === 'alter_fixed'
             ? (c.alterations || []).map((al) =>
@@ -599,16 +642,33 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                   : al
               )
             : c.alterations || [];
+        const nextEditReqs = isShortQty
+          ? [
+              ...(c.finishingEditRequests || []),
+              {
+                id: `fedit-${Date.now()}`,
+                size,
+                batchType: type,
+                oldQty: expectedQty,
+                newQty: qty,
+                notes: notes || `${expectedQty - qty} pcs short / not received in Finishing`,
+                status: 'pending',
+                requestedBy: 'Finishing Supervisor',
+                requestedAt: nowStr()
+              }
+            ]
+          : (c.finishingEditRequests || []);
         return {
           ...c,
           status: 'In finishing',
           finishingSubmissions: nextSubs,
+          finishingEditRequests: nextEditReqs,
           alterations: nextAlterations,
           activityLog: [
             {
               id: `act-${Date.now()}`,
               action: `Finishing Accepted (${size})`,
-              detail: `Accepted ${qty} ${typeLabel} for Size ${size}${notes ? ` — ${notes}` : ''}`,
+              detail: `Accepted ${qty} ${typeLabel} for Size ${size}${isShortQty ? ` (${expectedQty - qty} pcs short → sent for Edit Approval)` : ''}${notes ? ` — ${notes}` : ''}`,
               by: 'Finishing Supervisor',
               timestamp: nowStr()
             },
@@ -616,7 +676,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           ]
         };
       },
-      `Accepted ${qty} pcs (${size} · ${typeLabel})`
+      isShortQty
+        ? `Accepted ${qty} pcs & sent ${expectedQty - qty} short pcs to Edit Approval`
+        : `Accepted ${qty} pcs (${size} · ${typeLabel})`
     );
   };
 
@@ -662,40 +724,54 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
         if (!req) return c;
         const nextReqs = (c.finishingEditRequests || []).map((r) =>
           r.id === requestId
-            ? { ...r, status: decision, resolvedBy: 'Finishing Supervisor', resolvedAt: nowStr() }
+            ? { ...r, status: decision, resolvedBy: 'Stitching Supervisor', resolvedAt: nowStr() }
             : r
         );
         let nextSubs = c.finishingSubmissions || [];
+        let nextAssignments = c.assignments || [];
         if (decision === 'approved') {
-          let updated = false;
-          nextSubs = nextSubs.map((s) => {
-            if (!updated && s.size === req.size && s.type === req.batchType && s.status === 'accepted') {
-              updated = true;
-              return { ...s, qty: req.newQty, notes: req.notes || s.notes };
-            }
-            return s;
-          });
-          if (!updated) {
-            nextSubs = [
-              ...nextSubs,
-              {
-                id: `fsub-${Date.now()}`,
-                size: req.size,
-                type: req.batchType,
-                qty: req.newQty,
-                status: 'accepted',
-                brandChecked: true,
-                lotChecked: true,
-                sizeChecked: true,
-                notes: req.notes || '',
-                submittedBy: 'Finishing Supervisor',
-                submittedAt: nowStr()
+          let diffToReduce = Math.max(0, (Number(req.oldQty) || 0) - (Number(req.newQty) || 0));
+          if (diffToReduce > 0 && (req.batchType === 'ok' || req.batchType === 'reject')) {
+            nextAssignments = nextAssignments.map((a) => {
+              if (a.size !== req.size || diffToReduce <= 0) return a;
+              const field = req.batchType === 'ok' ? 'okReceived' : 'rejectReceived';
+              const curVal = Number(a[field]) || 0;
+              const cut = Math.min(curVal, diffToReduce);
+              diffToReduce -= cut;
+              return { ...a, [field]: curVal - cut };
+            });
+          } else {
+            let updated = false;
+            nextSubs = nextSubs.map((s) => {
+              if (!updated && s.size === req.size && s.type === req.batchType && s.status === 'accepted') {
+                updated = true;
+                return { ...s, qty: req.newQty, notes: req.notes || s.notes };
               }
-            ];
+              return s;
+            });
+            if (!updated) {
+              nextSubs = [
+                ...nextSubs,
+                {
+                  id: `fsub-${Date.now()}`,
+                  size: req.size,
+                  type: req.batchType,
+                  qty: req.newQty,
+                  status: 'accepted',
+                  brandChecked: true,
+                  lotChecked: true,
+                  sizeChecked: true,
+                  notes: req.notes || '',
+                  submittedBy: 'Finishing Supervisor',
+                  submittedAt: nowStr()
+                }
+              ];
+            }
           }
         }
         return {
           ...c,
+          assignments: nextAssignments,
           finishingEditRequests: nextReqs,
           finishingSubmissions: nextSubs,
           activityLog: [
@@ -703,7 +779,7 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
               id: `act-${Date.now()}`,
               action: `Finishing Edit ${decision === 'approved' ? 'Approved' : 'Rejected'}`,
               detail: `Size ${req.size} (${req.batchType}): ${req.oldQty} → ${req.newQty} pcs`,
-              by: 'Finishing Supervisor',
+              by: 'Stitching Supervisor',
               timestamp: nowStr()
             },
             ...(c.activityLog || [])
@@ -717,69 +793,121 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
   const handleSendForAlteration = (id, { size, qty, reason }) => {
     updateChallanById(
       id,
-      (c) => ({
-        ...c,
-        alterations: [
-          ...(c.alterations || []),
-          {
-            id: `alt-${Date.now()}`,
-            size,
-            qty,
-            reason: reason || '',
-            status: 'in_alteration',
-            sentAt: nowStr(),
-            sentBy: 'Finishing Supervisor'
-          }
-        ],
-        alterationLog: [
-          {
-            id: `alog-${Date.now()}`,
-            action: `Sent for Alteration (${size})`,
-            detail: `${qty} pcs sent for alteration${reason ? ` — ${reason}` : ''}`,
-            by: 'Finishing Supervisor',
-            timestamp: nowStr()
-          },
-          ...(c.alterationLog || [])
-        ],
-        activityLog: [
-          {
-            id: `act-${Date.now()}`,
-            action: 'Sent for Alteration',
-            detail: `${qty} pcs of Size ${size} sent for alteration${reason ? ` (${reason})` : ''}`,
-            by: 'Finishing Supervisor',
-            timestamp: nowStr()
-          },
-          ...(c.activityLog || [])
-        ]
-      }),
+      (c) => {
+        const m = computeChallanMetrics(c);
+        const szObj = m.perSize.find((s) => s.size === size);
+        const avail = szObj ? Math.max(0, szObj.received - szObj.alterQty - szObj.alterReturnedQty) : 0;
+        const safeQty = Math.min(Number(qty) || 0, avail);
+        if (safeQty <= 0) return c;
+        return {
+          ...c,
+          alterations: [
+            ...(c.alterations || []),
+            {
+              id: `alt-${Date.now()}`,
+              size,
+              qty: safeQty,
+              reason: reason || '',
+              status: 'in_alteration',
+              sentAt: nowStr(),
+              sentBy: 'Finishing Supervisor'
+            }
+          ],
+          alterationLog: [
+            {
+              id: `alog-${Date.now()}`,
+              action: `Sent for Alteration (${size})`,
+              detail: `${safeQty} pcs sent for alteration${reason ? ` — ${reason}` : ''}`,
+              by: 'Finishing Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.alterationLog || [])
+          ],
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: 'Sent for Alteration',
+              detail: `${safeQty} pcs of Size ${size} sent for alteration${reason ? ` (${reason})` : ''}`,
+              by: 'Finishing Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
+          ]
+        };
+      },
       `Sent ${qty} pcs (${size}) for alteration`
     );
   };
 
-  const handleMarkAlterationReturned = (id, alterationId) => {
+  const handleMarkAlterationReturned = (id, alterationId, details = null) => {
     updateChallanById(
       id,
       (c) => {
         const target = (c.alterations || []).find((a) => a.id === alterationId);
         if (!target) return c;
+        const totalBatch = Number(target.qty) || 0;
+        const repairedQty = details ? Math.max(0, Math.min(totalBatch, parseInt(details.repairedQty, 10) || 0)) : totalBatch;
+        const rejectedQty = details ? Math.max(0, Math.min(totalBatch - repairedQty, parseInt(details.rejectedQty, 10) || 0)) : 0;
+        const workerName = details?.worker ? String(details.worker).trim() : '';
+        const remainingQty = Math.max(0, totalBatch - repairedQty - rejectedQty);
+
+        const nextAlterations = [];
+        (c.alterations || []).forEach((a) => {
+          if (a.id !== alterationId) {
+            nextAlterations.push(a);
+            return;
+          }
+          if (repairedQty > 0) {
+            nextAlterations.push({
+              ...a,
+              qty: repairedQty,
+              status: 'rework_returned',
+              worker: workerName || a.worker || '',
+              returnedAt: nowStr()
+            });
+          }
+          if (remainingQty > 0) {
+            nextAlterations.push({
+              ...a,
+              id: `alt-rem-${Date.now()}`,
+              qty: remainingQty,
+              status: 'in_alteration'
+            });
+          }
+        });
+
+        const detailParts = [];
+        if (repairedQty > 0) detailParts.push(`${repairedQty} repaired`);
+        if (rejectedQty > 0) detailParts.push(`${rejectedQty} rejected/scrap`);
+        if (remainingQty > 0) detailParts.push(`${remainingQty} still in rework`);
+        if (workerName) detailParts.push(`by ${workerName}`);
+
         return {
           ...c,
-          alterations: (c.alterations || []).map((a) =>
-            a.id === alterationId ? { ...a, status: 'rework_returned', returnedAt: nowStr() } : a
-          ),
+          alterations: nextAlterations,
           alterationLog: [
             {
               id: `alog-${Date.now()}`,
-              action: `Returned from Rework (${target.size})`,
-              detail: `${target.qty} pcs returned from alteration rework (ready to accept)`,
-              by: 'Stitching / Rework',
+              action: `Sent to Finishing (${target.size})`,
+              detail: `${detailParts.join(', ') || `${totalBatch} pcs returned from alteration rework`}`,
+              by: 'Stitching Supervisor',
               timestamp: nowStr()
             },
             ...(c.alterationLog || [])
+          ],
+          activityLog: [
+            {
+              id: `act-${Date.now()}`,
+              action: `Alteration Rework → Finishing (${target.size})`,
+              detail: detailParts.join(', ') || `${totalBatch} pcs returned to Finishing`,
+              by: 'Stitching Supervisor',
+              timestamp: nowStr()
+            },
+            ...(c.activityLog || [])
           ]
         };
       },
-      'Marked as returned from rework!'
+      'Sent alteration rework to Finishing!'
     );
   };
 
@@ -804,8 +932,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
           return isAcknowledgedActive && m.assignedQty > 0 && m.pendingFromWorker > 0;
         }
         if (stitchFilter === 'finishing') {
-          const alreadySent = Number(c.sentToFinishingPcs) || 0;
-          return m.okReceived > 0 && (c.status !== 'Sent to Finishing' || m.okReceived > alreadySent);
+          const isAlreadySent = ['Pending acceptance', 'In finishing', 'Sent to Finishing'].includes(c.status);
+          const hasUnsentOk = c.sentToFinishingPcs != null && m.okReceived > Number(c.sentToFinishingPcs);
+          return m.okReceived > 0 && (!isAlreadySent || hasUnsentOk);
         }
         if (stitchFilter === 'alterations') {
           return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === 'in_alteration');
@@ -1205,7 +1334,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                     <th>Unit</th>
                     <th className="text-center">Total Pcs</th>
                     <th style={{ minWidth: '170px' }}>To Assign (Workers)</th>
-                    <th style={{ minWidth: '170px' }}>From Worker (Received)</th>
+                    <th style={{ minWidth: '170px' }}>
+                      {roleView === 'finishing' ? 'Finishing Accepted' : 'From Worker (Received)'}
+                    </th>
                     <th>Status</th>
                     <th className="text-end">Actions</th>
                   </tr>
@@ -1224,6 +1355,10 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                       const badge = STATUS_BADGE[c.status] || STATUS_BADGE.Draft;
                       const assignPct = m.totalQty > 0 ? Math.round((m.assignedQty / m.totalQty) * 100) : 0;
                       const recPct = m.totalQty > 0 ? Math.round((m.totalReceived / m.totalQty) * 100) : 0;
+                      const finTarget = m.okReceived > 0 ? m.okReceived : m.totalQty;
+                      const finAcc = m.finishingAcceptedOk || 0;
+                      const finPct = finTarget > 0 ? Math.round((finAcc / finTarget) * 100) : 0;
+                      const finPending = Math.max(0, finTarget - finAcc);
 
                       return (
                         <tr
@@ -1252,7 +1387,14 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                               {c.jobWorkerType}
                             </span>
                           </td>
-                          <td className="text-center fw-bold text-dark">{m.totalQty} pcs</td>
+                          <td className="text-center fw-bold text-dark">
+                            {roleView === 'finishing' ? `${finTarget} pcs` : `${m.totalQty} pcs`}
+                            {roleView === 'finishing' && m.rejectReceived > 0 && (
+                              <div className="text-danger" style={{ fontSize: '10px' }}>
+                                {m.rejectReceived} rej in stitching
+                              </div>
+                            )}
+                          </td>
                           <td>
                             <div className="d-flex justify-content-between fs-11 mb-1">
                               <span className="text-muted">{m.toAssign} बाँटना बाकी • to assign</span>
@@ -1268,18 +1410,37 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
                             </div>
                           </td>
                           <td>
-                            <div className="d-flex justify-content-between fs-11 mb-1">
-                              <span className="text-muted">{m.pendingFromWorker} कारीगर से बाकी • from worker</span>
-                              <span className="fw-semibold text-success">
-                                {m.totalReceived} / {m.totalQty}
-                              </span>
-                            </div>
-                            <div className="progress" style={{ height: '6px' }}>
-                              <div
-                                className="progress-bar bg-success"
-                                style={{ width: `${recPct}%` }}
-                              ></div>
-                            </div>
+                            {roleView === 'finishing' ? (
+                              <>
+                                <div className="d-flex justify-content-between fs-11 mb-1">
+                                  <span className="text-muted">{finPending} जमा बाकी • to accept</span>
+                                  <span className="fw-semibold text-success">
+                                    {finAcc} / {finTarget}
+                                  </span>
+                                </div>
+                                <div className="progress" style={{ height: '6px' }}>
+                                  <div
+                                    className="progress-bar bg-success"
+                                    style={{ width: `${finPct}%` }}
+                                  ></div>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="d-flex justify-content-between fs-11 mb-1">
+                                  <span className="text-muted">{m.pendingFromWorker} कारीगर से बाकी • from worker</span>
+                                  <span className="fw-semibold text-success">
+                                    {m.totalReceived} / {m.totalQty}
+                                  </span>
+                                </div>
+                                <div className="progress" style={{ height: '6px' }}>
+                                  <div
+                                    className="progress-bar bg-success"
+                                    style={{ width: `${recPct}%` }}
+                                  ></div>
+                                </div>
+                              </>
+                            )}
                           </td>
                           <td>
                             <span

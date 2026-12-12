@@ -23135,6 +23135,7 @@
       }
       return true;
     });
+    const [showAllConsumptionArticles, setShowAllConsumptionArticles] = (0, import_react7.useState)(false);
     const getFabricMasterShrinkage = (fabricQuality) => {
       let allFabrics = Array.isArray(masterFabricsList) && masterFabricsList.length > 0 ? [...masterFabricsList] : [];
       try {
@@ -23676,6 +23677,7 @@
       setArticleSourcing((prev) => ({ ...prev, [artIdx]: mode }));
     };
     const handleSaveConsumption = () => {
+      setShowAllConsumptionArticles(false);
       const currentScroll = typeof window !== "undefined" ? window.scrollY : 0;
       const totalDyedCalculated = consumptionRows.reduce((sum, r) => {
         const dyedRate = parseFloat(r.dyedRate) || 0;
@@ -25335,7 +25337,7 @@
             }
           },
           /* @__PURE__ */ import_react7.default.createElement("thead", null, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Article"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Fabric"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 5px", textAlign: "left" } }, "Colour"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Width", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(in)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Dyed", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Shrink %"), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Greige", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(m/pc)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Pcs"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Dyed"), showShrinkColumn && /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Total Greige"), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Rate", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9/m)")), /* @__PURE__ */ import_react7.default.createElement("th", { style: { fontWeight: 600, fontSize: "10.5px", color: "#334155", textTransform: "uppercase", letterSpacing: "0.02em", padding: "6px 4px", textAlign: "center" } }, "Amount", /* @__PURE__ */ import_react7.default.createElement("br", null), /* @__PURE__ */ import_react7.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 500, color: "#64748b" } }, "(\u20B9)")))),
-          /* @__PURE__ */ import_react7.default.createElement("tbody", null, articleSections.map((section, sIdx) => {
+          /* @__PURE__ */ import_react7.default.createElement("tbody", null, (!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2 ? articleSections.slice(0, 2) : articleSections).map((section, sIdx) => {
             let isFirstRowOfArticle = true;
             const primaryPcsGroupByColor = /* @__PURE__ */ new Map();
             const flatPcsMeta = [];
@@ -26095,9 +26097,10 @@
               {
                 className: "d-inline-flex align-items-center justify-content-center font-monospace fw-bold",
                 style: {
-                  minWidth: "65px",
+                  minWidth: "72px",
                   height: "26px",
-                  padding: "0 6px",
+                  padding: "0 8px",
+                  whiteSpace: "nowrap",
                   borderRadius: "2px",
                   backgroundColor: "#ffffff",
                   color: "#0f172a",
@@ -26205,10 +26208,29 @@
       /* @__PURE__ */ import_react7.default.createElement(
         "div",
         {
-          className: "d-flex align-items-center justify-content-end gap-2.5 p-3 px-4 bg-white",
+          className: "d-flex flex-wrap align-items-center justify-content-between gap-2.5 p-3 px-4 bg-white",
           style: { borderTop: "1px solid #cbd5e1" }
         },
-        isConsumptionEditing ? /* @__PURE__ */ import_react7.default.createElement(import_react7.default.Fragment, null, /* @__PURE__ */ import_react7.default.createElement(
+        /* @__PURE__ */ import_react7.default.createElement("div", null, !isConsumptionEditing && articleSections.length > 2 && /* @__PURE__ */ import_react7.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-sm px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5",
+            style: {
+              color: "#2e37a4",
+              borderColor: "#c7d2fe",
+              backgroundColor: "#eef2ff",
+              borderWidth: "1px",
+              borderStyle: "solid",
+              borderRadius: "6px",
+              fontSize: "12.5px"
+            },
+            onClick: () => setShowAllConsumptionArticles((prev) => !prev)
+          },
+          /* @__PURE__ */ import_react7.default.createElement("i", { className: `ti ti-chevron-${showAllConsumptionArticles ? "up" : "down"} fs-14` }),
+          /* @__PURE__ */ import_react7.default.createElement("span", null, showAllConsumptionArticles ? "Show Less" : `See More (${articleSections.length - 2} more)`)
+        )),
+        /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-2.5" }, isConsumptionEditing ? /* @__PURE__ */ import_react7.default.createElement(import_react7.default.Fragment, null, /* @__PURE__ */ import_react7.default.createElement(
           "button",
           {
             type: "button",
@@ -26256,7 +26278,7 @@
           },
           /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-edit fs-5" }),
           /* @__PURE__ */ import_react7.default.createElement("span", null, "Edit")
-        ))
+        )))
       ),
       (() => {
         const detailRows = [];
@@ -26265,7 +26287,6 @@
           const pcs = parseInt(r.pcs, 10) || 0;
           if (!qName || pcs <= 0) return;
           const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
-          if (dyedRate <= 0) return;
           const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
           const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
           const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || "Greige").toLowerCase();
@@ -26279,13 +26300,16 @@
             (f) => (f.fabricQuality || f.fabricName || f.quality || "").trim().toLowerCase() === qName.toLowerCase() && (!r.role || (f.role || f.pieceLabel || "Main").trim().toLowerCase() === (r.role || "").trim().toLowerCase())
           ) || (artMatch?.fabrics || [])[0];
           const resolvedProcess = r.process || fabMatch?.process || "";
+          const fabCol = (fabMatch?.color || fabMatch?.colorName || r.fabricColor || "").trim();
+          const resolvedColorName = fabCol && fabCol.toLowerCase() !== "self" ? fabCol : r.colorName || "\u2014";
+          const resolvedColorHex = fabCol && fabCol.toLowerCase() !== "self" ? fabMatch?.colorHex || resolveFabricColorHex(fabCol) : r.colorHex;
           detailRows.push({
             quality: qName,
             articleName: r.articleName || "\u2014",
             role: r.role || "",
             process: resolvedProcess,
-            colorName: r.colorName || "\u2014",
-            colorHex: r.colorHex,
+            colorName: resolvedColorName,
+            colorHex: resolvedColorHex,
             pcs,
             totalGreige,
             totalDyed
@@ -30637,23 +30661,26 @@
             /* @__PURE__ */ import_react11.default.createElement("span", null, "+ New Color")
           ))
         )), /* @__PURE__ */ import_react11.default.createElement("div", { className: "col-7" }, /* @__PURE__ */ import_react11.default.createElement("label", { className: "form-label fs-10 fw-bold text-secondary mb-1" }, "first process"), /* @__PURE__ */ import_react11.default.createElement(
-          "select",
+          ManageableSelect,
           {
-            className: "form-select form-select-sm fs-12 bg-white",
             value: roleObj.process || "",
-            onChange: (e) => {
-              const val = e.target.value;
+            storageKey: "raindrop_user_vendor_types_v2",
+            defaultOptions: STANDARD_VENDOR_TYPES.filter((t) => t !== "Other"),
+            placeholder: "Select process...",
+            otherPlaceholder: "Add new vendor type / process...",
+            searchable: true,
+            searchPlaceholder: "Search vendor type...",
+            usePortal: true,
+            syncEventName: "raindrop_vendor_types_updated",
+            formatCustom: autoCapitalizeWords6,
+            style: { minHeight: "31px", fontSize: "0.75rem", paddingTop: "0.25rem", paddingBottom: "0.25rem" },
+            onChange: (val) => {
               updateArticleDetail(artName, aIdx, (cur) => ({
                 ...cur,
                 roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, process: val } : r)
               }));
-            },
-            style: { borderColor: "#cbd5e1" }
-          },
-          /* @__PURE__ */ import_react11.default.createElement("option", { value: "" }, "Select process..."),
-          /* @__PURE__ */ import_react11.default.createElement("option", { value: "Dyeing" }, "Dyeing"),
-          /* @__PURE__ */ import_react11.default.createElement("option", { value: "Printing" }, "Printing"),
-          /* @__PURE__ */ import_react11.default.createElement("option", { value: "Embroidery" }, "Embroidery")
+            }
+          }
         ))));
       }))), /* @__PURE__ */ import_react11.default.createElement("div", { className: "pt-2 mt-2 border-top", style: { borderColor: "#f1f5f9" } }, /* @__PURE__ */ import_react11.default.createElement(
         "button",
@@ -49580,8 +49607,8 @@
         const fabName = String(fc.fabricQuality || fc.fabricName || "").trim();
         const roleName = String(fc.role || "").trim();
         const srcMap = o.articleSourcing && typeof o.articleSourcing === "object" ? o.articleSourcing : {};
-        const sourcingMode = srcMap[`${artName}___${fabName}___${roleName}`] || srcMap[`${artName}___${fabName}___`] || srcMap[`${artName}_${fabName}`] || srcMap[artName] || "";
-        const isDyedSourced = String(sourcingMode).toLowerCase() === "dyed" || String(fc.source || "").toLowerCase().includes("dyed");
+        const sourcingMode = srcMap[`${artName}___${fabName}___${roleName}`] || srcMap[`${artName}___${fabName}___`] || srcMap[`${artName}_${fabName}`] || srcMap[artName] || fc.source || "Greige";
+        const isDyedSourced = String(sourcingMode).toLowerCase().includes("dyed");
         if (isDyedSourced) return;
         let req = parseFloat(
           fc.totalFabricMeters || fc.requiredMeters || fc.totalGreige || fc.orderQty || fc.totalDyed || fc.meters || 0
@@ -49657,12 +49684,12 @@
             }
           }
         }
-        const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, "").trim() : "44";
-        const artMatchForFab = Array.isArray(o.articles) ? o.articles.find((a) => String(a.name || "").toLowerCase() === artName.toLowerCase()) : null;
+        const cleanWidthStr = resolvedWidth ? resolvedWidth.replace(/"/g, "").trim() : "";
+        const artMatchForFab = Array.isArray(o.articles) ? o.articles.find((a) => String(a.name || "").trim().toLowerCase() === artName.toLowerCase()) : null;
         const fabMatchForFab = artMatchForFab ? (artMatchForFab.fabrics || []).find(
-          (f) => String(f.fabricQuality || f.fabricName || "").toLowerCase() === fabName.toLowerCase() && (!roleName || String(f.role || "").toLowerCase() === roleName.toLowerCase())
+          (f) => String(f.fabricQuality || f.fabricName || f.quality || "").trim().toLowerCase() === fabName.toLowerCase() && (!roleName || String(f.role || f.pieceLabel || "Main").trim().toLowerCase() === roleName.toLowerCase())
         ) || (artMatchForFab.fabrics || []).find(
-          (f) => String(f.fabricQuality || f.fabricName || "").toLowerCase() === fabName.toLowerCase()
+          (f) => String(f.fabricQuality || f.fabricName || f.quality || "").trim().toLowerCase() === fabName.toLowerCase()
         ) || artMatchForFab.fabrics?.[0] : null;
         const fabRoleColour = String(fabMatchForFab?.color || fabMatchForFab?.colorName || "").trim();
         const rawColName = String(fc.color || fc.colorName || "").trim();
@@ -50043,6 +50070,9 @@
           setPoNumber(generateProcessPONumber(newType));
         }
       }
+      if (linkedOrderId) {
+        setMultipleWidthsAlert(getOrderWidthAlert(linkedOrderId, newType));
+      }
     };
     const displayedVendors = import_react39.default.useMemo(() => {
       if (!processType || showAllVendors || processType === "All Processes") {
@@ -50274,7 +50304,7 @@
       setSelectedStyles(updated);
     };
     const [multipleWidthsAlert, setMultipleWidthsAlert] = (0, import_react39.useState)("");
-    const getOrderWidthAlert = (orderId) => {
+    const getOrderWidthAlert = (orderId, targetProcessType = processType) => {
       if (!orderId) return "";
       const unresolvedWidths = /* @__PURE__ */ new Set();
       let missingPoWidthSelection = false;
@@ -50289,15 +50319,32 @@
             const art = String(fc.article || fc.articleName || "").trim();
             const fab = String(fc.fabricQuality || fc.fabricName || "").trim();
             const role = String(fc.role || "").trim();
-            const mode = srcMap[`${art}___${fab}___${role}`] || srcMap[`${art}___${fab}___`] || srcMap[`${art}_${fab}`] || srcMap[art] || "";
-            return String(mode).toLowerCase() === "dyed" || String(fc.source || "").toLowerCase().includes("dyed");
+            const mode = srcMap[`${art}___${fab}___${role}`] || srcMap[`${art}___${fab}___`] || srcMap[`${art}_${fab}`] || srcMap[art] || fc.source || "Greige";
+            return String(mode).toLowerCase().includes("dyed");
           };
-          const fcList = (Array.isArray(rawOrd.fabricConsumptions) ? rawOrd.fabricConsumptions : []).filter((fc) => !isFcDyed(fc));
+          const getFcProcess = (fc) => {
+            const art = String(fc.article || fc.articleName || "").trim();
+            const fab = String(fc.fabricQuality || fc.fabricName || "").trim();
+            const role = String(fc.role || "").trim();
+            const artMatch = Array.isArray(rawOrd.articles) ? rawOrd.articles.find((a) => String(a.name || "").trim().toLowerCase() === art.toLowerCase()) : null;
+            const fabMatch = artMatch ? (artMatch.fabrics || []).find(
+              (f) => String(f.fabricQuality || f.fabricName || f.quality || "").trim().toLowerCase() === fab.toLowerCase() && (!role || String(f.role || f.pieceLabel || "Main").trim().toLowerCase() === role.toLowerCase())
+            ) || (artMatch.fabrics || []).find(
+              (f) => String(f.fabricQuality || f.fabricName || f.quality || "").trim().toLowerCase() === fab.toLowerCase()
+            ) || artMatch.fabrics?.[0] : null;
+            return String(fc.process || fc.firstProcess || fabMatch?.process || "").trim();
+          };
+          const matchesProcess = (fc) => {
+            if (!targetProcessType || targetProcessType === "All Processes") return true;
+            const p = getFcProcess(fc);
+            return !p || p.toLowerCase() === String(targetProcessType).toLowerCase();
+          };
+          const fcList = (Array.isArray(rawOrd.fabricConsumptions) ? rawOrd.fabricConsumptions : []).filter((fc) => !isFcDyed(fc) && matchesProcess(fc));
           const activeGroupKeys = new Set(
             fcList.map((fc) => `${fc.articleName}___${fc.fabricQuality || ""}___${fc.role || ""}`)
           );
           Object.entries(selectedWidthsMap).forEach(([k, arr]) => {
-            if (activeGroupKeys.size > 0 && !activeGroupKeys.has(k)) return;
+            if (!activeGroupKeys.has(k)) return;
             const matchingFc = fcList.find((fc) => `${fc.articleName}___${fc.fabricQuality || ""}___${fc.role || ""}` === k);
             const poVal = poWidthsMap[k];
             const hasPoWidth = Boolean(
@@ -50311,20 +50358,29 @@
               });
             }
           });
-          if (Object.keys(poWidthsMap).length === 0 && fcList.length > 0) {
-            fcList.forEach((fc) => {
-              const hasFcPo = Boolean(fc?.poWidth && fc.poWidth !== "\u2014" && fc.poWidth !== "-");
-              if (!hasFcPo) {
-                missingPoWidthSelection = true;
-                if (Array.isArray(fc?.selectedWidths)) {
-                  fc.selectedWidths.forEach((w) => {
-                    const clean = String(w || "").replace(/["\s—-]/g, "");
-                    if (clean) unresolvedWidths.add(`${clean}"`);
-                  });
-                }
+          fcList.forEach((fc) => {
+            const art = String(fc.article || fc.articleName || "").trim();
+            const fab = String(fc.fabricQuality || fc.fabricName || "").trim();
+            const role = String(fc.role || "").trim();
+            const kExact = `${art}___${fab}___${role}`;
+            const kNoRole = `${art}___${fab}___`;
+            const poVal = poWidthsMap[kExact] ?? poWidthsMap[kNoRole];
+            const hasPoMapW = Array.isArray(poVal) ? poVal.some((w) => w && String(w).trim() && w !== "\u2014" && w !== "-") : Boolean(poVal && String(poVal).trim() && poVal !== "\u2014" && poVal !== "-");
+            const hasFcW = Boolean(
+              fc?.poWidth && fc.poWidth !== "\u2014" && fc.poWidth !== "-" || fc?.width && fc.width !== "\u2014" && fc.width !== "-" || fc?.selectedWidth && fc.selectedWidth !== "\u2014" && fc.selectedWidth !== "-" || Array.isArray(fc?.selectedWidths) && fc.selectedWidths.length === 1 && fc.selectedWidths[0] && fc.selectedWidths[0] !== "\u2014"
+            );
+            const selArr = selectedWidthsMap[kExact] ?? selectedWidthsMap[kNoRole];
+            const hasSingleSelW = Array.isArray(selArr) && selArr.length === 1 && selArr[0] && selArr[0] !== "\u2014";
+            if (!hasPoMapW && !hasFcW && !hasSingleSelW) {
+              missingPoWidthSelection = true;
+              if (Array.isArray(fc?.selectedWidths)) {
+                fc.selectedWidths.forEach((w) => {
+                  const clean = String(w || "").replace(/["\s—-]/g, "");
+                  if (clean) unresolvedWidths.add(`${clean}"`);
+                });
               }
-            });
-          }
+            }
+          });
         }
       } catch (e) {
       }
@@ -50769,12 +50825,24 @@
           onChange: (e) => handleProcessTypeChange(e.target.value)
         },
         /* @__PURE__ */ import_react39.default.createElement("option", { value: "" }, "-- Select Vendor Type --"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Dyeing" }, "Dyeing"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Printing" }, "Printing"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Processing" }, "Processing"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Embroidery" }, "Embroidery"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Washing" }, "Washing"),
-        /* @__PURE__ */ import_react39.default.createElement("option", { value: "Stitching / Job Worker" }, "Stitching / Job Worker"),
+        (() => {
+          const baseTypes = ["Dyeing", "Printing", "Processing", "Embroidery", "Washing", "Stitching / Job Worker"];
+          const seen = new Set(baseTypes.map((t) => t.toLowerCase()));
+          const dynamicTypes = [...baseTypes];
+          (vendorList || []).forEach((v) => {
+            getVendorTypes(v).forEach((t) => {
+              const clean = String(t || "").trim();
+              if (clean && clean.toLowerCase() !== "all processes" && !seen.has(clean.toLowerCase())) {
+                seen.add(clean.toLowerCase());
+                dynamicTypes.push(clean);
+              }
+            });
+          });
+          if (processType && processType !== "All Processes" && !seen.has(processType.toLowerCase())) {
+            dynamicTypes.push(processType);
+          }
+          return dynamicTypes.map((t) => /* @__PURE__ */ import_react39.default.createElement("option", { key: t, value: t }, t));
+        })(),
         /* @__PURE__ */ import_react39.default.createElement("option", { value: "All Processes" }, "All Processes")
       )), /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center justify-content-between mb-1.5" }, /* @__PURE__ */ import_react39.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-0 d-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-building-store fs-15 text-primary" }), /* @__PURE__ */ import_react39.default.createElement("span", null, processType ? processType === "All Processes" ? "Job Work Vendor" : `${processType} Vendor` : "Vendor"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-danger" }, "*")), /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react39.default.createElement(
         "button",
@@ -51003,7 +51071,7 @@
         },
         /* @__PURE__ */ import_react39.default.createElement("i", { className: `ti ${hideSelectedRequirements ? "ti-eye" : "ti-eye-off"} fs-12` }),
         /* @__PURE__ */ import_react39.default.createElement("span", null, hideSelectedRequirements ? `Show Hidden (${selectedCount})` : "Hide Selected")
-      ), /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-white text-secondary border fs-11" }, "Required vs Received Balance"))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "table-responsive bg-white rounded-2 border", style: { borderColor: "#cbd5e1" } }, /* @__PURE__ */ import_react39.default.createElement("table", { className: "table table-sm table-bordered table-hover align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react39.default.createElement("thead", { style: { background: "#f8fafc", fontSize: "10.5px" } }, /* @__PURE__ */ import_react39.default.createElement("tr", { className: "text-muted text-uppercase" }, /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Style"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Fabric Quality"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Color"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Article"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Process"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Width"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center", style: { minWidth: "110px" } }, "Rate (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Required (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Already Received (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Pending (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Status"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Action"))), /* @__PURE__ */ import_react39.default.createElement("tbody", null, ordItems.length === 0 ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 12, className: "text-center py-3 text-muted fs-12" }, "No fabric requirements found in Order ", ordObj.id, processType && processType !== "All Processes" ? ` for ${processType}` : "", ".")) : hideSelectedRequirements && selectedCount === ordItems.length ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 12, className: "text-center py-4 bg-success bg-opacity-10" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex flex-column align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-circle-check text-success fs-24" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-semibold text-dark fs-13" }, "All fabric requirements for ", ordObj.id, " have been selected!"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-muted fs-11" }, "Selected items have been added to the Fabric & Processing Line Items table below.")))) : ordItems.map((ordIt, iIdx) => {
+      ), /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-white text-secondary border fs-11" }, "Required vs Received Balance"))), /* @__PURE__ */ import_react39.default.createElement("div", { className: "table-responsive bg-white rounded-2 border", style: { borderColor: "#cbd5e1" } }, /* @__PURE__ */ import_react39.default.createElement("table", { className: "table table-sm table-bordered table-hover align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react39.default.createElement("thead", { style: { background: "#f8fafc", fontSize: "10.5px" } }, /* @__PURE__ */ import_react39.default.createElement("tr", { className: "text-muted text-uppercase" }, /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Style"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Fabric Quality"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Color"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3" }, "Article"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Process"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Width"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center", style: { minWidth: "110px" } }, "Rate (\u20B9)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Required (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Already Received (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-end" }, "Pending (M)"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Status"), /* @__PURE__ */ import_react39.default.createElement("th", { className: "py-2 px-3 text-center" }, "Action"))), /* @__PURE__ */ import_react39.default.createElement("tbody", null, ordItems.length === 0 ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 12, className: "text-center py-3 text-muted fs-12" }, "No fabric requirements found in Order ", ordObj.id, processType && processType !== "All Processes" ? ` for ${processType}` : "", ".", rawOrdItems.length > 0 && /* @__PURE__ */ import_react39.default.createElement("span", { className: "ms-1 text-secondary" }, "(Found processes: ", Array.from(new Set(rawOrdItems.map((x) => x.process || "None"))).join(", "), ")"))) : hideSelectedRequirements && selectedCount === ordItems.length ? /* @__PURE__ */ import_react39.default.createElement("tr", null, /* @__PURE__ */ import_react39.default.createElement("td", { colSpan: 12, className: "text-center py-4 bg-success bg-opacity-10" }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex flex-column align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-circle-check text-success fs-24" }), /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-semibold text-dark fs-13" }, "All fabric requirements for ", ordObj.id, " have been selected!"), /* @__PURE__ */ import_react39.default.createElement("span", { className: "text-muted fs-11" }, "Selected items have been added to the Fabric & Processing Line Items table below.")))) : ordItems.map((ordIt, iIdx) => {
         const isSelected = isOrderRequirementSelected(ordIt);
         if (hideSelectedRequirements && isSelected) return null;
         const progress = getOrderRequirementProgress(ordIt);
@@ -60662,29 +60730,46 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       const pendingRejectToSubmit2 = Math.max(0, sizeReject - acceptedReject);
       const alterQty = alterations.filter((a) => a.size === size && a.status === "in_alteration").reduce((sum, a) => sum + (Number(a.qty) || 0), 0);
       const alterReturnedQty = alterations.filter((a) => a.size === size && a.status === "rework_returned").reduce((sum, a) => sum + (Number(a.qty) || 0), 0);
+      const rawAcceptedAlterFixed = finishingSubmissions.filter((s) => s.size === size && s.type === "alter_fixed" && s.status === "accepted").reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
+      const acceptedAlterFixed = Math.min(sizeTotal, rawAcceptedAlterFixed);
       const pendingAlterFixedToSubmit2 = alterReturnedQty;
+      const netOkReceived2 = Math.max(0, sizeOk - alterQty);
+      const netReceived = Math.max(0, sizeReceived - alterQty);
+      const finishingAcceptedTotal2 = acceptedOk + acceptedReject;
+      const finishingPending2 = Math.max(0, sizeTotal - finishingAcceptedTotal2);
       return {
         size,
         total: sizeTotal,
         assigned: sizeAssigned,
         pendingAssign: Math.max(0, sizeTotal - sizeAssigned),
         okReceived: sizeOk,
+        netOkReceived: netOkReceived2,
         rejectReceived: sizeReject,
         received: sizeReceived,
+        netReceived,
         pendingTotal: Math.max(0, sizeTotal - sizeReceived),
         pendingFromWorker: Math.max(0, sizeAssigned - sizeReceived),
         acceptedOk,
         pendingOkToSubmit: pendingOkToSubmit2,
         acceptedReject,
         pendingRejectToSubmit: pendingRejectToSubmit2,
+        finishingAcceptedTotal: finishingAcceptedTotal2,
+        finishingPending: finishingPending2,
         alterQty,
         alterReturnedQty,
+        acceptedAlterFixed,
         pendingAlterFixedToSubmit: pendingAlterFixedToSubmit2,
         assignments: sizeAssignments
       };
     });
     const totalPending = Math.max(0, totalQty - totalReceived);
     const totalAlter = perSize.reduce((s, sz) => s + sz.alterQty, 0);
+    const netOkReceived = Math.max(0, okReceived - totalAlter);
+    const netTotalReceived = Math.max(0, totalReceived - totalAlter);
+    const finishingAcceptedOk = perSize.reduce((s, sz) => s + sz.acceptedOk, 0);
+    const finishingAcceptedReject = perSize.reduce((s, sz) => s + sz.acceptedReject, 0);
+    const finishingAcceptedTotal = finishingAcceptedOk + finishingAcceptedReject;
+    const finishingPending = Math.max(0, totalQty - finishingAcceptedTotal);
     const pendingOkToSubmit = perSize.reduce((s, sz) => s + sz.pendingOkToSubmit, 0);
     const pendingRejectToSubmit = perSize.reduce((s, sz) => s + sz.pendingRejectToSubmit, 0);
     const pendingAlterFixedToSubmit = perSize.reduce((s, sz) => s + sz.pendingAlterFixedToSubmit, 0);
@@ -60692,10 +60777,16 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       totalQty,
       assignedQty,
       okReceived,
+      netOkReceived,
       rejectReceived,
       totalReceived,
+      netTotalReceived,
       totalPending,
       totalAlter,
+      finishingAcceptedOk,
+      finishingAcceptedReject,
+      finishingAcceptedTotal,
+      finishingPending,
       pendingOkToSubmit,
       pendingRejectToSubmit,
       pendingAlterFixedToSubmit,
@@ -61273,6 +61364,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const [showAlterationLog, setShowAlterationLog] = (0, import_react56.useState)(false);
     const [showMsgInput, setShowMsgInput] = (0, import_react56.useState)(false);
     const [msgText, setMsgText] = (0, import_react56.useState)("");
+    const [showFinishingMsgInput, setShowFinishingMsgInput] = (0, import_react56.useState)(false);
+    const [finishingMsgText, setFinishingMsgText] = (0, import_react56.useState)("");
     const [isEditingRate, setIsEditingRate] = (0, import_react56.useState)(false);
     const [rateDraft, setRateDraft] = (0, import_react56.useState)(challan?.ratePerPiece || "");
     const [showPullBackModal, setShowPullBackModal] = (0, import_react56.useState)(false);
@@ -61298,12 +61391,14 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const [editRecOk, setEditRecOk] = (0, import_react56.useState)("");
     const [editRecReject, setEditRecReject] = (0, import_react56.useState)("");
     const [editRecReason, setEditRecReason] = (0, import_react56.useState)("");
+    const [fixRejectModal, setFixRejectModal] = (0, import_react56.useState)(null);
+    const [fixRejectQty, setFixRejectQty] = (0, import_react56.useState)("");
     const [acceptModal, setAcceptModal] = (0, import_react56.useState)(null);
     const [acceptQty, setAcceptQty] = (0, import_react56.useState)("");
     const [acceptNotes, setAcceptNotes] = (0, import_react56.useState)("");
-    const [checkBrand, setCheckBrand] = (0, import_react56.useState)(true);
-    const [checkLot, setCheckLot] = (0, import_react56.useState)(true);
-    const [checkSize, setCheckSize] = (0, import_react56.useState)(true);
+    const [checkBrand, setCheckBrand] = (0, import_react56.useState)(null);
+    const [checkLot, setCheckLot] = (0, import_react56.useState)(null);
+    const [checkSize, setCheckSize] = (0, import_react56.useState)(null);
     const [editFinishingModal, setEditFinishingModal] = (0, import_react56.useState)(null);
     const [editFinishingQty, setEditFinishingQty] = (0, import_react56.useState)("");
     const [editFinishingNotes, setEditFinishingNotes] = (0, import_react56.useState)("");
@@ -61311,13 +61406,32 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const [alterSize, setAlterSize] = (0, import_react56.useState)("");
     const [alterQty, setAlterQty] = (0, import_react56.useState)("");
     const [alterReason, setAlterReason] = (0, import_react56.useState)("");
-    const openAcceptModal = (size, type, defaultQty) => {
-      setAcceptModal({ size, type, defaultQty });
-      setAcceptQty(String(defaultQty));
-      setAcceptNotes("");
-      setCheckBrand(true);
-      setCheckLot(true);
-      setCheckSize(true);
+    const [reworkSendModal, setReworkSendModal] = (0, import_react56.useState)(null);
+    const [reworkRepairedQty, setReworkRepairedQty] = (0, import_react56.useState)("");
+    const [reworkRejectedQty, setReworkRejectedQty] = (0, import_react56.useState)("0");
+    const [reworkWorker, setReworkWorker] = (0, import_react56.useState)("");
+    const openReworkSendModal = (al) => {
+      setReworkSendModal(al);
+      setReworkRepairedQty(String(al.qty || 0));
+      setReworkRejectedQty("0");
+      setReworkWorker(al.worker || workers[0] || "");
+    };
+    const openAcceptModal = (size, type, defaultQty, isEditAccepted = false) => {
+      const existingSub = isEditAccepted ? (challan.finishingSubmissions || []).find(
+        (s) => s.size === size && s.type === type && s.status === "accepted"
+      ) : null;
+      setAcceptModal({ size, type, defaultQty, isEditAccepted });
+      setAcceptQty(String(existingSub ? existingSub.qty : defaultQty));
+      setAcceptNotes(existingSub?.notes || "");
+      setCheckBrand(
+        existingSub && typeof existingSub.brandChecked === "boolean" ? existingSub.brandChecked : null
+      );
+      setCheckLot(
+        existingSub && typeof existingSub.lotChecked === "boolean" ? existingSub.lotChecked : null
+      );
+      setCheckSize(
+        existingSub && typeof existingSub.sizeChecked === "boolean" ? existingSub.sizeChecked : null
+      );
     };
     const openEditFinishingModal = (size, batchType, oldQty) => {
       setEditFinishingModal({ size, batchType, oldQty });
@@ -61409,6 +61523,20 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       setMsgText("");
       setShowMsgInput(false);
     };
+    const handleSendFinishingMsg = () => {
+      if (!finishingMsgText.trim()) return;
+      onAddConversation(
+        challan.id,
+        {
+          senderRole: roleView === "finishing" ? "Finishing Supervisor" : "Stitching Supervisor",
+          senderName: roleView === "finishing" ? "finishing" : "stitching",
+          message: finishingMsgText.trim()
+        },
+        "stitching_finishing"
+      );
+      setFinishingMsgText("");
+      setShowFinishingMsgInput(false);
+    };
     const filteredWorkers = workers.filter(
       (w) => w.toLowerCase().includes(assignWorkerSearch.trim().toLowerCase())
     );
@@ -61450,8 +61578,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         className: "px-3 py-2 rounded-3 text-end",
         style: { backgroundColor: "#eef2ff", border: "1px solid #c7d2fe" }
       },
-      /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-10 fw-bold text-uppercase" }, "Total Challan"),
-      /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold fs-16", style: { color: "#2e37a4" } }, metrics.totalQty, " Pcs")
+      /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-10 fw-bold text-uppercase" }, roleView === "finishing" ? "Sent to Finishing" : "Total Challan"),
+      /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold fs-16", style: { color: "#2e37a4" } }, metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty, " Pcs")
     )) : (
       /* Contextual Action Buttons */
       /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2" }, roleView === "cutting" && challan.status === "Draft" && /* @__PURE__ */ import_react56.default.createElement(import_react56.default.Fragment, null, /* @__PURE__ */ import_react56.default.createElement(
@@ -61572,7 +61700,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         metrics.pendingFromWorker,
         ")"
       )))
-    ))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-lg-8" }, roleView === "finishing" ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-3 mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0915\u0941\u0932 \u092A\u0940\u0938 \u2022 Total Qty"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-dark mt-1" }, metrics.totalQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0920\u0940\u0915 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u2022 OK Received"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-success mt-1" }, metrics.okReceived, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u2022 Rejected"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-danger mt-1" }, metrics.rejectReceived, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0905\u0932\u094D\u091F\u0930 \u2022 Alteration"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-primary mt-1" }, metrics.totalAlter, " pcs"))))) : /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-3 mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0915\u0941\u0932 \u092A\u0940\u0938 \u2022 Quantity"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-dark mt-1" }, metrics.totalQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u092C\u093E\u0901\u091F\u0947 \u0917\u090F \u2022 Assigned"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-primary mt-1" }, metrics.assignedQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0920\u0940\u0915 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u2022 OK Received"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-success mt-1" }, metrics.okReceived, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u2022 Rejected"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-danger mt-1" }, metrics.rejectReceived, " pcs"))))), roleView !== "finishing" && /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-4" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold text-uppercase" }, "Job Workers Unit"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14 mt-0.5" }, challan.jobWorkerType, challan.vendorName ? ` \u2014 ${challan.vendorName}` : "")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "vr" }), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold text-uppercase" }, "Total Received"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14 mt-0.5" }, metrics.totalReceived, " / ", metrics.totalQty, " pcs"))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted fs-12 fw-semibold" }, "Rate / piece:"), isEditingRate ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "input-group input-group-sm", style: { width: "160px" } }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "input-group-text" }, "\u20B9"), /* @__PURE__ */ import_react56.default.createElement(
+    ))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-lg-8" }, roleView === "finishing" ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-3 mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0915\u0941\u0932 \u092A\u0940\u0938 \u2022 Total Qty"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-dark mt-1" }, metrics.totalQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0920\u0940\u0915 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u2022 OK Accepted"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-success mt-1" }, metrics.finishingAcceptedOk, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u2022 Rejected"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-danger mt-1" }, metrics.finishingAcceptedReject, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0905\u0932\u094D\u091F\u0930 \u2022 Alteration"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-primary mt-1" }, metrics.totalAlter, " pcs"))))) : /* @__PURE__ */ import_react56.default.createElement("div", { className: "row g-3 mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0915\u0941\u0932 \u092A\u0940\u0938 \u2022 Quantity"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-dark mt-1" }, metrics.totalQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u092C\u093E\u0901\u091F\u0947 \u0917\u090F \u2022 Assigned"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-primary mt-1" }, metrics.assignedQty, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0920\u0940\u0915 \u092A\u094D\u0930\u093E\u092A\u094D\u0924 \u2022 OK Received"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-success mt-1" }, metrics.okReceived, " pcs")))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "col-6 col-md-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-3 h-100 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u2022 Rejected"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-20 fw-bold text-danger mt-1" }, metrics.rejectReceived, " pcs"))))), roleView !== "finishing" && /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mb-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-4" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold text-uppercase" }, "Job Workers Unit"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14 mt-0.5" }, challan.jobWorkerType, challan.vendorName ? ` \u2014 ${challan.vendorName}` : "")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "vr" }), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 fw-semibold text-uppercase" }, "Total Received"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14 mt-0.5" }, metrics.totalReceived, " / ", metrics.totalQty, " pcs"))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted fs-12 fw-semibold" }, "Rate / piece:"), isEditingRate ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "input-group input-group-sm", style: { width: "160px" } }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "input-group-text" }, "\u20B9"), /* @__PURE__ */ import_react56.default.createElement(
       "input",
       {
         type: "number",
@@ -61593,13 +61721,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       },
       challan.ratePerPiece ? /* @__PURE__ */ import_react56.default.createElement("span", { className: "fw-bold text-dark" }, "\u20B9", challan.ratePerPiece) : /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-warning fw-semibold" }, "Ask / Set Rate"),
       /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-pencil fs-13 text-muted" })
-    )))), roleView !== "finishing" && metrics.totalReceived > 0 && /* @__PURE__ */ import_react56.default.createElement(
+    )))), roleView !== "finishing" && metrics.totalReceived > 0 && (!["Pending acceptance", "In finishing", "Sent to Finishing"].includes(challan.status) || challan.sentToFinishingPcs != null && metrics.okReceived > Number(challan.sentToFinishingPcs)) && /* @__PURE__ */ import_react56.default.createElement(
       "div",
       {
         className: "alert border-0 shadow-sm rounded-4 mb-4",
         style: { backgroundColor: "#ecfdf5", borderLeft: "4px solid #16a34a" }
       },
-      /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-3" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-14" }, /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-package-check me-1.5" }), metrics.totalReceived, " \u092A\u0940\u0938 \u092E\u0947\u0930\u0947 \u092A\u093E\u0938 \u0939\u0948\u0902"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 mt-0.5" }, challan.status === "Sent to Finishing" ? "Dispatched to Finishing Master for acknowledgement" : `${metrics.okReceived} \u092B\u093F\u0928\u093F\u0936\u093F\u0902\u0917 \u0915\u094B \u0926\u0947\u0928\u0947 \u092C\u093E\u0915\u0940 \u2022 ${metrics.rejectReceived} \u0930\u093F\u091C\u0947\u0915\u094D\u091F (\u0916\u093C\u0930\u093E\u092C)`)), roleView === "stitching" && challan.status !== "Sent to Finishing" && metrics.okReceived > 0 && onSendToFinishing && /* @__PURE__ */ import_react56.default.createElement(
+      /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-3" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-14" }, /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-package-check me-1.5" }), metrics.totalReceived, " \u092A\u0940\u0938 \u092E\u0947\u0930\u0947 \u092A\u093E\u0938 \u0939\u0948\u0902"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 mt-0.5" }, challan.status === "Sent to Finishing" ? "Dispatched to Finishing Master for acknowledgement" : `${metrics.okReceived} \u092B\u093F\u0928\u093F\u0936\u093F\u0902\u0917 \u0915\u094B \u0926\u0947\u0928\u0947 \u092C\u093E\u0915\u0940 \u2022 ${metrics.rejectReceived} \u0930\u093F\u091C\u0947\u0915\u094D\u091F (\u0916\u093C\u0930\u093E\u092C)`)), roleView === "stitching" && (challan.status !== "Sent to Finishing" || metrics.okReceived > (Number(challan.sentToFinishingPcs) || 0)) && metrics.okReceived > 0 && onSendToFinishing && /* @__PURE__ */ import_react56.default.createElement(
         "button",
         {
           type: "button",
@@ -61668,9 +61796,9 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           style: { backgroundColor: "#e0e7ff", color: "#3730a3" }
         },
         "Total \u2022 ",
-        metrics.totalQty
+        roleView === "finishing" && metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty
       ),
-      /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-4 text-center" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-16" }, metrics.okReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "OK")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-danger fs-16" }, metrics.rejectReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Rej")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-16" }, metrics.totalReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Total Received")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-warning fs-16" }, metrics.totalPending), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Pend")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-primary fs-16" }, metrics.totalAlter), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Alter")))
+      /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-4 text-center" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-16" }, roleView === "finishing" ? metrics.finishingAcceptedOk : metrics.netOkReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "OK")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-danger fs-16" }, roleView === "finishing" ? metrics.finishingAcceptedReject : metrics.rejectReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Rej")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-16" }, roleView === "finishing" ? metrics.finishingAcceptedTotal : metrics.netTotalReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Total Received")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-warning fs-16" }, roleView === "finishing" ? Math.max(0, (metrics.okReceived > 0 ? metrics.okReceived : metrics.totalQty) - metrics.finishingAcceptedOk) : metrics.totalPending), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Pend")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-primary fs-16" }, metrics.totalAlter), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11" }, "Alter")))
     ), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-column gap-3" }, metrics.perSize.map((sz) => /* @__PURE__ */ import_react56.default.createElement(
       "div",
       {
@@ -61687,7 +61815,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         sz.size,
         "\u2022",
         sz.total
-      )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-3 text-center" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-14" }, sz.okReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "OK")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-danger fs-14" }, sz.rejectReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Rej")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14" }, sz.received), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Total Received")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-warning fs-14" }, sz.pendingTotal), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Pend")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-primary fs-14" }, sz.alterQty), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Alter"))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2" }, roleView === "stitching" && ["Not Issued", "Partly Issued", "Fully Issued"].includes(challan.status) && sz.pendingAssign > 0 && /* @__PURE__ */ import_react56.default.createElement(
+      )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-3 text-center" }, /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-success fs-14" }, roleView === "finishing" ? sz.acceptedOk : sz.netOkReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "OK")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-danger fs-14" }, roleView === "finishing" ? sz.acceptedReject : sz.rejectReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Rej")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-dark fs-14" }, roleView === "finishing" ? sz.finishingAcceptedTotal : sz.netReceived), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Total Received")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-warning fs-14" }, roleView === "finishing" ? Math.max(0, (sz.okReceived > 0 ? sz.okReceived : sz.total) - sz.acceptedOk) : sz.pendingTotal), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Pend")), /* @__PURE__ */ import_react56.default.createElement("div", null, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fw-bold text-primary fs-14" }, sz.alterQty), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted", style: { fontSize: "10px" } }, "Alter"))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2" }, roleView === "stitching" && ["Not Issued", "Partly Issued", "Fully Issued"].includes(challan.status) && sz.pendingAssign > 0 && /* @__PURE__ */ import_react56.default.createElement(
         "button",
         {
           type: "button",
@@ -61696,7 +61824,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         },
         "+ Assign"
       ))),
-      roleView === "finishing" && (sz.okReceived > 0 || sz.rejectReceived > 0 || sz.alterQty > 0 || sz.alterReturnedQty > 0) && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-column gap-2 my-2 pt-2 border-top" }, sz.alterQty > 0 && /* @__PURE__ */ import_react56.default.createElement(
+      roleView === "finishing" && (sz.okReceived > 0 || sz.rejectReceived > 0 || sz.alterQty > 0 || sz.alterReturnedQty > 0 || sz.acceptedAlterFixed > 0) && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-column gap-2 my-2 pt-2 border-top" }, sz.alterQty > 0 && /* @__PURE__ */ import_react56.default.createElement(
         "div",
         {
           className: "d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border",
@@ -61719,8 +61847,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           type: "button",
           className: "btn btn-sm px-2.5 py-1",
           style: { border: "1px solid #7c3aed", color: "#7c3aed", backgroundColor: "#f5f3ff" },
-          title: "Request Finishing Edit",
-          onClick: () => openEditFinishingModal(sz.size, "ok", sz.pendingOkToSubmit)
+          title: "Check & Edit before accepting",
+          onClick: () => openAcceptModal(sz.size, "ok", sz.pendingOkToSubmit, false)
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-adjustments-horizontal fs-15" })
       ))), sz.acceptedOk > 0 && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-13" }, /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-success" }, sz.acceptedOk), " ", /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted" }, "OK \u092A\u0940\u0938 \xB7 \u091C\u092E\u093E \u0915\u093F\u092F\u093E")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
@@ -61736,8 +61864,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           type: "button",
           className: "btn btn-sm px-2.5 py-1",
           style: { border: "1px solid #7c3aed", color: "#7c3aed", backgroundColor: "#f5f3ff" },
-          title: "Request Finishing Edit",
-          onClick: () => openEditFinishingModal(sz.size, "ok", sz.acceptedOk)
+          title: "Edit Accepted Batch",
+          onClick: () => openAcceptModal(sz.size, "ok", sz.acceptedOk, true)
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-adjustments-horizontal fs-15" })
       ))), sz.pendingRejectToSubmit > 0 && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-13" }, /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-danger" }, sz.pendingRejectToSubmit), " ", /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-dark fw-medium" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u092A\u0940\u0938 \xB7 \u091C\u092E\u093E \u0915\u0930\u0947\u0902")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
@@ -61755,8 +61883,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           type: "button",
           className: "btn btn-sm px-2.5 py-1",
           style: { border: "1px solid #7c3aed", color: "#7c3aed", backgroundColor: "#f5f3ff" },
-          title: "Request Finishing Edit",
-          onClick: () => openEditFinishingModal(sz.size, "reject", sz.pendingRejectToSubmit)
+          title: "Check & Edit before accepting",
+          onClick: () => openAcceptModal(sz.size, "reject", sz.pendingRejectToSubmit, false)
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-adjustments-horizontal fs-15" })
       ))), sz.acceptedReject > 0 && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-13" }, /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-danger" }, sz.acceptedReject), " ", /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u092A\u0940\u0938 \xB7 \u091C\u092E\u093E \u0915\u093F\u092F\u093E")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
@@ -61772,8 +61900,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           type: "button",
           className: "btn btn-sm px-2.5 py-1",
           style: { border: "1px solid #7c3aed", color: "#7c3aed", backgroundColor: "#f5f3ff" },
-          title: "Request Finishing Edit",
-          onClick: () => openEditFinishingModal(sz.size, "reject", sz.acceptedReject)
+          title: "Edit Accepted Batch",
+          onClick: () => openAcceptModal(sz.size, "reject", sz.acceptedReject, true)
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-adjustments-horizontal fs-15" })
       ))), sz.pendingAlterFixedToSubmit > 0 && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border border-warning-subtle" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-13" }, /* @__PURE__ */ import_react56.default.createElement("strong", { style: { color: "#6d28d9" } }, sz.pendingAlterFixedToSubmit), " ", /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-dark fw-medium" }, "\u0905\u0932\u094D\u091F\u0930 \u0920\u0940\u0915 \u092A\u0940\u0938 \xB7 \u0930\u093F\u0935\u0930\u094D\u0915 \u0938\u0947 \u0935\u093E\u092A\u0938 \u0906\u090F \u092A\u0940\u0938")), /* @__PURE__ */ import_react56.default.createElement(
@@ -61783,6 +61911,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           className: "btn btn-success btn-sm px-2.5 py-1",
           title: "Accept Alter Fixed pieces",
           onClick: () => openAcceptModal(sz.size, "alter_fixed", sz.pendingAlterFixedToSubmit)
+        },
+        /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-check fs-15" })
+      )), sz.acceptedAlterFixed > 0 && /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex align-items-center justify-content-between bg-white px-3 py-2 rounded-3 border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "fs-13" }, /* @__PURE__ */ import_react56.default.createElement("strong", { style: { color: "#6d28d9" } }, sz.acceptedAlterFixed), " ", /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted" }, "\u0905\u0932\u094D\u091F\u0930 \u0920\u0940\u0915 \u092A\u0940\u0938 \xB7 \u091C\u092E\u093E \u0915\u093F\u092F\u093E")), /* @__PURE__ */ import_react56.default.createElement(
+        "span",
+        {
+          className: "btn btn-sm px-2.5 py-1 disabled",
+          style: { backgroundColor: "#bbf7d0", color: "#15803d", border: "none" }
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-check fs-15" })
       ))),
@@ -61814,6 +61949,20 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             }
           },
           "Edit Rcd"
+        ), rej > 0 && /* @__PURE__ */ import_react56.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-xs text-white px-2 py-0.5 fw-semibold",
+            style: { backgroundColor: "#d97706", borderColor: "#d97706" },
+            onClick: () => {
+              setFixRejectModal(a);
+              setFixRejectQty(String(rej));
+            }
+          },
+          "Fix Rej (",
+          rej,
+          ")"
         ))));
       })))))
     ))))), roleView === "stitching" && (challan.alterations || []).some((a) => a.status === "in_alteration") && /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mt-4 overflow-hidden" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react56.default.createElement("h6", { className: "fw-bold text-dark mb-0 fs-15" }, /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-tools me-1.5 text-warning" }), "Alterations to Rework"), /* @__PURE__ */ import_react56.default.createElement("span", { className: "badge bg-warning-subtle text-warning-emphasis border fs-11" }, "Rework Needed \u2022 \u0930\u093F\u0935\u0930\u094D\u0915 \u092C\u093E\u0915\u0940")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3 d-flex flex-column gap-2.5" }, (challan.alterations || []).filter((a) => a.status === "in_alteration").map((al) => /* @__PURE__ */ import_react56.default.createElement(
@@ -61835,9 +61984,9 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         "button",
         {
           type: "button",
-          className: "btn btn-sm text-white fw-semibold px-3 py-1.5",
-          style: { backgroundColor: "#d97706", borderColor: "#d97706" },
-          onClick: () => onMarkAlterationReturned(challan.id, al.id)
+          className: "btn btn-sm btn-primary text-white fw-semibold px-3 py-1.5",
+          style: { backgroundColor: "#2e37a4", borderColor: "#2e37a4" },
+          onClick: () => openReworkSendModal(al)
         },
         /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-check me-1" }),
         "Send to finishing"
@@ -61938,7 +62087,25 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           onKeyDown: (e) => e.key === "Enter" && handleSendMsg()
         }
       ), /* @__PURE__ */ import_react56.default.createElement("button", { type: "button", className: "btn btn-primary btn-sm px-3", onClick: handleSendMsg }, "Send")), (challan.conversation || []).length === 0 ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 text-center py-3" }, "No messages yet.") : /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-column gap-2.5", style: { maxHeight: "300px", overflowY: "auto" } }, (challan.conversation || []).map((c) => /* @__PURE__ */ import_react56.default.createElement("div", { key: c.id, className: "p-2.5 rounded-3 bg-light border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-between align-items-center mb-1" }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "fw-bold text-dark fs-11" }, c.senderRole), /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted", style: { fontSize: "10px" } }, c.timestamp)), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-dark fs-12" }, c.message))))))
-    ))), showPullBackModal && /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1065 } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-dialog modal-dialog-centered" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("h5", { className: "fw-bold text-dark mb-2" }, "Pull back Challan ", challan.challanNo, "?"), /* @__PURE__ */ import_react56.default.createElement("p", { className: "text-secondary fs-13 mb-4" }, "This challan will be removed from Stitching's queue and returned to your", " ", /* @__PURE__ */ import_react56.default.createElement("strong", null, "Saved Challans (Draft)"), ". Allowed only before work starts."), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react56.default.createElement("button", { type: "button", className: "btn btn-light border px-3", onClick: () => setShowPullBackModal(false) }, "Cancel"), /* @__PURE__ */ import_react56.default.createElement(
+    ), (roleView === "finishing" || roleView === "stitching") && /* @__PURE__ */ import_react56.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mt-4" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react56.default.createElement("h6", { className: "fw-bold text-dark mb-0 fs-14" }, /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-messages me-1.5 text-primary" }), roleView === "finishing" ? "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Stitching)" : "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Finishing)"), /* @__PURE__ */ import_react56.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold",
+        onClick: () => setShowFinishingMsgInput((p) => !p)
+      },
+      "+ Add"
+    )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "card-body p-3" }, showFinishingMsgInput && /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-3 d-flex gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
+      "input",
+      {
+        type: "text",
+        className: "form-control form-control-sm",
+        placeholder: "Write a note...",
+        value: finishingMsgText,
+        onChange: (e) => setFinishingMsgText(e.target.value),
+        onKeyDown: (e) => e.key === "Enter" && handleSendFinishingMsg()
+      }
+    ), /* @__PURE__ */ import_react56.default.createElement("button", { type: "button", className: "btn btn-primary btn-sm px-3", onClick: handleSendFinishingMsg }, "Send")), (challan.finishingConversation || []).length === 0 ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 text-center py-3" }, "No messages yet.") : /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-column gap-2.5", style: { maxHeight: "300px", overflowY: "auto" } }, (challan.finishingConversation || []).map((c) => /* @__PURE__ */ import_react56.default.createElement("div", { key: c.id, className: "p-2.5 rounded-3 bg-light border" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-between align-items-center mb-1" }, /* @__PURE__ */ import_react56.default.createElement("span", { className: "fw-bold text-dark fs-11" }, c.senderRole), /* @__PURE__ */ import_react56.default.createElement("span", { className: "text-muted", style: { fontSize: "10px" } }, c.timestamp)), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-dark fs-12" }, c.message)))))))), showPullBackModal && /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1065 } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-dialog modal-dialog-centered" }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("h5", { className: "fw-bold text-dark mb-2" }, "Pull back Challan ", challan.challanNo, "?"), /* @__PURE__ */ import_react56.default.createElement("p", { className: "text-secondary fs-13 mb-4" }, "This challan will be removed from Stitching's queue and returned to your", " ", /* @__PURE__ */ import_react56.default.createElement("strong", null, "Saved Challans (Draft)"), ". Allowed only before work starts."), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react56.default.createElement("button", { type: "button", className: "btn btn-light border px-3", onClick: () => setShowPullBackModal(false) }, "Cancel"), /* @__PURE__ */ import_react56.default.createElement(
       "button",
       {
         type: "button",
@@ -62249,16 +62416,16 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       "button",
       {
         type: "button",
-        className: `btn btn-sm px-3 py-1.5 rounded-3 ${row.ok ? "btn-success" : "btn-outline-secondary bg-white"}`,
-        onClick: () => row.setOk(true)
+        className: `btn btn-sm px-3 py-1.5 rounded-3 ${row.ok === true ? "btn-success" : "btn-outline-success bg-white"}`,
+        onClick: () => row.setOk(row.ok === true ? null : true)
       },
       /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-check fs-16" })
     ), /* @__PURE__ */ import_react56.default.createElement(
       "button",
       {
         type: "button",
-        className: `btn btn-sm px-3 py-1.5 rounded-3 ${!row.ok ? "btn-danger" : "btn-outline-danger bg-white"}`,
-        onClick: () => row.setOk(false)
+        className: `btn btn-sm px-3 py-1.5 rounded-3 ${row.ok === false ? "btn-danger" : "btn-outline-danger bg-white"}`,
+        onClick: () => row.setOk(row.ok === false ? null : false)
       },
       /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-x fs-16" })
     ))))), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-2" }, /* @__PURE__ */ import_react56.default.createElement("label", { className: "form-label fs-12 text-muted mb-1" }, "Quantity \xB7 \u092E\u093E\u0924\u094D\u0930\u093E"), /* @__PURE__ */ import_react56.default.createElement(
@@ -62271,7 +62438,19 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         value: acceptQty,
         onChange: (e) => setAcceptQty(e.target.value)
       }
-    ), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 mt-1" }, "\u092A\u0942\u0930\u093E \u0939\u093F\u0938\u094D\u0938\u093E \u090F\u0915 \u0938\u093E\u0925 \u091C\u092E\u093E \u0939\u094B\u0924\u093E \u0939\u0948 \u2014 \u0915\u092E \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u090F\u0921\u093F\u091F \u0905\u0928\u0941\u0930\u094B\u0927 \u092D\u0947\u091C\u0947\u0902")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-4" }, /* @__PURE__ */ import_react56.default.createElement(
+    ), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-11 mt-1" }, "\u092A\u0942\u0930\u093E \u0939\u093F\u0938\u094D\u0938\u093E \u090F\u0915 \u0938\u093E\u0925 \u091C\u092E\u093E \u0939\u094B\u0924\u093E \u0939\u0948 \u2014 \u0915\u092E \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F \u090F\u0921\u093F\u091F \u0905\u0928\u0941\u0930\u094B\u0927 \u092D\u0947\u091C\u0947\u0902"), !acceptModal.isEditAccepted && (parseInt(acceptQty, 10) || 0) > 0 && (parseInt(acceptQty, 10) || 0) < acceptModal.defaultQty && /* @__PURE__ */ import_react56.default.createElement(
+      "div",
+      {
+        className: "rounded-3 px-2.5 py-2 mt-2 fs-11 fw-semibold",
+        style: { backgroundColor: "#fdf2f8", color: "#be185d", border: "1px solid #fbcfe8" }
+      },
+      /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-list-check me-1" }),
+      acceptModal.defaultQty - (parseInt(acceptQty, 10) || 0),
+      " \u092A\u0940\u0938 \u0915\u092E \u0939\u0948\u0902 \u2014 Save \u0915\u0930\u0928\u0947 \u092A\u0930 \u092F\u0939",
+      " ",
+      /* @__PURE__ */ import_react56.default.createElement("strong", null, "\u092B\u093F\u0928\u093F\u0936\u093F\u0902\u0917 \u090F\u0921\u093F\u091F \u2014 \u092E\u0902\u091C\u093C\u0942\u0930\u0940"),
+      " \u092E\u0947\u0902 \u091C\u093E\u090F\u0917\u093E\u0964"
+    )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-4" }, /* @__PURE__ */ import_react56.default.createElement(
       "input",
       {
         type: "text",
@@ -62280,7 +62459,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         value: acceptNotes,
         onChange: (e) => setAcceptNotes(e.target.value)
       }
-    )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-end align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
+    )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex flex-wrap justify-content-end align-items-center gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
       "button",
       {
         type: "button",
@@ -62288,18 +62467,46 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         onClick: () => setAcceptModal(null)
       },
       "Cancel"
+    ), onSendForAlteration && !acceptModal.isEditAccepted && /* @__PURE__ */ import_react56.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-warning text-dark fw-semibold px-3 py-2 rounded-3",
+        disabled: (parseInt(acceptQty, 10) || 0) <= 0,
+        onClick: () => {
+          const issues = [];
+          if (checkBrand === false) issues.push("Brand mismatch");
+          if (checkLot === false) issues.push("Lot mismatch");
+          if (checkSize === false) issues.push("Size mismatch");
+          const noteStr = acceptNotes.trim();
+          const reason = [issues.join(", "), noteStr].filter(Boolean).join(" \u2014 ") || "Sent for rework from Finishing check";
+          onSendForAlteration(challan.id, {
+            size: acceptModal.size,
+            qty: parseInt(acceptQty, 10) || 0,
+            reason
+          });
+          setAcceptModal(null);
+        }
+      },
+      /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-tools me-1" }),
+      "Send to Rework"
     ), /* @__PURE__ */ import_react56.default.createElement(
       "button",
       {
         type: "button",
         className: "btn btn-success fw-semibold px-4 py-2 rounded-3",
-        disabled: !checkBrand || !checkLot || !checkSize || (parseInt(acceptQty, 10) || 0) <= 0,
+        disabled: checkBrand === null || checkLot === null || checkSize === null || (parseInt(acceptQty, 10) || 0) <= 0,
         onClick: () => {
           onAcceptFinishingBatch(challan.id, {
             size: acceptModal.size,
             type: acceptModal.type,
             qty: parseInt(acceptQty, 10) || 0,
-            notes: acceptNotes.trim()
+            expectedQty: acceptModal.defaultQty,
+            notes: acceptNotes.trim(),
+            brandChecked: checkBrand === true,
+            lotChecked: checkLot === true,
+            sizeChecked: checkSize === true,
+            isEditAccepted: Boolean(acceptModal.isEditAccepted)
           });
           setAcceptModal(null);
         }
@@ -62399,6 +62606,119 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         },
         "Send to Alteration"
       )))));
+    })(), reworkSendModal && (() => {
+      const totalBatch = Number(reworkSendModal.qty) || 0;
+      const rep = Math.max(0, parseInt(reworkRepairedQty, 10) || 0);
+      const rej = Math.max(0, parseInt(reworkRejectedQty, 10) || 0);
+      const sum = rep + rej;
+      const remaining = Math.max(0, totalBatch - sum);
+      const isInvalid = sum <= 0 || sum > totalBatch;
+      return /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1070 } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-dialog modal-dialog-centered", style: { maxWidth: "420px" } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("h5", { className: "fw-bold text-dark mb-1" }, reworkSendModal.size, " (", totalBatch, ") \xB7 Send to finishing"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 mb-3" }, "\u0907\u0938 \u092C\u0948\u091A \u0915\u0947 ", totalBatch, " \u092A\u0940\u0938 \u092E\u0947\u0902 \u0938\u0947 \u0915\u093F\u0924\u0928\u0947 \u0920\u0940\u0915 \u0939\u0941\u090F \u0914\u0930 \u0915\u093F\u0924\u0928\u0947 \u0930\u093F\u091C\u0947\u0915\u094D\u091F? \u092C\u093E\u0915\u0940 \u0930\u093F\u0935\u0930\u094D\u0915 \u092E\u0947\u0902 \u0930\u0939\u0947\u0902\u0917\u0947\u0964"), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-3" }, /* @__PURE__ */ import_react56.default.createElement("label", { className: "form-label fs-12 fw-semibold text-dark" }, "\u0920\u0940\u0915 \u0939\u0941\u090F \xB7 Repaired"), /* @__PURE__ */ import_react56.default.createElement(
+        "input",
+        {
+          type: "number",
+          min: 0,
+          max: totalBatch,
+          className: `form-control ${sum > totalBatch ? "is-invalid" : ""}`,
+          value: reworkRepairedQty,
+          onChange: (e) => setReworkRepairedQty(e.target.value)
+        }
+      )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-3" }, /* @__PURE__ */ import_react56.default.createElement("label", { className: "form-label fs-12 fw-semibold text-dark" }, "\u0930\u093F\u091C\u0947\u0915\u094D\u091F / \u0938\u094D\u0915\u094D\u0930\u0948\u092A \xB7 Rejected"), /* @__PURE__ */ import_react56.default.createElement(
+        "input",
+        {
+          type: "number",
+          min: 0,
+          max: totalBatch,
+          className: `form-control ${sum > totalBatch ? "is-invalid" : ""}`,
+          value: reworkRejectedQty,
+          onChange: (e) => setReworkRejectedQty(e.target.value)
+        }
+      )), sum > totalBatch ? /* @__PURE__ */ import_react56.default.createElement("div", { className: "alert alert-danger py-2 px-3 fs-12 fw-semibold mb-3" }, "Repaired + Rejected (", sum, ") cannot exceed batch qty (", totalBatch, ").") : remaining === 0 ? /* @__PURE__ */ import_react56.default.createElement(
+        "div",
+        {
+          className: "rounded-3 px-3 py-2 mb-3 fs-12 fw-semibold",
+          style: { backgroundColor: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" }
+        },
+        /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-circle-check me-1" }),
+        "\u092A\u0942\u0930\u093E \u092C\u0948\u091A \u0935\u093E\u092A\u0938 \u092D\u0947\u091C\u093E \u091C\u093E\u090F\u0917\u093E \xB7 full batch sent back"
+      ) : /* @__PURE__ */ import_react56.default.createElement(
+        "div",
+        {
+          className: "rounded-3 px-3 py-2 mb-3 fs-12 fw-semibold",
+          style: { backgroundColor: "#eef2ff", color: "#3730a3", border: "1px solid #c7d2fe" }
+        },
+        remaining,
+        " \u092A\u0940\u0938 \u0905\u092D\u0940 \u092D\u0940 \u0930\u093F\u0935\u0930\u094D\u0915 \u092E\u0947\u0902 \u0930\u0939\u0947\u0902\u0917\u0947 \xB7 ",
+        remaining,
+        " pcs remain in rework"
+      ), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-4" }, /* @__PURE__ */ import_react56.default.createElement("label", { className: "form-label fs-12 fw-semibold text-dark" }, "Worker \xB7 \u0915\u093E\u0930\u0940\u0917\u0930"), /* @__PURE__ */ import_react56.default.createElement(
+        "select",
+        {
+          className: "form-select",
+          value: reworkWorker,
+          onChange: (e) => setReworkWorker(e.target.value)
+        },
+        /* @__PURE__ */ import_react56.default.createElement("option", { value: "" }, "-- Select Worker --"),
+        workers.map((w) => /* @__PURE__ */ import_react56.default.createElement("option", { key: w, value: w }, w))
+      )), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react56.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-light border px-3",
+          onClick: () => setReworkSendModal(null)
+        },
+        "Cancel"
+      ), /* @__PURE__ */ import_react56.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-primary fw-semibold px-4",
+          style: { backgroundColor: "#2e37a4", borderColor: "#2e37a4" },
+          disabled: isInvalid,
+          onClick: () => {
+            onMarkAlterationReturned(challan.id, reworkSendModal.id, {
+              repairedQty: rep,
+              rejectedQty: rej,
+              worker: reworkWorker
+            });
+            setReworkSendModal(null);
+          }
+        },
+        "Send to finishing"
+      )))));
+    })(), fixRejectModal && (() => {
+      const curOk = Number(fixRejectModal.okReceived) || 0;
+      const curRej = Number(fixRejectModal.rejectReceived) || 0;
+      const fixedNum = parseInt(fixRejectQty, 10) || 0;
+      const invalidFix = fixedNum <= 0 || fixedNum > curRej;
+      return /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1070 } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-dialog modal-dialog-centered", style: { maxWidth: "400px" } }, /* @__PURE__ */ import_react56.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react56.default.createElement("h5", { className: "fw-bold text-dark mb-1" }, "Rework / Fix Rejected \u2022 Size ", fixRejectModal.size), /* @__PURE__ */ import_react56.default.createElement("div", { className: "text-muted fs-12 mb-3" }, "Worker: ", fixRejectModal.worker, " \u2022 Rejected: ", /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-danger" }, curRej, " pcs"), fixRejectModal.rejectReason ? ` (${fixRejectModal.rejectReason})` : ""), /* @__PURE__ */ import_react56.default.createElement("div", { className: "mb-3" }, /* @__PURE__ */ import_react56.default.createElement("label", { className: "form-label fs-12 fw-semibold text-dark" }, "Fixed / Ready OK Pieces (max ", curRej, ")"), /* @__PURE__ */ import_react56.default.createElement(
+        "input",
+        {
+          type: "number",
+          min: 1,
+          max: curRej,
+          className: `form-control ${fixedNum > curRej ? "is-invalid" : ""}`,
+          value: fixRejectQty,
+          onChange: (e) => setFixRejectQty(e.target.value)
+        }
+      ), fixedNum > curRej && /* @__PURE__ */ import_react56.default.createElement("div", { className: "invalid-feedback d-block fs-11" }, "Cannot exceed ", curRej, " rejected pieces.")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "p-2.5 rounded-3 bg-light border mb-3 fs-12" }, "After saving: ", /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-success" }, curOk + Math.min(fixedNum, curRej), " OK"), " \u2022", " ", /* @__PURE__ */ import_react56.default.createElement("strong", { className: "text-danger" }, Math.max(0, curRej - Math.min(fixedNum, curRej)), " Rej")), /* @__PURE__ */ import_react56.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react56.default.createElement("button", { type: "button", className: "btn btn-light border px-3", onClick: () => setFixRejectModal(null) }, "Cancel"), /* @__PURE__ */ import_react56.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-success fw-semibold px-4",
+          disabled: invalidFix,
+          onClick: () => {
+            onEditReceived(challan.id, fixRejectModal.id, {
+              okPcs: curOk + fixedNum,
+              rejectPcs: curRej - fixedNum,
+              rejectReason: curRej - fixedNum > 0 ? fixRejectModal.rejectReason || "" : ""
+            });
+            setFixRejectModal(null);
+          }
+        },
+        /* @__PURE__ */ import_react56.default.createElement("i", { className: "ti ti-check me-1" }),
+        "Mark Fixed (OK)"
+      )))));
     })());
   }
 
@@ -62479,8 +62799,9 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       });
       const finishing = challans.filter((c) => {
         const m = computeChallanMetrics(c);
-        const alreadySent = Number(c.sentToFinishingPcs) || 0;
-        return m.okReceived > 0 && (c.status !== "Sent to Finishing" || m.okReceived > alreadySent);
+        const isAlreadySent = ["Pending acceptance", "In finishing", "Sent to Finishing"].includes(c.status);
+        const hasUnsentOk = c.sentToFinishingPcs != null && m.okReceived > Number(c.sentToFinishingPcs);
+        return m.okReceived > 0 && (!isAlreadySent || hasUnsentOk);
       });
       const alterations = challans.filter((c) => {
         const m = computeChallanMetrics(c);
@@ -62880,13 +63201,14 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         rate ? `Rate updated to \u20B9${rate}/pc` : "Rate cleared"
       );
     };
-    const handleAddConversation = (id, msgObj) => {
+    const handleAddConversation = (id, msgObj, channel = "cutting_stitching") => {
+      const field = channel === "stitching_finishing" ? "finishingConversation" : "conversation";
       updateChallanById(
         id,
         (c) => ({
           ...c,
-          conversation: [
-            ...c.conversation || [],
+          [field]: [
+            ...c[field] || [],
             { id: `msg-${Date.now()}`, ...msgObj, timestamp: nowStr() }
           ]
         }),
@@ -62916,41 +63238,97 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         },
         "Sent to Finishing Master!"
       );
+      setSubView("list");
     };
-    const handleAcceptFinishingBatch = (id, { size, type, qty, notes }) => {
+    const handleAcceptFinishingBatch = (id, { size, type, qty, expectedQty = null, notes, brandChecked = true, lotChecked = true, sizeChecked = true, isEditAccepted = false }) => {
       const typeLabel = type === "ok" ? "OK \u092A\u0940\u0938" : type === "reject" ? "\u0930\u093F\u091C\u0947\u0915\u094D\u091F \u092A\u0940\u0938" : "\u0905\u0932\u094D\u091F\u0930 \u0920\u0940\u0915 \u092A\u0940\u0938";
+      const isShortQty = !isEditAccepted && expectedQty && qty < expectedQty && (type === "ok" || type === "reject");
       updateChallanById(
         id,
         (c) => {
-          const nextSubs = [
-            ...c.finishingSubmissions || [],
-            {
-              id: `fsub-${Date.now()}`,
-              size,
-              type,
-              qty,
-              status: "accepted",
-              brandChecked: true,
-              lotChecked: true,
-              sizeChecked: true,
-              notes: notes || "",
-              submittedBy: "Finishing Supervisor",
-              submittedAt: nowStr()
+          const existingSubs = c.finishingSubmissions || [];
+          let nextSubs;
+          if (isEditAccepted) {
+            let updated = false;
+            nextSubs = existingSubs.map((s) => {
+              if (!updated && s.size === size && s.type === type && s.status === "accepted") {
+                updated = true;
+                return {
+                  ...s,
+                  qty,
+                  brandChecked,
+                  lotChecked,
+                  sizeChecked,
+                  notes: notes || s.notes || "",
+                  submittedAt: nowStr()
+                };
+              }
+              return s;
+            });
+            if (!updated) {
+              nextSubs = [
+                ...existingSubs,
+                {
+                  id: `fsub-${Date.now()}`,
+                  size,
+                  type,
+                  qty,
+                  status: "accepted",
+                  brandChecked,
+                  lotChecked,
+                  sizeChecked,
+                  notes: notes || "",
+                  submittedBy: "Finishing Supervisor",
+                  submittedAt: nowStr()
+                }
+              ];
             }
-          ];
+          } else {
+            nextSubs = [
+              ...existingSubs,
+              {
+                id: `fsub-${Date.now()}`,
+                size,
+                type,
+                qty,
+                status: "accepted",
+                brandChecked,
+                lotChecked,
+                sizeChecked,
+                notes: notes || "",
+                submittedBy: "Finishing Supervisor",
+                submittedAt: nowStr()
+              }
+            ];
+          }
           const nextAlterations = type === "alter_fixed" ? (c.alterations || []).map(
             (al) => al.size === size && al.status === "rework_returned" ? { ...al, status: "accepted", acceptedAt: nowStr() } : al
           ) : c.alterations || [];
+          const nextEditReqs = isShortQty ? [
+            ...c.finishingEditRequests || [],
+            {
+              id: `fedit-${Date.now()}`,
+              size,
+              batchType: type,
+              oldQty: expectedQty,
+              newQty: qty,
+              notes: notes || `${expectedQty - qty} pcs short / not received in Finishing`,
+              status: "pending",
+              requestedBy: "Finishing Supervisor",
+              requestedAt: nowStr()
+            }
+          ] : c.finishingEditRequests || [];
           return {
             ...c,
             status: "In finishing",
             finishingSubmissions: nextSubs,
+            finishingEditRequests: nextEditReqs,
             alterations: nextAlterations,
             activityLog: [
               {
                 id: `act-${Date.now()}`,
                 action: `Finishing Accepted (${size})`,
-                detail: `Accepted ${qty} ${typeLabel} for Size ${size}${notes ? ` \u2014 ${notes}` : ""}`,
+                detail: `Accepted ${qty} ${typeLabel} for Size ${size}${isShortQty ? ` (${expectedQty - qty} pcs short \u2192 sent for Edit Approval)` : ""}${notes ? ` \u2014 ${notes}` : ""}`,
                 by: "Finishing Supervisor",
                 timestamp: nowStr()
               },
@@ -62958,7 +63336,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             ]
           };
         },
-        `Accepted ${qty} pcs (${size} \xB7 ${typeLabel})`
+        isShortQty ? `Accepted ${qty} pcs & sent ${expectedQty - qty} short pcs to Edit Approval` : `Accepted ${qty} pcs (${size} \xB7 ${typeLabel})`
       );
     };
     const handleRequestFinishingEdit = (id, { size, batchType, oldQty, newQty, notes }) => {
@@ -63001,39 +63379,53 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           const req = (c.finishingEditRequests || []).find((r) => r.id === requestId);
           if (!req) return c;
           const nextReqs = (c.finishingEditRequests || []).map(
-            (r) => r.id === requestId ? { ...r, status: decision, resolvedBy: "Finishing Supervisor", resolvedAt: nowStr() } : r
+            (r) => r.id === requestId ? { ...r, status: decision, resolvedBy: "Stitching Supervisor", resolvedAt: nowStr() } : r
           );
           let nextSubs = c.finishingSubmissions || [];
+          let nextAssignments = c.assignments || [];
           if (decision === "approved") {
-            let updated = false;
-            nextSubs = nextSubs.map((s) => {
-              if (!updated && s.size === req.size && s.type === req.batchType && s.status === "accepted") {
-                updated = true;
-                return { ...s, qty: req.newQty, notes: req.notes || s.notes };
-              }
-              return s;
-            });
-            if (!updated) {
-              nextSubs = [
-                ...nextSubs,
-                {
-                  id: `fsub-${Date.now()}`,
-                  size: req.size,
-                  type: req.batchType,
-                  qty: req.newQty,
-                  status: "accepted",
-                  brandChecked: true,
-                  lotChecked: true,
-                  sizeChecked: true,
-                  notes: req.notes || "",
-                  submittedBy: "Finishing Supervisor",
-                  submittedAt: nowStr()
+            let diffToReduce = Math.max(0, (Number(req.oldQty) || 0) - (Number(req.newQty) || 0));
+            if (diffToReduce > 0 && (req.batchType === "ok" || req.batchType === "reject")) {
+              nextAssignments = nextAssignments.map((a) => {
+                if (a.size !== req.size || diffToReduce <= 0) return a;
+                const field = req.batchType === "ok" ? "okReceived" : "rejectReceived";
+                const curVal = Number(a[field]) || 0;
+                const cut = Math.min(curVal, diffToReduce);
+                diffToReduce -= cut;
+                return { ...a, [field]: curVal - cut };
+              });
+            } else {
+              let updated = false;
+              nextSubs = nextSubs.map((s) => {
+                if (!updated && s.size === req.size && s.type === req.batchType && s.status === "accepted") {
+                  updated = true;
+                  return { ...s, qty: req.newQty, notes: req.notes || s.notes };
                 }
-              ];
+                return s;
+              });
+              if (!updated) {
+                nextSubs = [
+                  ...nextSubs,
+                  {
+                    id: `fsub-${Date.now()}`,
+                    size: req.size,
+                    type: req.batchType,
+                    qty: req.newQty,
+                    status: "accepted",
+                    brandChecked: true,
+                    lotChecked: true,
+                    sizeChecked: true,
+                    notes: req.notes || "",
+                    submittedBy: "Finishing Supervisor",
+                    submittedAt: nowStr()
+                  }
+                ];
+              }
             }
           }
           return {
             ...c,
+            assignments: nextAssignments,
             finishingEditRequests: nextReqs,
             finishingSubmissions: nextSubs,
             activityLog: [
@@ -63041,7 +63433,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
                 id: `act-${Date.now()}`,
                 action: `Finishing Edit ${decision === "approved" ? "Approved" : "Rejected"}`,
                 detail: `Size ${req.size} (${req.batchType}): ${req.oldQty} \u2192 ${req.newQty} pcs`,
-                by: "Finishing Supervisor",
+                by: "Stitching Supervisor",
                 timestamp: nowStr()
               },
               ...c.activityLog || []
@@ -63054,68 +63446,117 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const handleSendForAlteration = (id, { size, qty, reason }) => {
       updateChallanById(
         id,
-        (c) => ({
-          ...c,
-          alterations: [
-            ...c.alterations || [],
-            {
-              id: `alt-${Date.now()}`,
-              size,
-              qty,
-              reason: reason || "",
-              status: "in_alteration",
-              sentAt: nowStr(),
-              sentBy: "Finishing Supervisor"
-            }
-          ],
-          alterationLog: [
-            {
-              id: `alog-${Date.now()}`,
-              action: `Sent for Alteration (${size})`,
-              detail: `${qty} pcs sent for alteration${reason ? ` \u2014 ${reason}` : ""}`,
-              by: "Finishing Supervisor",
-              timestamp: nowStr()
-            },
-            ...c.alterationLog || []
-          ],
-          activityLog: [
-            {
-              id: `act-${Date.now()}`,
-              action: "Sent for Alteration",
-              detail: `${qty} pcs of Size ${size} sent for alteration${reason ? ` (${reason})` : ""}`,
-              by: "Finishing Supervisor",
-              timestamp: nowStr()
-            },
-            ...c.activityLog || []
-          ]
-        }),
+        (c) => {
+          const m = computeChallanMetrics(c);
+          const szObj = m.perSize.find((s) => s.size === size);
+          const avail = szObj ? Math.max(0, szObj.received - szObj.alterQty - szObj.alterReturnedQty) : 0;
+          const safeQty = Math.min(Number(qty) || 0, avail);
+          if (safeQty <= 0) return c;
+          return {
+            ...c,
+            alterations: [
+              ...c.alterations || [],
+              {
+                id: `alt-${Date.now()}`,
+                size,
+                qty: safeQty,
+                reason: reason || "",
+                status: "in_alteration",
+                sentAt: nowStr(),
+                sentBy: "Finishing Supervisor"
+              }
+            ],
+            alterationLog: [
+              {
+                id: `alog-${Date.now()}`,
+                action: `Sent for Alteration (${size})`,
+                detail: `${safeQty} pcs sent for alteration${reason ? ` \u2014 ${reason}` : ""}`,
+                by: "Finishing Supervisor",
+                timestamp: nowStr()
+              },
+              ...c.alterationLog || []
+            ],
+            activityLog: [
+              {
+                id: `act-${Date.now()}`,
+                action: "Sent for Alteration",
+                detail: `${safeQty} pcs of Size ${size} sent for alteration${reason ? ` (${reason})` : ""}`,
+                by: "Finishing Supervisor",
+                timestamp: nowStr()
+              },
+              ...c.activityLog || []
+            ]
+          };
+        },
         `Sent ${qty} pcs (${size}) for alteration`
       );
     };
-    const handleMarkAlterationReturned = (id, alterationId) => {
+    const handleMarkAlterationReturned = (id, alterationId, details = null) => {
       updateChallanById(
         id,
         (c) => {
           const target = (c.alterations || []).find((a) => a.id === alterationId);
           if (!target) return c;
+          const totalBatch = Number(target.qty) || 0;
+          const repairedQty = details ? Math.max(0, Math.min(totalBatch, parseInt(details.repairedQty, 10) || 0)) : totalBatch;
+          const rejectedQty = details ? Math.max(0, Math.min(totalBatch - repairedQty, parseInt(details.rejectedQty, 10) || 0)) : 0;
+          const workerName = details?.worker ? String(details.worker).trim() : "";
+          const remainingQty = Math.max(0, totalBatch - repairedQty - rejectedQty);
+          const nextAlterations = [];
+          (c.alterations || []).forEach((a) => {
+            if (a.id !== alterationId) {
+              nextAlterations.push(a);
+              return;
+            }
+            if (repairedQty > 0) {
+              nextAlterations.push({
+                ...a,
+                qty: repairedQty,
+                status: "rework_returned",
+                worker: workerName || a.worker || "",
+                returnedAt: nowStr()
+              });
+            }
+            if (remainingQty > 0) {
+              nextAlterations.push({
+                ...a,
+                id: `alt-rem-${Date.now()}`,
+                qty: remainingQty,
+                status: "in_alteration"
+              });
+            }
+          });
+          const detailParts = [];
+          if (repairedQty > 0) detailParts.push(`${repairedQty} repaired`);
+          if (rejectedQty > 0) detailParts.push(`${rejectedQty} rejected/scrap`);
+          if (remainingQty > 0) detailParts.push(`${remainingQty} still in rework`);
+          if (workerName) detailParts.push(`by ${workerName}`);
           return {
             ...c,
-            alterations: (c.alterations || []).map(
-              (a) => a.id === alterationId ? { ...a, status: "rework_returned", returnedAt: nowStr() } : a
-            ),
+            alterations: nextAlterations,
             alterationLog: [
               {
                 id: `alog-${Date.now()}`,
-                action: `Returned from Rework (${target.size})`,
-                detail: `${target.qty} pcs returned from alteration rework (ready to accept)`,
-                by: "Stitching / Rework",
+                action: `Sent to Finishing (${target.size})`,
+                detail: `${detailParts.join(", ") || `${totalBatch} pcs returned from alteration rework`}`,
+                by: "Stitching Supervisor",
                 timestamp: nowStr()
               },
               ...c.alterationLog || []
+            ],
+            activityLog: [
+              {
+                id: `act-${Date.now()}`,
+                action: `Alteration Rework \u2192 Finishing (${target.size})`,
+                detail: detailParts.join(", ") || `${totalBatch} pcs returned to Finishing`,
+                by: "Stitching Supervisor",
+                timestamp: nowStr()
+              },
+              ...c.activityLog || []
             ]
           };
         },
-        "Marked as returned from rework!"
+        "Sent alteration rework to Finishing!"
       );
     };
     const visibleChallans = (0, import_react57.useMemo)(() => {
@@ -63138,8 +63579,9 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             return isAcknowledgedActive && m.assignedQty > 0 && m.pendingFromWorker > 0;
           }
           if (stitchFilter === "finishing") {
-            const alreadySent = Number(c.sentToFinishingPcs) || 0;
-            return m.okReceived > 0 && (c.status !== "Sent to Finishing" || m.okReceived > alreadySent);
+            const isAlreadySent = ["Pending acceptance", "In finishing", "Sent to Finishing"].includes(c.status);
+            const hasUnsentOk = c.sentToFinishingPcs != null && m.okReceived > Number(c.sentToFinishingPcs);
+            return m.okReceived > 0 && (!isAlreadySent || hasUnsentOk);
           }
           if (stitchFilter === "alterations") {
             return m.rejectReceived > 0 || m.totalAlter > 0 || (c.alterations || []).some((a) => a.status === "in_alteration");
@@ -63358,11 +63800,15 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         onClick: () => setUnitFilter(u)
       },
       u
-    ))), /* @__PURE__ */ import_react57.default.createElement("span", { className: "badge bg-light text-secondary border px-2.5 py-1.5 fs-12" }, visibleChallans.length, " Challans"))), /* @__PURE__ */ import_react57.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react57.default.createElement("table", { className: "table table-hover align-middle mb-0 fs-13" }, /* @__PURE__ */ import_react57.default.createElement("thead", { className: "table-light text-secondary", style: { fontSize: "11.5px", textTransform: "uppercase" } }, /* @__PURE__ */ import_react57.default.createElement("tr", null, /* @__PURE__ */ import_react57.default.createElement("th", null, "Challan #"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Style & Details"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Unit"), /* @__PURE__ */ import_react57.default.createElement("th", { className: "text-center" }, "Total Pcs"), /* @__PURE__ */ import_react57.default.createElement("th", { style: { minWidth: "170px" } }, "To Assign (Workers)"), /* @__PURE__ */ import_react57.default.createElement("th", { style: { minWidth: "170px" } }, "From Worker (Received)"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Status"), /* @__PURE__ */ import_react57.default.createElement("th", { className: "text-end" }, "Actions"))), /* @__PURE__ */ import_react57.default.createElement("tbody", null, visibleChallans.length === 0 ? /* @__PURE__ */ import_react57.default.createElement("tr", null, /* @__PURE__ */ import_react57.default.createElement("td", { colSpan: 8, className: "text-center py-5 text-muted" }, /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-inbox fs-32 d-block mb-2" }), "No challans found in this view.")) : visibleChallans.map((c) => {
+    ))), /* @__PURE__ */ import_react57.default.createElement("span", { className: "badge bg-light text-secondary border px-2.5 py-1.5 fs-12" }, visibleChallans.length, " Challans"))), /* @__PURE__ */ import_react57.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react57.default.createElement("table", { className: "table table-hover align-middle mb-0 fs-13" }, /* @__PURE__ */ import_react57.default.createElement("thead", { className: "table-light text-secondary", style: { fontSize: "11.5px", textTransform: "uppercase" } }, /* @__PURE__ */ import_react57.default.createElement("tr", null, /* @__PURE__ */ import_react57.default.createElement("th", null, "Challan #"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Style & Details"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Unit"), /* @__PURE__ */ import_react57.default.createElement("th", { className: "text-center" }, "Total Pcs"), /* @__PURE__ */ import_react57.default.createElement("th", { style: { minWidth: "170px" } }, "To Assign (Workers)"), /* @__PURE__ */ import_react57.default.createElement("th", { style: { minWidth: "170px" } }, roleView === "finishing" ? "Finishing Accepted" : "From Worker (Received)"), /* @__PURE__ */ import_react57.default.createElement("th", null, "Status"), /* @__PURE__ */ import_react57.default.createElement("th", { className: "text-end" }, "Actions"))), /* @__PURE__ */ import_react57.default.createElement("tbody", null, visibleChallans.length === 0 ? /* @__PURE__ */ import_react57.default.createElement("tr", null, /* @__PURE__ */ import_react57.default.createElement("td", { colSpan: 8, className: "text-center py-5 text-muted" }, /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-inbox fs-32 d-block mb-2" }), "No challans found in this view.")) : visibleChallans.map((c) => {
       const m = computeChallanMetrics(c);
       const badge = STATUS_BADGE2[c.status] || STATUS_BADGE2.Draft;
       const assignPct = m.totalQty > 0 ? Math.round(m.assignedQty / m.totalQty * 100) : 0;
       const recPct = m.totalQty > 0 ? Math.round(m.totalReceived / m.totalQty * 100) : 0;
+      const finTarget = m.okReceived > 0 ? m.okReceived : m.totalQty;
+      const finAcc = m.finishingAcceptedOk || 0;
+      const finPct = finTarget > 0 ? Math.round(finAcc / finTarget * 100) : 0;
+      const finPending = Math.max(0, finTarget - finAcc);
       return /* @__PURE__ */ import_react57.default.createElement(
         "tr",
         {
@@ -63379,7 +63825,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
           },
           c.jobWorkerType
         )),
-        /* @__PURE__ */ import_react57.default.createElement("td", { className: "text-center fw-bold text-dark" }, m.totalQty, " pcs"),
+        /* @__PURE__ */ import_react57.default.createElement("td", { className: "text-center fw-bold text-dark" }, roleView === "finishing" ? `${finTarget} pcs` : `${m.totalQty} pcs`, roleView === "finishing" && m.rejectReceived > 0 && /* @__PURE__ */ import_react57.default.createElement("div", { className: "text-danger", style: { fontSize: "10px" } }, m.rejectReceived, " rej in stitching")),
         /* @__PURE__ */ import_react57.default.createElement("td", null, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between fs-11 mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted" }, m.toAssign, " \u092C\u093E\u0901\u091F\u0928\u093E \u092C\u093E\u0915\u0940 \u2022 to assign"), /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-semibold text-dark" }, m.assignedQty, " / ", m.totalQty)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "progress", style: { height: "6px" } }, /* @__PURE__ */ import_react57.default.createElement(
           "div",
           {
@@ -63387,13 +63833,19 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             style: { width: `${assignPct}%` }
           }
         ))),
-        /* @__PURE__ */ import_react57.default.createElement("td", null, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between fs-11 mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted" }, m.pendingFromWorker, " \u0915\u093E\u0930\u0940\u0917\u0930 \u0938\u0947 \u092C\u093E\u0915\u0940 \u2022 from worker"), /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-semibold text-success" }, m.totalReceived, " / ", m.totalQty)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "progress", style: { height: "6px" } }, /* @__PURE__ */ import_react57.default.createElement(
+        /* @__PURE__ */ import_react57.default.createElement("td", null, roleView === "finishing" ? /* @__PURE__ */ import_react57.default.createElement(import_react57.default.Fragment, null, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between fs-11 mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted" }, finPending, " \u091C\u092E\u093E \u092C\u093E\u0915\u0940 \u2022 to accept"), /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-semibold text-success" }, finAcc, " / ", finTarget)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "progress", style: { height: "6px" } }, /* @__PURE__ */ import_react57.default.createElement(
+          "div",
+          {
+            className: "progress-bar bg-success",
+            style: { width: `${finPct}%` }
+          }
+        ))) : /* @__PURE__ */ import_react57.default.createElement(import_react57.default.Fragment, null, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between fs-11 mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted" }, m.pendingFromWorker, " \u0915\u093E\u0930\u0940\u0917\u0930 \u0938\u0947 \u092C\u093E\u0915\u0940 \u2022 from worker"), /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-semibold text-success" }, m.totalReceived, " / ", m.totalQty)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "progress", style: { height: "6px" } }, /* @__PURE__ */ import_react57.default.createElement(
           "div",
           {
             className: "progress-bar bg-success",
             style: { width: `${recPct}%` }
           }
-        ))),
+        )))),
         /* @__PURE__ */ import_react57.default.createElement("td", null, /* @__PURE__ */ import_react57.default.createElement(
           "span",
           {

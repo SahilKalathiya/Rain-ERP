@@ -1955,6 +1955,7 @@ export default function OrderDetailView({
     }
     return true;
   });
+  const [showAllConsumptionArticles, setShowAllConsumptionArticles] = useState(false);
 
   // Sourced directly from Fabric Master (Shrinkage % allowance per fabric quality)
   const getFabricMasterShrinkage = (fabricQuality) => {
@@ -2619,6 +2620,7 @@ export default function OrderDetailView({
   };
 
   const handleSaveConsumption = () => {
+    setShowAllConsumptionArticles(false);
     const currentScroll = typeof window !== 'undefined' ? window.scrollY : 0;
     const totalDyedCalculated = consumptionRows.reduce((sum, r) => {
       const dyedRate = parseFloat(r.dyedRate) || 0;
@@ -4961,7 +4963,10 @@ export default function OrderDetailView({
                   </tr>
                 </thead>
                 <tbody>
-                  {articleSections.map((section, sIdx) => {
+                  {((!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2)
+                    ? articleSections.slice(0, 2)
+                    : articleSections
+                  ).map((section, sIdx) => {
                     let isFirstRowOfArticle = true;
                     const primaryPcsGroupByColor = new Map();
                     const flatPcsMeta = [];
@@ -5851,9 +5856,10 @@ export default function OrderDetailView({
                           <div
                             className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
                             style={{
-                              minWidth: '65px',
+                              minWidth: '72px',
                               height: '26px',
-                              padding: '0 6px',
+                              padding: '0 8px',
+                              whiteSpace: 'nowrap',
                               borderRadius: '2px',
                               backgroundColor: '#ffffff',
                               color: '#0f172a',
@@ -5978,62 +5984,89 @@ export default function OrderDetailView({
 
             {/* Bottom Actions Bar */}
             <div
-              className="d-flex align-items-center justify-content-end gap-2.5 p-3 px-4 bg-white"
+              className="d-flex flex-wrap align-items-center justify-content-between gap-2.5 p-3 px-4 bg-white"
               style={{ borderTop: '1px solid #cbd5e1' }}
             >
-              {isConsumptionEditing ? (
-                <>
+              <div>
+                {!isConsumptionEditing && articleSections.length > 2 && (
                   <button
                     type="button"
-                    className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
-                    style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
-                    onClick={() => {
-                      handleCancelConsumption();
-                      setIsConsumptionEditing(false);
+                    className="btn btn-sm px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                    style={{
+                      color: '#2e37a4',
+                      borderColor: '#c7d2fe',
+                      backgroundColor: '#eef2ff',
+                      borderWidth: '1px',
+                      borderStyle: 'solid',
+                      borderRadius: '6px',
+                      fontSize: '12.5px'
                     }}
+                    onClick={() => setShowAllConsumptionArticles((prev) => !prev)}
                   >
-                    Cancel
+                    <i className={`ti ti-chevron-${showAllConsumptionArticles ? 'up' : 'down'} fs-14`}></i>
+                    <span>
+                      {showAllConsumptionArticles
+                        ? 'Show Less'
+                        : `See More (${articleSections.length - 2} more)`}
+                    </span>
                   </button>
+                )}
+              </div>
+              <div className="d-flex align-items-center gap-2.5">
+                {isConsumptionEditing ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
+                      style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
+                      onClick={() => {
+                        handleCancelConsumption();
+                        setIsConsumptionEditing(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
 
-                  <button
-                    type="button"
-                    className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
-                    style={{
-                      backgroundColor: '#2563eb',
-                      borderColor: '#2563eb',
-                      borderWidth: '1px',
-                      borderStyle: 'solid',
-                      borderRadius: '4px',
-                      fontSize: '13px'
-                    }}
-                    onClick={handleSaveConsumption}
-                  >
-                    <i className="ti ti-device-floppy fs-5"></i>
-                    <span>Save</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
-                    style={{
-                      color: '#2563eb',
-                      borderColor: '#bfdbfe',
-                      backgroundColor: '#ffffff',
-                      borderWidth: '1px',
-                      borderStyle: 'solid',
-                      borderRadius: '4px',
-                      fontSize: '13px'
-                    }}
-                    onClick={() => setIsConsumptionEditing(true)}
-                    title="Edit Fabric Colour & Consumption"
-                  >
-                    <i className="ti ti-edit fs-5"></i>
-                    <span>Edit</span>
-                  </button>
-                </>
-              )}
+                    <button
+                      type="button"
+                      className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
+                      style={{
+                        backgroundColor: '#2563eb',
+                        borderColor: '#2563eb',
+                        borderWidth: '1px',
+                        borderStyle: 'solid',
+                        borderRadius: '4px',
+                        fontSize: '13px'
+                      }}
+                      onClick={handleSaveConsumption}
+                    >
+                      <i className="ti ti-device-floppy fs-5"></i>
+                      <span>Save</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                      style={{
+                        color: '#2563eb',
+                        borderColor: '#bfdbfe',
+                        backgroundColor: '#ffffff',
+                        borderWidth: '1px',
+                        borderStyle: 'solid',
+                        borderRadius: '4px',
+                        fontSize: '13px'
+                      }}
+                      onClick={() => setIsConsumptionEditing(true)}
+                      title="Edit Fabric Colour & Consumption"
+                    >
+                      <i className="ti ti-edit fs-5"></i>
+                      <span>Edit</span>
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Total Fabric Required Summary (Details-wise: Fabric Quality, Article, Process, Colour, Greige & Dyed) */}
@@ -6044,7 +6077,6 @@ export default function OrderDetailView({
                 const pcs = parseInt(r.pcs, 10) || 0;
                 if (!qName || pcs <= 0) return;
                 const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
-                if (dyedRate <= 0) return;
                 const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
                 const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
                 const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
@@ -6060,14 +6092,19 @@ export default function OrderDetailView({
                   (!r.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (r.role || '').trim().toLowerCase())
                 ) || (artMatch?.fabrics || [])[0];
                 const resolvedProcess = r.process || fabMatch?.process || '';
+                const fabCol = (fabMatch?.color || fabMatch?.colorName || r.fabricColor || '').trim();
+                const resolvedColorName = (fabCol && fabCol.toLowerCase() !== 'self') ? fabCol : (r.colorName || '—');
+                const resolvedColorHex = (fabCol && fabCol.toLowerCase() !== 'self')
+                  ? (fabMatch?.colorHex || resolveFabricColorHex(fabCol))
+                  : r.colorHex;
 
                 detailRows.push({
                   quality: qName,
                   articleName: r.articleName || '—',
                   role: r.role || '',
                   process: resolvedProcess,
-                  colorName: r.colorName || '—',
-                  colorHex: r.colorHex,
+                  colorName: resolvedColorName,
+                  colorHex: resolvedColorHex,
                   pcs,
                   totalGreige,
                   totalDyed

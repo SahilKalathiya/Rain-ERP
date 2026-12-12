@@ -8,14 +8,14 @@ export function loadManageableOptions(storageKey, defaultOptions = []) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (e) {}
+  } catch (e) { }
   return [...defaultOptions];
 }
 
 export function saveManageableOptions(storageKey, list) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(list));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export function addManageableOption(storageKey, defaultOptions, value) {
@@ -128,14 +128,14 @@ export default function ManageableSelect({
       style={
         usePortal
           ? {
-              position: 'fixed',
-              top: menuCoords.top,
-              left: menuCoords.left,
-              width: menuCoords.width || 'auto',
-              zIndex: 9999,
-              maxHeight: 240,
-              borderColor: '#cbd5e1'
-            }
+            position: 'fixed',
+            top: menuCoords.top,
+            left: menuCoords.left,
+            width: menuCoords.width || 'auto',
+            zIndex: 9999,
+            maxHeight: 240,
+            borderColor: '#cbd5e1'
+          }
           : { zIndex: 1080, maxHeight: 240, borderColor: '#cbd5e1' }
       }
     >
@@ -153,9 +153,8 @@ export default function ManageableSelect({
           <div
             key={opt}
             onClick={() => handleSelectOption(opt)}
-            className={`px-3 py-2 fs-13 d-flex align-items-center justify-content-between gap-2 border-bottom ${
-              isSelected ? 'bg-primary-subtle text-dark fw-semibold' : 'text-dark'
-            }`}
+            className={`px-3 py-2 fs-13 d-flex align-items-center justify-content-between gap-2 border-bottom ${isSelected ? 'bg-primary-subtle text-dark fw-semibold' : 'text-dark'
+              }`}
             style={{ cursor: 'pointer' }}
           >
             <span className="text-truncate">{opt}</span>
@@ -174,9 +173,8 @@ export default function ManageableSelect({
 
       <div
         onClick={() => handleSelectOption('Other')}
-        className={`px-3 py-2 fs-13 fw-semibold d-flex align-items-center gap-1.5 ${
-          value === 'Other' ? 'bg-primary-subtle text-primary' : 'text-primary'
-        }`}
+        className={`px-3 py-2 fs-13 fw-semibold d-flex align-items-center gap-1.5 ${value === 'Other' ? 'bg-primary-subtle text-primary' : 'text-primary'
+          }`}
         style={{ cursor: 'pointer' }}
       >
         <i className="ti ti-plus fs-14"></i>
@@ -198,9 +196,8 @@ export default function ManageableSelect({
           }
           setIsOpen((prev) => !prev);
         }}
-        className={`form-select text-start d-flex align-items-center justify-content-between ${
-          isInvalid ? 'is-invalid border-danger' : ''
-        } ${!value ? 'text-muted' : 'text-dark'}`}
+        className={`form-select text-start d-flex align-items-center justify-content-between ${isInvalid ? 'is-invalid border-danger' : ''
+          } ${!value ? 'text-muted' : 'text-dark'}`}
         style={{
           backgroundColor: disabled ? '#f8fafc' : '#ffffff',
           cursor: disabled ? 'not-allowed' : 'pointer',

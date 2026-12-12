@@ -197,7 +197,15 @@ export function computeChallanMetrics(challan) {
     const alterReturnedQty = alterations
       .filter((a) => a.size === size && a.status === 'rework_returned')
       .reduce((sum, a) => sum + (Number(a.qty) || 0), 0);
+    const rawAcceptedAlterFixed = finishingSubmissions
+      .filter((s) => s.size === size && s.type === 'alter_fixed' && s.status === 'accepted')
+      .reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
+    const acceptedAlterFixed = Math.min(sizeTotal, rawAcceptedAlterFixed);
     const pendingAlterFixedToSubmit = alterReturnedQty;
+    const netOkReceived = Math.max(0, sizeOk - alterQty);
+    const netReceived = Math.max(0, sizeReceived - alterQty);
+    const finishingAcceptedTotal = acceptedOk + acceptedReject;
+    const finishingPending = Math.max(0, sizeTotal - finishingAcceptedTotal);
 
     return {
       size,
@@ -205,16 +213,21 @@ export function computeChallanMetrics(challan) {
       assigned: sizeAssigned,
       pendingAssign: Math.max(0, sizeTotal - sizeAssigned),
       okReceived: sizeOk,
+      netOkReceived,
       rejectReceived: sizeReject,
       received: sizeReceived,
+      netReceived,
       pendingTotal: Math.max(0, sizeTotal - sizeReceived),
       pendingFromWorker: Math.max(0, sizeAssigned - sizeReceived),
       acceptedOk,
       pendingOkToSubmit,
       acceptedReject,
       pendingRejectToSubmit,
+      finishingAcceptedTotal,
+      finishingPending,
       alterQty,
       alterReturnedQty,
+      acceptedAlterFixed,
       pendingAlterFixedToSubmit,
       assignments: sizeAssignments
     };
@@ -222,6 +235,12 @@ export function computeChallanMetrics(challan) {
 
   const totalPending = Math.max(0, totalQty - totalReceived);
   const totalAlter = perSize.reduce((s, sz) => s + sz.alterQty, 0);
+  const netOkReceived = Math.max(0, okReceived - totalAlter);
+  const netTotalReceived = Math.max(0, totalReceived - totalAlter);
+  const finishingAcceptedOk = perSize.reduce((s, sz) => s + sz.acceptedOk, 0);
+  const finishingAcceptedReject = perSize.reduce((s, sz) => s + sz.acceptedReject, 0);
+  const finishingAcceptedTotal = finishingAcceptedOk + finishingAcceptedReject;
+  const finishingPending = Math.max(0, totalQty - finishingAcceptedTotal);
   const pendingOkToSubmit = perSize.reduce((s, sz) => s + sz.pendingOkToSubmit, 0);
   const pendingRejectToSubmit = perSize.reduce((s, sz) => s + sz.pendingRejectToSubmit, 0);
   const pendingAlterFixedToSubmit = perSize.reduce((s, sz) => s + sz.pendingAlterFixedToSubmit, 0);
@@ -230,10 +249,16 @@ export function computeChallanMetrics(challan) {
     totalQty,
     assignedQty,
     okReceived,
+    netOkReceived,
     rejectReceived,
     totalReceived,
+    netTotalReceived,
     totalPending,
     totalAlter,
+    finishingAcceptedOk,
+    finishingAcceptedReject,
+    finishingAcceptedTotal,
+    finishingPending,
     pendingOkToSubmit,
     pendingRejectToSubmit,
     pendingAlterFixedToSubmit,
