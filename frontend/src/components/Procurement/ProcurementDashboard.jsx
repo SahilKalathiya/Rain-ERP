@@ -1778,7 +1778,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
               }}
               onSelectQCItem={(qcItem) => {
                 setSelectedQC(qcItem);
-                if (qcItem.qcStatus === 'Pending') {
+                if (['Pending', 'Pending Admin Approval', 'Send for Admin Approval'].includes(qcItem.qcStatus)) {
                   setActiveTab('qc');
                   setActiveQcView('form');
                 } else {
@@ -1839,7 +1839,7 @@ export default function ProcurementDashboard({ initialSubmodule = 'overview', on
               damagedItems={rejectedStock}
               onSelectQC={(qc) => {
                 setSelectedQC(qc);
-                if (qc.qcStatus === 'Pending') {
+                if (['Pending', 'Pending Admin Approval', 'Send for Admin Approval'].includes(qc.qcStatus)) {
                   setActiveQcView('form');
                 } else {
                   setActiveQcView('detail');
