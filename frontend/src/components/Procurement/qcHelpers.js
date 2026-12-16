@@ -132,6 +132,62 @@ export function buildFoldingSummary(qcState, ctx, lang = 'en') {
         details: f.singleNotes ? [`Note: ${f.singleNotes}`] : []
       };
     }
+    const varyMode = f.varyMode || 'all';
+    if (varyMode === 'all' && f.allPiecesFoldings && Object.keys(f.allPiecesFoldings).length > 0) {
+      const nums = [];
+      let hasDiff = false;
+      const details = [];
+      (ctx.allPieces || []).forEach((p) => {
+        const raw = f.allPiecesFoldings[p.uid];
+        const act = parseFloat(raw);
+        if (!isNaN(act)) {
+          nums.push(act);
+          if (Math.abs(act - expFold) > 0.01) hasDiff = true;
+          details.push(`${p.baleLabel} • ${p.pieceLabel}: Expected ${expFold} → Received ${act}`);
+        }
+      });
+      if (f.commonNotes) details.push(`Common Note: ${f.commonNotes}`);
+      const uniqueFoldings = [...new Set(nums)];
+      return {
+        hasMismatch: hasDiff || nums.length === 0,
+        observedFoldings: uniqueFoldings.length > 0 ? uniqueFoldings : [expFold],
+        checkedCount: totalPcs,
+        narrative: qcBi(
+          lang,
+          `Expected folding was ${expFold}. Checker inspected all ${totalPcs} piece(s) and recorded foldings: ${uniqueFoldings.join(', ') || 'mixed'}.`,
+          `अपेक्षित फोल्डिंग ${expFold} थी। चेकर ने सभी ${totalPcs} पीस जाँचे और ये फोल्डिंग दर्ज कीं: ${uniqueFoldings.join(', ') || 'अलग-अलग'}।`
+        ),
+        details
+      };
+    }
+
+    if (varyMode === 'selective') {
+      const selSamples = (f.selectiveSamples || []).slice(0, parseInt(f.selectiveCount, 10) || 0);
+      const nums = [];
+      let hasDiff = false;
+      const details = selSamples.map((r) => {
+        const act = parseFloat(r.actual);
+        if (!isNaN(act)) {
+          nums.push(act);
+          if (Math.abs(act - expFold) > 0.01) hasDiff = true;
+        }
+        return `${r.bale || '—'} • ${r.piece || '—'}: Expected ${expFold} → Received ${r.actual || '—'}`;
+      });
+      if (f.commonNotes) details.push(`Common Note: ${f.commonNotes}`);
+      const uniqueFoldings = [...new Set(nums)];
+      return {
+        hasMismatch: hasDiff || selSamples.length === 0,
+        observedFoldings: uniqueFoldings.length > 0 ? uniqueFoldings : [expFold],
+        checkedCount: totalPcs,
+        narrative: qcBi(
+          lang,
+          `Expected folding was ${expFold}. Checker inspected all ${totalPcs} piece(s); ${selSamples.length} selective piece(s) varied: ${uniqueFoldings.join(', ') || '—'}.`,
+          `अपेक्षित फोल्डिंग ${expFold} थी। चेकर ने सभी ${totalPcs} पीस जाँचे; ${selSamples.length} चुने हुए पीस में अंतर मिला: ${uniqueFoldings.join(', ') || '—'}।`
+        ),
+        details
+      };
+    }
+
     return {
       hasMismatch: true,
       observedFoldings: [expFold],
@@ -226,6 +282,64 @@ export function buildWidthSummary(qcState, ctx, lang = 'en') {
         details: w.singleNotes ? [`Note: ${w.singleNotes}`] : []
       };
     }
+    const varyMode = w.varyMode || 'all';
+    if (varyMode === 'all' && w.allPiecesWidths && Object.keys(w.allPiecesWidths).length > 0) {
+      const nums = [];
+      let maxDiff = 0;
+      const details = [];
+      (ctx.allPieces || []).forEach((p) => {
+        const raw = w.allPiecesWidths[p.uid];
+        const act = parseFloat(raw);
+        if (!isNaN(act)) {
+          nums.push(act);
+          maxDiff = Math.max(maxDiff, Math.abs(act - expWidth));
+          details.push(`${p.baleLabel} • ${p.pieceLabel}: Ordered ${expWidth}" → Received ${act}"`);
+        }
+      });
+      if (w.commonNotes) details.push(`Common Note: ${w.commonNotes}`);
+      const uniqueWidths = [...new Set(nums)];
+      return {
+        hasMismatch: maxDiff > 0.01 || nums.length === 0,
+        isMajorDiff: maxDiff >= 6,
+        observedWidths: uniqueWidths.length > 0 ? uniqueWidths : [expWidth],
+        checkedCount: totalPcs,
+        narrative: qcBi(
+          lang,
+          `Ordered width was ${expWidth}". Checker inspected all ${totalPcs} piece(s) and recorded widths: ${uniqueWidths.map((x) => `${x}"`).join(', ') || 'mixed'}.`,
+          `ऑर्डर विड्थ ${expWidth}" थी। चेकर ने सभी ${totalPcs} पीस जाँचे और ये विड्थ दर्ज कीं: ${uniqueWidths.map((x) => `${x}"`).join(', ') || 'अलग-अलग'}।`
+        ),
+        details
+      };
+    }
+
+    if (varyMode === 'selective') {
+      const selSamples = (w.selectiveSamples || []).slice(0, parseInt(w.selectiveCount, 10) || 0);
+      const nums = [];
+      let maxDiff = 0;
+      const details = selSamples.map((r) => {
+        const act = parseFloat(r.actual);
+        if (!isNaN(act)) {
+          nums.push(act);
+          maxDiff = Math.max(maxDiff, Math.abs(act - expWidth));
+        }
+        return `${r.bale || '—'} • ${r.piece || '—'}: Ordered ${expWidth}" → Received ${r.actual || '—'}"`;
+      });
+      if (w.commonNotes) details.push(`Common Note: ${w.commonNotes}`);
+      const uniqueWidths = [...new Set(nums)];
+      return {
+        hasMismatch: maxDiff > 0.01 || selSamples.length === 0,
+        isMajorDiff: maxDiff >= 6,
+        observedWidths: uniqueWidths.length > 0 ? uniqueWidths : [expWidth],
+        checkedCount: totalPcs,
+        narrative: qcBi(
+          lang,
+          `Ordered width was ${expWidth}". Checker inspected all ${totalPcs} piece(s); ${selSamples.length} selective piece(s) varied: ${uniqueWidths.map((x) => `${x}"`).join(', ') || '—'}.`,
+          `ऑर्डर विड्थ ${expWidth}" थी। चेकर ने सभी ${totalPcs} पीस जाँचे; ${selSamples.length} चुने हुए पीस में अंतर मिला: ${uniqueWidths.map((x) => `${x}"`).join(', ') || '—'}।`
+        ),
+        details
+      };
+    }
+
     return {
       hasMismatch: true,
       isMajorDiff: false,

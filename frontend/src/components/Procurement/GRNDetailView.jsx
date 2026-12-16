@@ -1293,6 +1293,7 @@ export default function GRNDetailView({
                     ? piecesArr.reduce((s, p) => s + (Number(typeof p === 'object' ? p?.length : p) || 0), 0)
                     : (Number(bale.totalLength) || 0);
                   const isQcLocked = isQcStarted || bale.qcStatus === 'Approved' || bale.qcStatus === 'OK';
+                  const isBaleApproved = bale.qcStatus === 'Approved' || bale.qcStatus === 'OK' || isQcPassedOrApproved;
 
                   return (
                     <tr key={idx}>
@@ -1303,14 +1304,16 @@ export default function GRNDetailView({
                       <td className="py-3 text-center">
                         <span
                           className={`badge rounded-pill px-2.5 py-1 fs-11 ${
-                            isQcLocked
+                            isBaleApproved
                               ? 'bg-success-subtle text-success border border-success border-opacity-25'
+                              : isQcStarted
+                              ? 'bg-warning-subtle text-warning-emphasis border border-warning border-opacity-50'
                               : isDraftGRN
                               ? 'bg-light text-secondary border'
                               : 'bg-primary-subtle text-primary border border-primary border-opacity-25'
                           }`}
                         >
-                          {bale.qcStatus || (isQcLocked ? 'QC Approved' : isDraftGRN ? 'Draft Entry' : 'Pending QC')}
+                          {bale.qcStatus || (isBaleApproved ? 'QC Approved' : isQcStarted ? 'QC In Progress' : isDraftGRN ? 'Draft Entry' : 'Pending QC')}
                         </span>
                       </td>
                       <td className="pe-4 py-3 text-end">

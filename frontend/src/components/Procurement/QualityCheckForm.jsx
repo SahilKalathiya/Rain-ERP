@@ -147,21 +147,36 @@ export default function QualityCheckForm({
 
     effectiveBales.forEach(({ b, bIdx }, mIdx) => {
       const baleLabel = `Bale ${b.baleNo || bIdx + 1}`;
-      const pcs = (b.pieces || []).map((p, pIdx) => {
-        const meters = typeof p === 'object' && p !== null ? Number(p.length) || 0 : Number(p) || 0;
-        const pieceLabel = (typeof p === 'object' && p?.pieceNo) ? p.pieceNo : `Piece ${pIdx + 1}`;
-        const uid = `B${b.baleNo || bIdx + 1}-P${pIdx + 1}`;
-        const pieceObj = {
-          uid,
-          key: `${bIdx}_${pIdx}`,
-          baleIdx: mIdx,
-          baleLabel,
-          pieceLabel,
-          meters: meters || 100
-        };
-        flatPieces.push(pieceObj);
-        return pieceObj;
-      });
+      const rawPieces = b.pieces || [];
+      const pcs = rawPieces.length > 0
+        ? rawPieces.map((p, pIdx) => {
+          const meters = typeof p === 'object' && p !== null ? Number(p.length) || 0 : Number(p) || 0;
+          const pieceLabel = (typeof p === 'object' && p?.pieceNo) ? p.pieceNo : `Piece ${pIdx + 1}`;
+          const uid = `B${b.baleNo || bIdx + 1}-P${pIdx + 1}`;
+          const pieceObj = {
+            uid,
+            key: `${bIdx}_${pIdx}`,
+            baleIdx: mIdx,
+            baleLabel,
+            pieceLabel,
+            meters
+          };
+          flatPieces.push(pieceObj);
+          return pieceObj;
+        })
+        : (() => {
+          const baleMeters = Number(b.totalMeters || b.meters || b.qty) || 100;
+          const pieceObj = {
+            uid: `B${b.baleNo || bIdx + 1}-P1`,
+            key: `${bIdx}_0`,
+            baleIdx: mIdx,
+            baleLabel,
+            pieceLabel: 'Whole Bale',
+            meters: baleMeters
+          };
+          flatPieces.push(pieceObj);
+          return [pieceObj];
+        })();
       manifest.push({ baleLabel, pieces: pcs });
     });
 
@@ -241,6 +256,11 @@ export default function QualityCheckForm({
         sampleCount: '',
         samples: [],
         allSame: null,
+        varyMode: 'all',
+        filterBale: 'ALL',
+        allPiecesFoldings: {},
+        selectiveCount: '',
+        selectiveSamples: [],
         singleValue: '',
         singleNotes: '',
         commonNotes: '',
@@ -254,6 +274,11 @@ export default function QualityCheckForm({
         sampleCount: '',
         samples: [],
         allSame: null,
+        varyMode: 'all',
+        filterBale: 'ALL',
+        allPiecesWidths: {},
+        selectiveCount: '',
+        selectiveSamples: [],
         singleValue: '',
         singleNotes: '',
         commonNotes: '',
@@ -998,9 +1023,6 @@ export default function QualityCheckForm({
                         )}
                       </p>
                     </div>
-                    <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1.5 fs-11 fw-semibold">
-                      Expected Folding: {expectedSpecs.fold}
-                    </span>
                   </div>
 
                   <div className="p-3 rounded-3 bg-light border">
@@ -1058,12 +1080,16 @@ export default function QualityCheckForm({
                       {qcState.folding.allSame === true && (
                         <div className="row g-3 pt-2 border-top">
                           <div className="col-12 col-md-4">
-                            <label className="form-label fs-12 fw-bold text-dark mb-1">
-                              {qcBi(lang, 'Enter Measured Folding *', 'मापी गई फोल्डिंग दर्ज करें *')}
+                            <label className="form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2">
+                              <span>{qcBi(lang, 'Enter Measured Folding *', 'मापी गई फोल्डिंग दर्ज करें *')}</span>
+                              <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold">
+                                Expected: {expectedSpecs.fold}
+                              </span>
                             </label>
                             <input
                               type="number"
                               step="0.5"
+                              placeholder={expectedSpecs.fold ? String(expectedSpecs.fold) : ''}
                               className="form-control form-control-sm rounded-3"
                               value={qcState.folding.singleValue}
                               onChange={(e) => updateSection('folding', { singleValue: e.target.value })}
@@ -1084,20 +1110,243 @@ export default function QualityCheckForm({
                         </div>
                       )}
 
-                      {qcState.folding.allSame === false && (
-                        <div className="pt-2 border-top">
-                          <label className="form-label fs-12 fw-bold text-dark mb-1">
-                            {qcBi(lang, 'Common Notes / Folding Variations Across Thaans (Optional)', 'सामान्य नोट्स / थानों में फोल्डिंग अंतर (वैकल्पिक)')}
-                          </label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm rounded-3"
-                            placeholder="e.g., Bales 1-5 match expected; remaining vary slightly"
-                            value={qcState.folding.allPiecesVaryNotes}
-                            onChange={(e) => updateSection('folding', { allPiecesVaryNotes: e.target.value })}
-                          />
-                        </div>
-                      )}
+                      {qcState.folding.allSame === false && (() => {
+                        const foldVaryMode = qcState.folding.varyMode || 'all';
+                        const foldFilterBale = qcState.folding.filterBale || 'ALL';
+                        const filteredFoldPieces =
+                          foldFilterBale === 'ALL'
+                            ? allPieces
+                            : allPieces.filter((p) => p.baleLabel === foldFilterBale);
+
+                        return (
+                          <div className="pt-2 border-top d-flex flex-column gap-3">
+                            <div>
+                              <div className="fs-12 fw-bold mb-2" style={{ color: '#5b47fb' }}>
+                                {qcBi(
+                                  lang,
+                                  'Choose How You Want to Record Folding Variations:',
+                                  'फोल्डिंग अंतर दर्ज करने का तरीका चुनें:'
+                                )}
+                              </div>
+                              <div className="d-flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('folding', { varyMode: 'all' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    foldVaryMode === 'all' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={foldVaryMode === 'all' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  1. All {allPieces.length} Thaans Individual Entry (Bale-wise)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('folding', { varyMode: 'selective' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    foldVaryMode === 'selective' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={foldVaryMode === 'selective' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  2. Selective Pieces Individual Entry
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('folding', { varyMode: 'note' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    foldVaryMode === 'note' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={foldVaryMode === 'note' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  3. Single Common Note for All {allPieces.length} Pieces
+                                </button>
+                              </div>
+                            </div>
+
+                            {foldVaryMode === 'all' && (
+                              <div className="d-flex flex-column gap-2">
+                                <div className="d-flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateSection('folding', { filterBale: 'ALL' })}
+                                    className={`btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${
+                                      foldFilterBale === 'ALL' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                    }`}
+                                    style={foldFilterBale === 'ALL' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                  >
+                                    All Bales ({allPieces.length})
+                                  </button>
+                                  {balesManifest.map((b) => (
+                                    <button
+                                      key={b.baleLabel}
+                                      type="button"
+                                      onClick={() => updateSection('folding', { filterBale: b.baleLabel })}
+                                      className={`btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${
+                                        foldFilterBale === b.baleLabel ? 'text-white' : 'btn-outline-secondary bg-white'
+                                      }`}
+                                      style={foldFilterBale === b.baleLabel ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                    >
+                                      {b.baleLabel}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                <div className="table-responsive border rounded-3 bg-white" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                                  <table className="table table-sm align-middle mb-0 fs-12">
+                                    <thead className="sticky-top" style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
+                                      <tr>
+                                        <th className="py-2.5 ps-3">Bale No.</th>
+                                        <th className="py-2.5">Piece No.</th>
+                                        <th className="py-2.5">Expected Folding</th>
+                                        <th className="py-2.5 pe-3">Actual Folding</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {filteredFoldPieces.map((p) => {
+                                        const enteredVal = qcState.folding.allPiecesFoldings?.[p.uid] ?? '';
+                                        return (
+                                          <tr key={p.uid}>
+                                            <td className="ps-3 py-2 fw-bold text-dark">{p.baleLabel}</td>
+                                            <td className="py-2 fw-bold" style={{ color: '#5b47fb' }}>{p.pieceLabel}</td>
+                                            <td className="py-2 text-secondary">
+                                              {expectedSpecs.fold || '—'}
+                                            </td>
+                                            <td className="pe-3 py-2">
+                                              <input
+                                                type="number"
+                                                step="0.5"
+                                                placeholder={expectedSpecs.fold ? String(expectedSpecs.fold) : 'Folding'}
+                                                className="form-control form-control-sm rounded-3 fw-semibold"
+                                                style={{ width: '95px' }}
+                                                value={enteredVal}
+                                                onChange={(e) =>
+                                                  updateSection('folding', {
+                                                    allPiecesFoldings: {
+                                                      ...(qcState.folding.allPiecesFoldings || {}),
+                                                      [p.uid]: e.target.value
+                                                    }
+                                                  })
+                                                }
+                                              />
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                <div>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(
+                                      lang,
+                                      `Common Notes for All ${allPieces.length} Pieces (Optional)`,
+                                      `सभी ${allPieces.length} पीस के लिए सामान्य नोट्स (वैकल्पिक)`
+                                    )}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm rounded-3"
+                                    placeholder="Add any common folding remarks here..."
+                                    value={qcState.folding.commonNotes}
+                                    onChange={(e) => updateSection('folding', { commonNotes: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {foldVaryMode === 'selective' && (
+                              <div className="d-flex flex-column gap-3">
+                                <div style={{ maxWidth: '280px' }}>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(lang, 'How many pieces had different folding?', 'कितने पीस की फोल्डिंग अलग थी?')}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={allPieces.length}
+                                    className="form-control form-control-sm rounded-3"
+                                    style={{ width: '140px' }}
+                                    value={qcState.folding.selectiveCount || ''}
+                                    onChange={(e) =>
+                                      updateSampleCount('folding', e.target.value, { actual: '' }, 'selectiveCount', 'selectiveSamples')
+                                    }
+                                  />
+                                </div>
+
+                                {renderSampleSelectors('folding', { actual: '' }, 'selectiveCount', 'selectiveSamples')}
+
+                                {(parseInt(qcState.folding.selectiveCount, 10) || 0) > 0 && (
+                                  <div className="border rounded-3 bg-white overflow-hidden">
+                                    {syncSampleRows(
+                                      qcState.folding.selectiveSamples,
+                                      qcState.folding.selectiveCount,
+                                      '',
+                                      '',
+                                      { actual: '' }
+                                    ).map((row, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 fs-12"
+                                      >
+                                        <div className="d-flex align-items-center gap-2 fw-bold text-dark">
+                                          <span>
+                                            #{idx + 1}: <span style={{ color: '#5b47fb' }}>{row.bale || '—'}</span> &bull; {row.piece || '—'}
+                                          </span>
+                                          <span className="badge bg-primary-subtle text-primary rounded-pill">
+                                            Expected: {expectedSpecs.fold}
+                                          </span>
+                                        </div>
+                                        <div className="d-flex align-items-center gap-2">
+                                          <label className="fw-semibold text-secondary mb-0">Actual Folding:</label>
+                                          <input
+                                            type="number"
+                                            step="0.5"
+                                            className="form-control form-control-sm rounded-3 bg-warning-subtle"
+                                            style={{ width: '95px' }}
+                                            placeholder={expectedSpecs.fold ? String(expectedSpecs.fold) : 'Folding'}
+                                            value={row.actual || ''}
+                                            onChange={(e) =>
+                                              updateSampleRow('folding', idx, { actual: e.target.value }, 'selectiveSamples')
+                                            }
+                                          />
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(lang, 'Common Notes for Folding Check (Optional)', 'फोल्डिंग जाँच के लिए सामान्य नोट्स (वैकल्पिक)')}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm rounded-3"
+                                    placeholder="Add any common folding remarks here..."
+                                    value={qcState.folding.commonNotes}
+                                    onChange={(e) => updateSection('folding', { commonNotes: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {foldVaryMode === 'note' && (
+                              <div>
+                                <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                  {qcBi(lang, 'Common Notes / Folding Variations Across Thaans (Optional)', 'सामान्य नोट्स / थानों में फोल्डिंग अंतर (वैकल्पिक)')}
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm rounded-3"
+                                  placeholder="e.g., Bales 1-5 match expected; remaining vary slightly"
+                                  value={qcState.folding.allPiecesVaryNotes}
+                                  onChange={(e) => updateSection('folding', { allPiecesVaryNotes: e.target.value })}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -1146,13 +1395,17 @@ export default function QualityCheckForm({
                       </div>
 
                       {qcState.folding.allSame === true && (
-                        <div className="pt-2 border-top" style={{ maxWidth: '260px' }}>
-                          <label className="form-label fs-12 fw-bold text-dark mb-1">
-                            {qcBi(lang, 'Enter Uniform Folding *', 'एक समान फोल्डिंग दर्ज करें *')}
+                        <div className="pt-2 border-top" style={{ maxWidth: '300px' }}>
+                          <label className="form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2">
+                            <span>{qcBi(lang, 'Enter Uniform Folding *', 'एक समान फोल्डिंग दर्ज करें *')}</span>
+                            <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold">
+                              Expected: {expectedSpecs.fold}
+                            </span>
                           </label>
                           <input
                             type="number"
                             step="0.5"
+                            placeholder={expectedSpecs.fold ? String(expectedSpecs.fold) : ''}
                             className="form-control form-control-sm rounded-3"
                             value={qcState.folding.singleValue}
                             onChange={(e) => updateSection('folding', { singleValue: e.target.value })}
@@ -1233,9 +1486,6 @@ export default function QualityCheckForm({
                         )}
                       </p>
                     </div>
-                    <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1.5 fs-11 fw-semibold">
-                      Ordered Width: {expectedSpecs.width}&quot;
-                    </span>
                   </div>
 
                   <div className="p-3 rounded-3 bg-light border">
@@ -1293,12 +1543,16 @@ export default function QualityCheckForm({
                       {qcState.width.allSame === true && (
                         <div className="row g-3 pt-2 border-top">
                           <div className="col-12 col-md-4">
-                            <label className="form-label fs-12 fw-bold text-dark mb-1">
-                              {qcBi(lang, 'Enter Measured Width (inches) *', 'मापी गई विड्थ दर्ज करें (इंच) *')}
+                            <label className="form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2">
+                              <span>{qcBi(lang, 'Enter Measured Width (inches) *', 'मापी गई विड्थ दर्ज करें (इंच) *')}</span>
+                              <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold">
+                                Ordered: {expectedSpecs.width}&quot;
+                              </span>
                             </label>
                             <input
                               type="number"
                               step="0.5"
+                              placeholder={expectedSpecs.width ? String(expectedSpecs.width) : ''}
                               className="form-control form-control-sm rounded-3"
                               value={qcState.width.singleValue}
                               onChange={(e) => updateSection('width', { singleValue: e.target.value })}
@@ -1319,20 +1573,246 @@ export default function QualityCheckForm({
                         </div>
                       )}
 
-                      {qcState.width.allSame === false && (
-                        <div className="pt-2 border-top">
-                          <label className="form-label fs-12 fw-bold text-dark mb-1">
-                            {qcBi(lang, 'Common Notes / Width Variations (Optional)', 'सामान्य नोट्स / विड्थ अंतर (वैकल्पिक)')}
-                          </label>
-                          <input
-                            type="text"
-                            className="form-control form-control-sm rounded-3"
-                            placeholder="Describe width variations..."
-                            value={qcState.width.allPiecesVaryNotes}
-                            onChange={(e) => updateSection('width', { allPiecesVaryNotes: e.target.value })}
-                          />
-                        </div>
-                      )}
+                      {qcState.width.allSame === false && (() => {
+                        const widthVaryMode = qcState.width.varyMode || 'all';
+                        const widthFilterBale = qcState.width.filterBale || 'ALL';
+                        const filteredWidthPieces =
+                          widthFilterBale === 'ALL'
+                            ? allPieces
+                            : allPieces.filter((p) => p.baleLabel === widthFilterBale);
+
+                        return (
+                          <div className="pt-2 border-top d-flex flex-column gap-3">
+                            <div>
+                              <div className="fs-12 fw-bold mb-2" style={{ color: '#5b47fb' }}>
+                                {qcBi(
+                                  lang,
+                                  'Choose How You Want to Record Width Variations:',
+                                  'विड्थ अंतर दर्ज करने का तरीका चुनें:'
+                                )}
+                              </div>
+                              <div className="d-flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('width', { varyMode: 'all' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    widthVaryMode === 'all' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={widthVaryMode === 'all' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  1. All {allPieces.length} Thaans Individual Entry (Bale-wise)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('width', { varyMode: 'selective' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    widthVaryMode === 'selective' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={widthVaryMode === 'selective' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  2. Selective Pieces Individual Entry
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateSection('width', { varyMode: 'note' })}
+                                  className={`btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${
+                                    widthVaryMode === 'note' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                  }`}
+                                  style={widthVaryMode === 'note' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                >
+                                  3. Single Common Note for All {allPieces.length} Pieces
+                                </button>
+                              </div>
+                            </div>
+
+                            {widthVaryMode === 'all' && (
+                              <div className="d-flex flex-column gap-2">
+                                <div className="d-flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateSection('width', { filterBale: 'ALL' })}
+                                    className={`btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${
+                                      widthFilterBale === 'ALL' ? 'text-white' : 'btn-outline-secondary bg-white'
+                                    }`}
+                                    style={widthFilterBale === 'ALL' ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                  >
+                                    All Bales ({allPieces.length})
+                                  </button>
+                                  {balesManifest.map((b) => (
+                                    <button
+                                      key={b.baleLabel}
+                                      type="button"
+                                      onClick={() => updateSection('width', { filterBale: b.baleLabel })}
+                                      className={`btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${
+                                        widthFilterBale === b.baleLabel ? 'text-white' : 'btn-outline-secondary bg-white'
+                                      }`}
+                                      style={widthFilterBale === b.baleLabel ? { backgroundColor: '#5b47fb', borderColor: '#5b47fb' } : undefined}
+                                    >
+                                      {b.baleLabel}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                <div className="table-responsive border rounded-3 bg-white" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                                  <table className="table table-sm align-middle mb-0 fs-12">
+                                    <thead className="sticky-top" style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
+                                      <tr>
+                                        <th className="py-2.5 ps-3">Bale No.</th>
+                                        <th className="py-2.5">Piece No.</th>
+                                        <th className="py-2.5">Ordered Width</th>
+                                        <th className="py-2.5 pe-3">Actual Width (inches)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {filteredWidthPieces.map((p) => {
+                                        const enteredVal = qcState.width.allPiecesWidths?.[p.uid] ?? '';
+                                        return (
+                                          <tr key={p.uid}>
+                                            <td className="ps-3 py-2 fw-bold text-dark">{p.baleLabel}</td>
+                                            <td className="py-2 fw-bold" style={{ color: '#5b47fb' }}>{p.pieceLabel}</td>
+                                            <td className="py-2 text-secondary">
+                                              {expectedSpecs.width ? `${expectedSpecs.width}"` : '—'}
+                                            </td>
+                                            <td className="pe-3 py-2">
+                                              <div className="d-flex align-items-center gap-1.5">
+                                                <input
+                                                  type="number"
+                                                  step="0.5"
+                                                  placeholder={expectedSpecs.width ? String(expectedSpecs.width) : 'Width'}
+                                                  className="form-control form-control-sm rounded-3 fw-semibold"
+                                                  style={{ width: '95px' }}
+                                                  value={enteredVal}
+                                                  onChange={(e) =>
+                                                    updateSection('width', {
+                                                      allPiecesWidths: {
+                                                        ...(qcState.width.allPiecesWidths || {}),
+                                                        [p.uid]: e.target.value
+                                                      }
+                                                    })
+                                                  }
+                                                />
+                                                <span className="text-secondary fw-semibold">&quot;</span>
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+
+                                <div>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(
+                                      lang,
+                                      `Common Notes for All ${allPieces.length} Pieces (Optional)`,
+                                      `सभी ${allPieces.length} पीस के लिए सामान्य नोट्स (वैकल्पिक)`
+                                    )}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm rounded-3"
+                                    placeholder="Add any common width remarks here..."
+                                    value={qcState.width.commonNotes}
+                                    onChange={(e) => updateSection('width', { commonNotes: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {widthVaryMode === 'selective' && (
+                              <div className="d-flex flex-column gap-3">
+                                <div style={{ maxWidth: '280px' }}>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(lang, 'How many pieces had different width?', 'कितने पीस की विड्थ अलग थी?')}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={allPieces.length}
+                                    className="form-control form-control-sm rounded-3"
+                                    style={{ width: '140px' }}
+                                    value={qcState.width.selectiveCount || ''}
+                                    onChange={(e) =>
+                                      updateSampleCount('width', e.target.value, { actual: '' }, 'selectiveCount', 'selectiveSamples')
+                                    }
+                                  />
+                                </div>
+
+                                {renderSampleSelectors('width', { actual: '' }, 'selectiveCount', 'selectiveSamples')}
+
+                                {(parseInt(qcState.width.selectiveCount, 10) || 0) > 0 && (
+                                  <div className="border rounded-3 bg-white overflow-hidden">
+                                    {syncSampleRows(
+                                      qcState.width.selectiveSamples,
+                                      qcState.width.selectiveCount,
+                                      '',
+                                      '',
+                                      { actual: '' }
+                                    ).map((row, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 fs-12"
+                                      >
+                                        <div className="d-flex align-items-center gap-2 fw-bold text-dark">
+                                          <span>
+                                            #{idx + 1}: <span style={{ color: '#5b47fb' }}>{row.bale || '—'}</span> &bull; {row.piece || '—'}
+                                          </span>
+                                          <span className="badge bg-primary-subtle text-primary rounded-pill">
+                                            Ordered: {expectedSpecs.width}&quot;
+                                          </span>
+                                        </div>
+                                        <div className="d-flex align-items-center gap-2">
+                                          <label className="fw-semibold text-secondary mb-0">Actual Width (&quot;):</label>
+                                          <input
+                                            type="number"
+                                            step="0.5"
+                                            className="form-control form-control-sm rounded-3 bg-warning-subtle"
+                                            style={{ width: '95px' }}
+                                            placeholder={expectedSpecs.width ? String(expectedSpecs.width) : 'Width'}
+                                            value={row.actual || ''}
+                                            onChange={(e) =>
+                                              updateSampleRow('width', idx, { actual: e.target.value }, 'selectiveSamples')
+                                            }
+                                          />
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div>
+                                  <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                    {qcBi(lang, 'Common Notes for Width Check (Optional)', 'विड्थ जाँच के लिए सामान्य नोट्स (वैकल्पिक)')}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    className="form-control form-control-sm rounded-3"
+                                    placeholder="Add any common width remarks here..."
+                                    value={qcState.width.commonNotes}
+                                    onChange={(e) => updateSection('width', { commonNotes: e.target.value })}
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {widthVaryMode === 'note' && (
+                              <div>
+                                <label className="form-label fs-12 fw-bold text-dark mb-1">
+                                  {qcBi(lang, 'Common Notes / Width Variations (Optional)', 'सामान्य नोट्स / विड्थ अंतर (वैकल्पिक)')}
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm rounded-3"
+                                  placeholder="Describe width variations..."
+                                  value={qcState.width.allPiecesVaryNotes}
+                                  onChange={(e) => updateSection('width', { allPiecesVaryNotes: e.target.value })}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -1381,13 +1861,17 @@ export default function QualityCheckForm({
                       </div>
 
                       {qcState.width.allSame === true && (
-                        <div className="pt-2 border-top" style={{ maxWidth: '260px' }}>
-                          <label className="form-label fs-12 fw-bold text-dark mb-1">
-                            {qcBi(lang, 'Enter Uniform Width (inches) *', 'एक समान विड्थ दर्ज करें (इंच) *')}
+                        <div className="pt-2 border-top" style={{ maxWidth: '320px' }}>
+                          <label className="form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2">
+                            <span>{qcBi(lang, 'Enter Uniform Width (inches) *', 'एक समान विड्थ दर्ज करें (इंच) *')}</span>
+                            <span className="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold">
+                              Ordered: {expectedSpecs.width}&quot;
+                            </span>
                           </label>
                           <input
                             type="number"
                             step="0.5"
+                            placeholder={expectedSpecs.width ? String(expectedSpecs.width) : ''}
                             className="form-control form-control-sm rounded-3"
                             value={qcState.width.singleValue}
                             onChange={(e) => updateSection('width', { singleValue: e.target.value })}

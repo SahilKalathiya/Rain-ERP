@@ -27283,7 +27283,7 @@
     saveOldFabricStock: (entry) => request("/cutting/old-stock", { method: "POST", body: JSON.stringify(entry) })
   };
 
-  // frontend/src/components/Common/ManageableSelect.jsx
+  // frontend/src/components/common/ManageableSelect.jsx
   var import_react8 = __toESM(require_react());
   var import_react_dom = __toESM(require_react_dom());
   function loadManageableOptions(storageKey, defaultOptions = []) {
@@ -41954,12 +41954,13 @@
       const pcsCount = piecesArr.length > 0 ? piecesArr.length : Number(bale.piecesCount) || 0;
       const bMeters = piecesArr.length > 0 ? piecesArr.reduce((s, p) => s + (Number(typeof p === "object" ? p?.length : p) || 0), 0) : Number(bale.totalLength) || 0;
       const isQcLocked = isQcStarted || bale.qcStatus === "Approved" || bale.qcStatus === "OK";
+      const isBaleApproved = bale.qcStatus === "Approved" || bale.qcStatus === "OK" || isQcPassedOrApproved;
       return /* @__PURE__ */ import_react27.default.createElement("tr", { key: idx }, /* @__PURE__ */ import_react27.default.createElement("td", { className: "ps-4 py-3 fw-bold text-dark" }, bNo), /* @__PURE__ */ import_react27.default.createElement("td", { className: "py-3 text-secondary" }, fabricLabel), /* @__PURE__ */ import_react27.default.createElement("td", { className: "py-3 text-center" }, pcsCount), /* @__PURE__ */ import_react27.default.createElement("td", { className: "py-3 text-end fw-semibold text-dark" }, Number(bMeters).toFixed(1), "m"), /* @__PURE__ */ import_react27.default.createElement("td", { className: "py-3 text-center" }, /* @__PURE__ */ import_react27.default.createElement(
         "span",
         {
-          className: `badge rounded-pill px-2.5 py-1 fs-11 ${isQcLocked ? "bg-success-subtle text-success border border-success border-opacity-25" : isDraftGRN ? "bg-light text-secondary border" : "bg-primary-subtle text-primary border border-primary border-opacity-25"}`
+          className: `badge rounded-pill px-2.5 py-1 fs-11 ${isBaleApproved ? "bg-success-subtle text-success border border-success border-opacity-25" : isQcStarted ? "bg-warning-subtle text-warning-emphasis border border-warning border-opacity-50" : isDraftGRN ? "bg-light text-secondary border" : "bg-primary-subtle text-primary border border-primary border-opacity-25"}`
         },
-        bale.qcStatus || (isQcLocked ? "QC Approved" : isDraftGRN ? "Draft Entry" : "Pending QC")
+        bale.qcStatus || (isBaleApproved ? "QC Approved" : isQcStarted ? "QC In Progress" : isDraftGRN ? "Draft Entry" : "Pending QC")
       )), /* @__PURE__ */ import_react27.default.createElement("td", { className: "pe-4 py-3 text-end" }, /* @__PURE__ */ import_react27.default.createElement(
         "span",
         {
@@ -42709,6 +42710,60 @@
           details: f.singleNotes ? [`Note: ${f.singleNotes}`] : []
         };
       }
+      const varyMode = f.varyMode || "all";
+      if (varyMode === "all" && f.allPiecesFoldings && Object.keys(f.allPiecesFoldings).length > 0) {
+        const nums2 = [];
+        let hasDiff = false;
+        const details2 = [];
+        (ctx.allPieces || []).forEach((p) => {
+          const raw = f.allPiecesFoldings[p.uid];
+          const act = parseFloat(raw);
+          if (!isNaN(act)) {
+            nums2.push(act);
+            if (Math.abs(act - expFold) > 0.01) hasDiff = true;
+            details2.push(`${p.baleLabel} \u2022 ${p.pieceLabel}: Expected ${expFold} \u2192 Received ${act}`);
+          }
+        });
+        if (f.commonNotes) details2.push(`Common Note: ${f.commonNotes}`);
+        const uniqueFoldings2 = [...new Set(nums2)];
+        return {
+          hasMismatch: hasDiff || nums2.length === 0,
+          observedFoldings: uniqueFoldings2.length > 0 ? uniqueFoldings2 : [expFold],
+          checkedCount: totalPcs,
+          narrative: qcBi(
+            lang,
+            `Expected folding was ${expFold}. Checker inspected all ${totalPcs} piece(s) and recorded foldings: ${uniqueFoldings2.join(", ") || "mixed"}.`,
+            `\u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 ${expFold} \u0925\u0940\u0964 \u091A\u0947\u0915\u0930 \u0928\u0947 \u0938\u092D\u0940 ${totalPcs} \u092A\u0940\u0938 \u091C\u093E\u0901\u091A\u0947 \u0914\u0930 \u092F\u0947 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0926\u0930\u094D\u091C \u0915\u0940\u0902: ${uniqueFoldings2.join(", ") || "\u0905\u0932\u0917-\u0905\u0932\u0917"}\u0964`
+          ),
+          details: details2
+        };
+      }
+      if (varyMode === "selective") {
+        const selSamples = (f.selectiveSamples || []).slice(0, parseInt(f.selectiveCount, 10) || 0);
+        const nums2 = [];
+        let hasDiff = false;
+        const details2 = selSamples.map((r) => {
+          const act = parseFloat(r.actual);
+          if (!isNaN(act)) {
+            nums2.push(act);
+            if (Math.abs(act - expFold) > 0.01) hasDiff = true;
+          }
+          return `${r.bale || "\u2014"} \u2022 ${r.piece || "\u2014"}: Expected ${expFold} \u2192 Received ${r.actual || "\u2014"}`;
+        });
+        if (f.commonNotes) details2.push(`Common Note: ${f.commonNotes}`);
+        const uniqueFoldings2 = [...new Set(nums2)];
+        return {
+          hasMismatch: hasDiff || selSamples.length === 0,
+          observedFoldings: uniqueFoldings2.length > 0 ? uniqueFoldings2 : [expFold],
+          checkedCount: totalPcs,
+          narrative: qcBi(
+            lang,
+            `Expected folding was ${expFold}. Checker inspected all ${totalPcs} piece(s); ${selSamples.length} selective piece(s) varied: ${uniqueFoldings2.join(", ") || "\u2014"}.`,
+            `\u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 ${expFold} \u0925\u0940\u0964 \u091A\u0947\u0915\u0930 \u0928\u0947 \u0938\u092D\u0940 ${totalPcs} \u092A\u0940\u0938 \u091C\u093E\u0901\u091A\u0947; ${selSamples.length} \u091A\u0941\u0928\u0947 \u0939\u0941\u090F \u092A\u0940\u0938 \u092E\u0947\u0902 \u0905\u0902\u0924\u0930 \u092E\u093F\u0932\u093E: ${uniqueFoldings2.join(", ") || "\u2014"}\u0964`
+          ),
+          details: details2
+        };
+      }
       return {
         hasMismatch: true,
         observedFoldings: [expFold],
@@ -42795,6 +42850,62 @@
             `\u0911\u0930\u094D\u0921\u0930 \u0935\u093F\u0921\u094D\u0925 ${expWidth}" \u0925\u0940\u0964 \u091A\u0947\u0915\u0930 \u0928\u0947 \u0938\u092D\u0940 ${totalPcs} \u092A\u0940\u0938 \u092E\u093E\u092A\u0947 \u0914\u0930 \u090F\u0915 \u0938\u092E\u093E\u0928 \u0935\u093F\u0921\u094D\u0925 ${isNaN(val) ? "\u2014" : val}" \u092A\u093E\u0908\u0964`
           ),
           details: w.singleNotes ? [`Note: ${w.singleNotes}`] : []
+        };
+      }
+      const varyMode = w.varyMode || "all";
+      if (varyMode === "all" && w.allPiecesWidths && Object.keys(w.allPiecesWidths).length > 0) {
+        const nums2 = [];
+        let maxDiff2 = 0;
+        const details2 = [];
+        (ctx.allPieces || []).forEach((p) => {
+          const raw = w.allPiecesWidths[p.uid];
+          const act = parseFloat(raw);
+          if (!isNaN(act)) {
+            nums2.push(act);
+            maxDiff2 = Math.max(maxDiff2, Math.abs(act - expWidth));
+            details2.push(`${p.baleLabel} \u2022 ${p.pieceLabel}: Ordered ${expWidth}" \u2192 Received ${act}"`);
+          }
+        });
+        if (w.commonNotes) details2.push(`Common Note: ${w.commonNotes}`);
+        const uniqueWidths2 = [...new Set(nums2)];
+        return {
+          hasMismatch: maxDiff2 > 0.01 || nums2.length === 0,
+          isMajorDiff: maxDiff2 >= 6,
+          observedWidths: uniqueWidths2.length > 0 ? uniqueWidths2 : [expWidth],
+          checkedCount: totalPcs,
+          narrative: qcBi(
+            lang,
+            `Ordered width was ${expWidth}". Checker inspected all ${totalPcs} piece(s) and recorded widths: ${uniqueWidths2.map((x) => `${x}"`).join(", ") || "mixed"}.`,
+            `\u0911\u0930\u094D\u0921\u0930 \u0935\u093F\u0921\u094D\u0925 ${expWidth}" \u0925\u0940\u0964 \u091A\u0947\u0915\u0930 \u0928\u0947 \u0938\u092D\u0940 ${totalPcs} \u092A\u0940\u0938 \u091C\u093E\u0901\u091A\u0947 \u0914\u0930 \u092F\u0947 \u0935\u093F\u0921\u094D\u0925 \u0926\u0930\u094D\u091C \u0915\u0940\u0902: ${uniqueWidths2.map((x) => `${x}"`).join(", ") || "\u0905\u0932\u0917-\u0905\u0932\u0917"}\u0964`
+          ),
+          details: details2
+        };
+      }
+      if (varyMode === "selective") {
+        const selSamples = (w.selectiveSamples || []).slice(0, parseInt(w.selectiveCount, 10) || 0);
+        const nums2 = [];
+        let maxDiff2 = 0;
+        const details2 = selSamples.map((r) => {
+          const act = parseFloat(r.actual);
+          if (!isNaN(act)) {
+            nums2.push(act);
+            maxDiff2 = Math.max(maxDiff2, Math.abs(act - expWidth));
+          }
+          return `${r.bale || "\u2014"} \u2022 ${r.piece || "\u2014"}: Ordered ${expWidth}" \u2192 Received ${r.actual || "\u2014"}"`;
+        });
+        if (w.commonNotes) details2.push(`Common Note: ${w.commonNotes}`);
+        const uniqueWidths2 = [...new Set(nums2)];
+        return {
+          hasMismatch: maxDiff2 > 0.01 || selSamples.length === 0,
+          isMajorDiff: maxDiff2 >= 6,
+          observedWidths: uniqueWidths2.length > 0 ? uniqueWidths2 : [expWidth],
+          checkedCount: totalPcs,
+          narrative: qcBi(
+            lang,
+            `Ordered width was ${expWidth}". Checker inspected all ${totalPcs} piece(s); ${selSamples.length} selective piece(s) varied: ${uniqueWidths2.map((x) => `${x}"`).join(", ") || "\u2014"}.`,
+            `\u0911\u0930\u094D\u0921\u0930 \u0935\u093F\u0921\u094D\u0925 ${expWidth}" \u0925\u0940\u0964 \u091A\u0947\u0915\u0930 \u0928\u0947 \u0938\u092D\u0940 ${totalPcs} \u092A\u0940\u0938 \u091C\u093E\u0901\u091A\u0947; ${selSamples.length} \u091A\u0941\u0928\u0947 \u0939\u0941\u090F \u092A\u0940\u0938 \u092E\u0947\u0902 \u0905\u0902\u0924\u0930 \u092E\u093F\u0932\u093E: ${uniqueWidths2.map((x) => `${x}"`).join(", ") || "\u2014"}\u0964`
+          ),
+          details: details2
         };
       }
       return {
@@ -43702,7 +43813,8 @@
       const flatPieces = [];
       effectiveBales.forEach(({ b, bIdx }, mIdx) => {
         const baleLabel = `Bale ${b.baleNo || bIdx + 1}`;
-        const pcs = (b.pieces || []).map((p, pIdx) => {
+        const rawPieces = b.pieces || [];
+        const pcs = rawPieces.length > 0 ? rawPieces.map((p, pIdx) => {
           const meters = typeof p === "object" && p !== null ? Number(p.length) || 0 : Number(p) || 0;
           const pieceLabel = typeof p === "object" && p?.pieceNo ? p.pieceNo : `Piece ${pIdx + 1}`;
           const uid = `B${b.baleNo || bIdx + 1}-P${pIdx + 1}`;
@@ -43712,11 +43824,23 @@
             baleIdx: mIdx,
             baleLabel,
             pieceLabel,
-            meters: meters || 100
+            meters
           };
           flatPieces.push(pieceObj);
           return pieceObj;
-        });
+        }) : (() => {
+          const baleMeters = Number(b.totalMeters || b.meters || b.qty) || 100;
+          const pieceObj = {
+            uid: `B${b.baleNo || bIdx + 1}-P1`,
+            key: `${bIdx}_0`,
+            baleIdx: mIdx,
+            baleLabel,
+            pieceLabel: "Whole Bale",
+            meters: baleMeters
+          };
+          flatPieces.push(pieceObj);
+          return [pieceObj];
+        })();
         manifest.push({ baleLabel, pieces: pcs });
       });
       if (flatPieces.length === 0) {
@@ -43782,6 +43906,11 @@
           sampleCount: "",
           samples: [],
           allSame: null,
+          varyMode: "all",
+          filterBale: "ALL",
+          allPiecesFoldings: {},
+          selectiveCount: "",
+          selectiveSamples: [],
           singleValue: "",
           singleNotes: "",
           commonNotes: "",
@@ -43795,6 +43924,11 @@
           sampleCount: "",
           samples: [],
           allSame: null,
+          varyMode: "all",
+          filterBale: "ALL",
+          allPiecesWidths: {},
+          selectiveCount: "",
+          selectiveSamples: [],
           singleValue: "",
           singleNotes: "",
           commonNotes: "",
@@ -44372,7 +44506,7 @@
       lang,
       `Verify whether thaan folding matches expected GRN folding (${expectedSpecs.fold}).`,
       `\u091C\u093E\u0901\u091A\u0947\u0902 \u0915\u093F \u0925\u093E\u0928 \u0915\u0940 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 GRN \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 (${expectedSpecs.fold}) \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0924\u0940 \u0939\u0948 \u092F\u093E \u0928\u0939\u0940\u0902\u0964`
-    ))), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1.5 fs-11 fw-semibold" }, "Expected Folding: ", expectedSpecs.fold)), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fw-semibold fs-13 text-dark" }, qcBi(lang, "Q1. Would you like to check Folding measurement?", "\u092A\u094D\u0930\u0936\u094D\u0928 1. \u0915\u094D\u092F\u093E \u0906\u092A \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u091A\u0947\u0915 \u0915\u0930\u0928\u093E \u091A\u093E\u0939\u0947\u0902\u0917\u0947?")), renderYesNo(
+    )))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fw-semibold fs-13 text-dark" }, qcBi(lang, "Q1. Would you like to check Folding measurement?", "\u092A\u094D\u0930\u0936\u094D\u0928 1. \u0915\u094D\u092F\u093E \u0906\u092A \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u091A\u0947\u0915 \u0915\u0930\u0928\u093E \u091A\u093E\u0939\u0947\u0902\u0917\u0947?")), renderYesNo(
       qcState.folding.wantToCheck,
       () => updateSection("folding", { wantToCheck: true }),
       () => updateSection("folding", { wantToCheck: false })
@@ -44393,11 +44527,12 @@
       qcState.folding.allSame,
       () => updateSection("folding", { allSame: true }),
       () => updateSection("folding", { allSame: false })
-    )), qcState.folding.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3 pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Enter Measured Folding *", "\u092E\u093E\u092A\u0940 \u0917\u0908 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 *")), /* @__PURE__ */ import_react30.default.createElement(
+    )), qcState.folding.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3 pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement("span", null, qcBi(lang, "Enter Measured Folding *", "\u092E\u093E\u092A\u0940 \u0917\u0908 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 *")), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold" }, "Expected: ", expectedSpecs.fold)), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
         step: "0.5",
+        placeholder: expectedSpecs.fold ? String(expectedSpecs.fold) : "",
         className: "form-control form-control-sm rounded-3",
         value: qcState.folding.singleValue,
         onChange: (e) => updateSection("folding", { singleValue: e.target.value })
@@ -44411,16 +44546,154 @@
         value: qcState.folding.singleNotes,
         onChange: (e) => updateSection("folding", { singleNotes: e.target.value })
       }
-    ))), qcState.folding.allSame === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes / Folding Variations Across Thaans (Optional)", "\u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 / \u0925\u093E\u0928\u094B\u0902 \u092E\u0947\u0902 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0905\u0902\u0924\u0930 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
-      "input",
-      {
-        type: "text",
-        className: "form-control form-control-sm rounded-3",
-        placeholder: "e.g., Bales 1-5 match expected; remaining vary slightly",
-        value: qcState.folding.allPiecesVaryNotes,
-        onChange: (e) => updateSection("folding", { allPiecesVaryNotes: e.target.value })
-      }
-    ))), qcState.folding.wantToCheck === true && qcState.folding.checkedAllPieces === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces did you check?", "\u0906\u092A\u0928\u0947 \u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u091A\u0947\u0915 \u0915\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
+    ))), qcState.folding.allSame === false && (() => {
+      const foldVaryMode = qcState.folding.varyMode || "all";
+      const foldFilterBale = qcState.folding.filterBale || "ALL";
+      const filteredFoldPieces = foldFilterBale === "ALL" ? allPieces : allPieces.filter((p) => p.baleLabel === foldFilterBale);
+      return /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fs-12 fw-bold mb-2", style: { color: "#5b47fb" } }, qcBi(
+        lang,
+        "Choose How You Want to Record Folding Variations:",
+        "\u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0905\u0902\u0924\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0928\u0947 \u0915\u093E \u0924\u0930\u0940\u0915\u093E \u091A\u0941\u0928\u0947\u0902:"
+      )), /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("folding", { varyMode: "all" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${foldVaryMode === "all" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: foldVaryMode === "all" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "1. All ",
+        allPieces.length,
+        " Thaans Individual Entry (Bale-wise)"
+      ), /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("folding", { varyMode: "selective" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${foldVaryMode === "selective" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: foldVaryMode === "selective" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "2. Selective Pieces Individual Entry"
+      ), /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("folding", { varyMode: "note" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${foldVaryMode === "note" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: foldVaryMode === "note" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "3. Single Common Note for All ",
+        allPieces.length,
+        " Pieces"
+      ))), foldVaryMode === "all" && /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-column gap-2" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-wrap gap-1.5" }, /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("folding", { filterBale: "ALL" }),
+          className: `btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${foldFilterBale === "ALL" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: foldFilterBale === "ALL" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "All Bales (",
+        allPieces.length,
+        ")"
+      ), balesManifest.map((b) => /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          key: b.baleLabel,
+          type: "button",
+          onClick: () => updateSection("folding", { filterBale: b.baleLabel }),
+          className: `btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${foldFilterBale === b.baleLabel ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: foldFilterBale === b.baleLabel ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        b.baleLabel
+      ))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "table-responsive border rounded-3 bg-white", style: { maxHeight: "340px", overflowY: "auto" } }, /* @__PURE__ */ import_react30.default.createElement("table", { className: "table table-sm align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react30.default.createElement("thead", { className: "sticky-top", style: { backgroundColor: "#0f172a", color: "#ffffff" } }, /* @__PURE__ */ import_react30.default.createElement("tr", null, /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5 ps-3" }, "Bale No."), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5" }, "Piece No."), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5" }, "Expected Folding"), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5 pe-3" }, "Actual Folding"))), /* @__PURE__ */ import_react30.default.createElement("tbody", null, filteredFoldPieces.map((p) => {
+        const enteredVal = qcState.folding.allPiecesFoldings?.[p.uid] ?? "";
+        return /* @__PURE__ */ import_react30.default.createElement("tr", { key: p.uid }, /* @__PURE__ */ import_react30.default.createElement("td", { className: "ps-3 py-2 fw-bold text-dark" }, p.baleLabel), /* @__PURE__ */ import_react30.default.createElement("td", { className: "py-2 fw-bold", style: { color: "#5b47fb" } }, p.pieceLabel), /* @__PURE__ */ import_react30.default.createElement("td", { className: "py-2 text-secondary" }, expectedSpecs.fold || "\u2014"), /* @__PURE__ */ import_react30.default.createElement("td", { className: "pe-3 py-2" }, /* @__PURE__ */ import_react30.default.createElement(
+          "input",
+          {
+            type: "number",
+            step: "0.5",
+            placeholder: expectedSpecs.fold ? String(expectedSpecs.fold) : "Folding",
+            className: "form-control form-control-sm rounded-3 fw-semibold",
+            style: { width: "95px" },
+            value: enteredVal,
+            onChange: (e) => updateSection("folding", {
+              allPiecesFoldings: {
+                ...qcState.folding.allPiecesFoldings || {},
+                [p.uid]: e.target.value
+              }
+            })
+          }
+        )));
+      })))), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(
+        lang,
+        `Common Notes for All ${allPieces.length} Pieces (Optional)`,
+        `\u0938\u092D\u0940 ${allPieces.length} \u092A\u0940\u0938 \u0915\u0947 \u0932\u093F\u090F \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)`
+      )), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "Add any common folding remarks here...",
+          value: qcState.folding.commonNotes,
+          onChange: (e) => updateSection("folding", { commonNotes: e.target.value })
+        }
+      ))), foldVaryMode === "selective" && /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { style: { maxWidth: "280px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces had different folding?", "\u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0905\u0932\u0917 \u0925\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "number",
+          min: "1",
+          max: allPieces.length,
+          className: "form-control form-control-sm rounded-3",
+          style: { width: "140px" },
+          value: qcState.folding.selectiveCount || "",
+          onChange: (e) => updateSampleCount("folding", e.target.value, { actual: "" }, "selectiveCount", "selectiveSamples")
+        }
+      )), renderSampleSelectors("folding", { actual: "" }, "selectiveCount", "selectiveSamples"), (parseInt(qcState.folding.selectiveCount, 10) || 0) > 0 && /* @__PURE__ */ import_react30.default.createElement("div", { className: "border rounded-3 bg-white overflow-hidden" }, syncSampleRows(
+        qcState.folding.selectiveSamples,
+        qcState.folding.selectiveCount,
+        "",
+        "",
+        { actual: "" }
+      ).map((row, idx) => /* @__PURE__ */ import_react30.default.createElement(
+        "div",
+        {
+          key: idx,
+          className: "px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 fs-12"
+        },
+        /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex align-items-center gap-2 fw-bold text-dark" }, /* @__PURE__ */ import_react30.default.createElement("span", null, "#", idx + 1, ": ", /* @__PURE__ */ import_react30.default.createElement("span", { style: { color: "#5b47fb" } }, row.bale || "\u2014"), " \u2022 ", row.piece || "\u2014"), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary rounded-pill" }, "Expected: ", expectedSpecs.fold)),
+        /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "fw-semibold text-secondary mb-0" }, "Actual Folding:"), /* @__PURE__ */ import_react30.default.createElement(
+          "input",
+          {
+            type: "number",
+            step: "0.5",
+            className: "form-control form-control-sm rounded-3 bg-warning-subtle",
+            style: { width: "95px" },
+            placeholder: expectedSpecs.fold ? String(expectedSpecs.fold) : "Folding",
+            value: row.actual || "",
+            onChange: (e) => updateSampleRow("folding", idx, { actual: e.target.value }, "selectiveSamples")
+          }
+        ))
+      ))), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes for Folding Check (Optional)", "\u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u091C\u093E\u0901\u091A \u0915\u0947 \u0932\u093F\u090F \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "Add any common folding remarks here...",
+          value: qcState.folding.commonNotes,
+          onChange: (e) => updateSection("folding", { commonNotes: e.target.value })
+        }
+      ))), foldVaryMode === "note" && /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes / Folding Variations Across Thaans (Optional)", "\u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 / \u0925\u093E\u0928\u094B\u0902 \u092E\u0947\u0902 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0905\u0902\u0924\u0930 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "e.g., Bales 1-5 match expected; remaining vary slightly",
+          value: qcState.folding.allPiecesVaryNotes,
+          onChange: (e) => updateSection("folding", { allPiecesVaryNotes: e.target.value })
+        }
+      )));
+    })()), qcState.folding.wantToCheck === true && qcState.folding.checkedAllPieces === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces did you check?", "\u0906\u092A\u0928\u0947 \u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u091A\u0947\u0915 \u0915\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
@@ -44444,11 +44717,12 @@
       qcState.folding.allSame,
       () => updateSection("folding", { allSame: true }),
       () => updateSection("folding", { allSame: false })
-    )), qcState.folding.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top", style: { maxWidth: "260px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Enter Uniform Folding *", "\u090F\u0915 \u0938\u092E\u093E\u0928 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 *")), /* @__PURE__ */ import_react30.default.createElement(
+    )), qcState.folding.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top", style: { maxWidth: "300px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement("span", null, qcBi(lang, "Enter Uniform Folding *", "\u090F\u0915 \u0938\u092E\u093E\u0928 \u092B\u094B\u0932\u094D\u0921\u093F\u0902\u0917 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 *")), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold" }, "Expected: ", expectedSpecs.fold)), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
         step: "0.5",
+        placeholder: expectedSpecs.fold ? String(expectedSpecs.fold) : "",
         className: "form-control form-control-sm rounded-3",
         value: qcState.folding.singleValue,
         onChange: (e) => updateSection("folding", { singleValue: e.target.value })
@@ -44489,7 +44763,7 @@
       lang,
       `Measure fabric width (panna) in inches against PO spec (${expectedSpecs.width}").`,
       `PO \u0938\u094D\u092A\u0947\u0915 (${expectedSpecs.width}") \u0915\u0947 \u0905\u0928\u0941\u0938\u093E\u0930 \u092B\u0948\u092C\u094D\u0930\u093F\u0915 \u0935\u093F\u0921\u094D\u0925 (\u092A\u0928\u094D\u0928\u093E) \u0907\u0902\u091A \u092E\u0947\u0902 \u092E\u093E\u092A\u0947\u0902\u0964`
-    ))), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1.5 fs-11 fw-semibold" }, "Ordered Width: ", expectedSpecs.width, '"')), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fw-semibold fs-13 text-dark" }, qcBi(lang, "Q1. Would you like to check Fabric Width?", "\u092A\u094D\u0930\u0936\u094D\u0928 1. \u0915\u094D\u092F\u093E \u0906\u092A \u092B\u0948\u092C\u094D\u0930\u093F\u0915 \u0935\u093F\u0921\u094D\u0925 \u091A\u0947\u0915 \u0915\u0930\u0928\u093E \u091A\u093E\u0939\u0947\u0902\u0917\u0947?")), renderYesNo(
+    )))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fw-semibold fs-13 text-dark" }, qcBi(lang, "Q1. Would you like to check Fabric Width?", "\u092A\u094D\u0930\u0936\u094D\u0928 1. \u0915\u094D\u092F\u093E \u0906\u092A \u092B\u0948\u092C\u094D\u0930\u093F\u0915 \u0935\u093F\u0921\u094D\u0925 \u091A\u0947\u0915 \u0915\u0930\u0928\u093E \u091A\u093E\u0939\u0947\u0902\u0917\u0947?")), renderYesNo(
       qcState.width.wantToCheck,
       () => updateSection("width", { wantToCheck: true }),
       () => updateSection("width", { wantToCheck: false })
@@ -44510,11 +44784,12 @@
       qcState.width.allSame,
       () => updateSection("width", { allSame: true }),
       () => updateSection("width", { allSame: false })
-    )), qcState.width.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3 pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Enter Measured Width (inches) *", "\u092E\u093E\u092A\u0940 \u0917\u0908 \u0935\u093F\u0921\u094D\u0925 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0907\u0902\u091A) *")), /* @__PURE__ */ import_react30.default.createElement(
+    )), qcState.width.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3 pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement("span", null, qcBi(lang, "Enter Measured Width (inches) *", "\u092E\u093E\u092A\u0940 \u0917\u0908 \u0935\u093F\u0921\u094D\u0925 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0907\u0902\u091A) *")), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold" }, "Ordered: ", expectedSpecs.width, '"')), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
         step: "0.5",
+        placeholder: expectedSpecs.width ? String(expectedSpecs.width) : "",
         className: "form-control form-control-sm rounded-3",
         value: qcState.width.singleValue,
         onChange: (e) => updateSection("width", { singleValue: e.target.value })
@@ -44528,16 +44803,154 @@
         value: qcState.width.singleNotes,
         onChange: (e) => updateSection("width", { singleNotes: e.target.value })
       }
-    ))), qcState.width.allSame === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes / Width Variations (Optional)", "\u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 / \u0935\u093F\u0921\u094D\u0925 \u0905\u0902\u0924\u0930 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
-      "input",
-      {
-        type: "text",
-        className: "form-control form-control-sm rounded-3",
-        placeholder: "Describe width variations...",
-        value: qcState.width.allPiecesVaryNotes,
-        onChange: (e) => updateSection("width", { allPiecesVaryNotes: e.target.value })
-      }
-    ))), qcState.width.wantToCheck === true && qcState.width.checkedAllPieces === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces did you check?", "\u0906\u092A\u0928\u0947 \u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u0935\u093F\u0921\u094D\u0925 \u091A\u0947\u0915 \u0915\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
+    ))), qcState.width.allSame === false && (() => {
+      const widthVaryMode = qcState.width.varyMode || "all";
+      const widthFilterBale = qcState.width.filterBale || "ALL";
+      const filteredWidthPieces = widthFilterBale === "ALL" ? allPieces : allPieces.filter((p) => p.baleLabel === widthFilterBale);
+      return /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("div", { className: "fs-12 fw-bold mb-2", style: { color: "#5b47fb" } }, qcBi(
+        lang,
+        "Choose How You Want to Record Width Variations:",
+        "\u0935\u093F\u0921\u094D\u0925 \u0905\u0902\u0924\u0930 \u0926\u0930\u094D\u091C \u0915\u0930\u0928\u0947 \u0915\u093E \u0924\u0930\u0940\u0915\u093E \u091A\u0941\u0928\u0947\u0902:"
+      )), /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("width", { varyMode: "all" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${widthVaryMode === "all" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: widthVaryMode === "all" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "1. All ",
+        allPieces.length,
+        " Thaans Individual Entry (Bale-wise)"
+      ), /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("width", { varyMode: "selective" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${widthVaryMode === "selective" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: widthVaryMode === "selective" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "2. Selective Pieces Individual Entry"
+      ), /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("width", { varyMode: "note" }),
+          className: `btn btn-sm rounded-3 px-3 py-1.5 fs-12 fw-semibold ${widthVaryMode === "note" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: widthVaryMode === "note" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "3. Single Common Note for All ",
+        allPieces.length,
+        " Pieces"
+      ))), widthVaryMode === "all" && /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-column gap-2" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-wrap gap-1.5" }, /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => updateSection("width", { filterBale: "ALL" }),
+          className: `btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${widthFilterBale === "ALL" ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: widthFilterBale === "ALL" ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        "All Bales (",
+        allPieces.length,
+        ")"
+      ), balesManifest.map((b) => /* @__PURE__ */ import_react30.default.createElement(
+        "button",
+        {
+          key: b.baleLabel,
+          type: "button",
+          onClick: () => updateSection("width", { filterBale: b.baleLabel }),
+          className: `btn btn-xs rounded-pill px-3 py-1 fs-11 fw-semibold ${widthFilterBale === b.baleLabel ? "text-white" : "btn-outline-secondary bg-white"}`,
+          style: widthFilterBale === b.baleLabel ? { backgroundColor: "#5b47fb", borderColor: "#5b47fb" } : void 0
+        },
+        b.baleLabel
+      ))), /* @__PURE__ */ import_react30.default.createElement("div", { className: "table-responsive border rounded-3 bg-white", style: { maxHeight: "340px", overflowY: "auto" } }, /* @__PURE__ */ import_react30.default.createElement("table", { className: "table table-sm align-middle mb-0 fs-12" }, /* @__PURE__ */ import_react30.default.createElement("thead", { className: "sticky-top", style: { backgroundColor: "#0f172a", color: "#ffffff" } }, /* @__PURE__ */ import_react30.default.createElement("tr", null, /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5 ps-3" }, "Bale No."), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5" }, "Piece No."), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5" }, "Ordered Width"), /* @__PURE__ */ import_react30.default.createElement("th", { className: "py-2.5 pe-3" }, "Actual Width (inches)"))), /* @__PURE__ */ import_react30.default.createElement("tbody", null, filteredWidthPieces.map((p) => {
+        const enteredVal = qcState.width.allPiecesWidths?.[p.uid] ?? "";
+        return /* @__PURE__ */ import_react30.default.createElement("tr", { key: p.uid }, /* @__PURE__ */ import_react30.default.createElement("td", { className: "ps-3 py-2 fw-bold text-dark" }, p.baleLabel), /* @__PURE__ */ import_react30.default.createElement("td", { className: "py-2 fw-bold", style: { color: "#5b47fb" } }, p.pieceLabel), /* @__PURE__ */ import_react30.default.createElement("td", { className: "py-2 text-secondary" }, expectedSpecs.width ? `${expectedSpecs.width}"` : "\u2014"), /* @__PURE__ */ import_react30.default.createElement("td", { className: "pe-3 py-2" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex align-items-center gap-1.5" }, /* @__PURE__ */ import_react30.default.createElement(
+          "input",
+          {
+            type: "number",
+            step: "0.5",
+            placeholder: expectedSpecs.width ? String(expectedSpecs.width) : "Width",
+            className: "form-control form-control-sm rounded-3 fw-semibold",
+            style: { width: "95px" },
+            value: enteredVal,
+            onChange: (e) => updateSection("width", {
+              allPiecesWidths: {
+                ...qcState.width.allPiecesWidths || {},
+                [p.uid]: e.target.value
+              }
+            })
+          }
+        ), /* @__PURE__ */ import_react30.default.createElement("span", { className: "text-secondary fw-semibold" }, '"'))));
+      })))), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(
+        lang,
+        `Common Notes for All ${allPieces.length} Pieces (Optional)`,
+        `\u0938\u092D\u0940 ${allPieces.length} \u092A\u0940\u0938 \u0915\u0947 \u0932\u093F\u090F \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)`
+      )), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "Add any common width remarks here...",
+          value: qcState.width.commonNotes,
+          onChange: (e) => updateSection("width", { commonNotes: e.target.value })
+        }
+      ))), widthVaryMode === "selective" && /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { style: { maxWidth: "280px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces had different width?", "\u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u0935\u093F\u0921\u094D\u0925 \u0905\u0932\u0917 \u0925\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "number",
+          min: "1",
+          max: allPieces.length,
+          className: "form-control form-control-sm rounded-3",
+          style: { width: "140px" },
+          value: qcState.width.selectiveCount || "",
+          onChange: (e) => updateSampleCount("width", e.target.value, { actual: "" }, "selectiveCount", "selectiveSamples")
+        }
+      )), renderSampleSelectors("width", { actual: "" }, "selectiveCount", "selectiveSamples"), (parseInt(qcState.width.selectiveCount, 10) || 0) > 0 && /* @__PURE__ */ import_react30.default.createElement("div", { className: "border rounded-3 bg-white overflow-hidden" }, syncSampleRows(
+        qcState.width.selectiveSamples,
+        qcState.width.selectiveCount,
+        "",
+        "",
+        { actual: "" }
+      ).map((row, idx) => /* @__PURE__ */ import_react30.default.createElement(
+        "div",
+        {
+          key: idx,
+          className: "px-3 py-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2 fs-12"
+        },
+        /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex align-items-center gap-2 fw-bold text-dark" }, /* @__PURE__ */ import_react30.default.createElement("span", null, "#", idx + 1, ": ", /* @__PURE__ */ import_react30.default.createElement("span", { style: { color: "#5b47fb" } }, row.bale || "\u2014"), " \u2022 ", row.piece || "\u2014"), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary rounded-pill" }, "Ordered: ", expectedSpecs.width, '"')),
+        /* @__PURE__ */ import_react30.default.createElement("div", { className: "d-flex align-items-center gap-2" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "fw-semibold text-secondary mb-0" }, 'Actual Width ("):'), /* @__PURE__ */ import_react30.default.createElement(
+          "input",
+          {
+            type: "number",
+            step: "0.5",
+            className: "form-control form-control-sm rounded-3 bg-warning-subtle",
+            style: { width: "95px" },
+            placeholder: expectedSpecs.width ? String(expectedSpecs.width) : "Width",
+            value: row.actual || "",
+            onChange: (e) => updateSampleRow("width", idx, { actual: e.target.value }, "selectiveSamples")
+          }
+        ))
+      ))), /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes for Width Check (Optional)", "\u0935\u093F\u0921\u094D\u0925 \u091C\u093E\u0901\u091A \u0915\u0947 \u0932\u093F\u090F \u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "Add any common width remarks here...",
+          value: qcState.width.commonNotes,
+          onChange: (e) => updateSection("width", { commonNotes: e.target.value })
+        }
+      ))), widthVaryMode === "note" && /* @__PURE__ */ import_react30.default.createElement("div", null, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Common Notes / Width Variations (Optional)", "\u0938\u093E\u092E\u093E\u0928\u094D\u092F \u0928\u094B\u091F\u094D\u0938 / \u0935\u093F\u0921\u094D\u0925 \u0905\u0902\u0924\u0930 (\u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915)")), /* @__PURE__ */ import_react30.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-3",
+          placeholder: "Describe width variations...",
+          value: qcState.width.allPiecesVaryNotes,
+          onChange: (e) => updateSection("width", { allPiecesVaryNotes: e.target.value })
+        }
+      )));
+    })()), qcState.width.wantToCheck === true && qcState.width.checkedAllPieces === false && /* @__PURE__ */ import_react30.default.createElement("div", { className: "p-3 rounded-3 bg-light border d-flex flex-column gap-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "row g-3" }, /* @__PURE__ */ import_react30.default.createElement("div", { className: "col-12 col-md-4" }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "How many pieces did you check?", "\u0906\u092A\u0928\u0947 \u0915\u093F\u0924\u0928\u0947 \u092A\u0940\u0938 \u0915\u0940 \u0935\u093F\u0921\u094D\u0925 \u091A\u0947\u0915 \u0915\u0940?")), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
@@ -44561,11 +44974,12 @@
       qcState.width.allSame,
       () => updateSection("width", { allSame: true }),
       () => updateSection("width", { allSame: false })
-    )), qcState.width.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top", style: { maxWidth: "260px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1" }, qcBi(lang, "Enter Uniform Width (inches) *", "\u090F\u0915 \u0938\u092E\u093E\u0928 \u0935\u093F\u0921\u094D\u0925 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0907\u0902\u091A) *")), /* @__PURE__ */ import_react30.default.createElement(
+    )), qcState.width.allSame === true && /* @__PURE__ */ import_react30.default.createElement("div", { className: "pt-2 border-top", style: { maxWidth: "320px" } }, /* @__PURE__ */ import_react30.default.createElement("label", { className: "form-label fs-12 fw-bold text-dark mb-1 d-flex align-items-center flex-wrap gap-2" }, /* @__PURE__ */ import_react30.default.createElement("span", null, qcBi(lang, "Enter Uniform Width (inches) *", "\u090F\u0915 \u0938\u092E\u093E\u0928 \u0935\u093F\u0921\u094D\u0925 \u0926\u0930\u094D\u091C \u0915\u0930\u0947\u0902 (\u0907\u0902\u091A) *")), /* @__PURE__ */ import_react30.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-2 py-0.5 fs-11 fw-semibold" }, "Ordered: ", expectedSpecs.width, '"')), /* @__PURE__ */ import_react30.default.createElement(
       "input",
       {
         type: "number",
         step: "0.5",
+        placeholder: expectedSpecs.width ? String(expectedSpecs.width) : "",
         className: "form-control form-control-sm rounded-3",
         value: qcState.width.singleValue,
         onChange: (e) => updateSection("width", { singleValue: e.target.value })
