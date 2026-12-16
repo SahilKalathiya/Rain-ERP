@@ -58,6 +58,21 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
     }
   }, [currentRoute]);
 
+  useEffect(() => {
+    const syncFromStorage = () => setChallans(getInitialStitchingChallans());
+    const handleStorage = (e) => {
+      if (!e.key || e.key === LS_STITCHING_CHALLANS) {
+        syncFromStorage();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', syncFromStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', syncFromStorage);
+    };
+  }, []);
+
   const persistChallans = (nextList) => {
     setChallans(nextList);
     setStoredData(LS_STITCHING_CHALLANS, nextList);
@@ -257,7 +272,9 @@ export default function StitchingModule({ currentRoute = '/stitching-cutting', o
 
   // Detail Actions
   const updateChallanById = (id, updater, toast) => {
-    const next = challans.map((c) => (c.id === id ? updater(c) : c));
+    const latest = getInitialStitchingChallans();
+    const base = latest.length ? latest : challans;
+    const next = base.map((c) => (c.id === id ? updater(c) : c));
     persistChallans(next);
     if (toast) notify(toast);
   };

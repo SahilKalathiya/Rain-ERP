@@ -62478,6 +62478,184 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     "In finishing": { bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe", label: "In finishing" },
     "Sent to Finishing": { bg: "#f5f3ff", color: "#6d28d9", border: "#ddd6fe", label: "Sent to Finishing" }
   };
+  function WhatsAppChatCard({
+    title,
+    peerName,
+    peerInitials,
+    messages = [],
+    currentRole,
+    value,
+    onChange,
+    onSend,
+    className = ""
+  }) {
+    const scrollRef = (0, import_react57.useRef)(null);
+    (0, import_react57.useEffect)(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
+    }, [messages.length]);
+    const formatMsgTime = (ts) => {
+      if (!ts) return "";
+      const parts = String(ts).split(",");
+      return parts.length > 1 ? parts[1].trim() : ts;
+    };
+    return /* @__PURE__ */ import_react57.default.createElement("div", { className: `card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${className}` }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "card-header bg-white border-bottom px-3 py-2.5 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex align-items-center gap-2.5" }, /* @__PURE__ */ import_react57.default.createElement(
+      "div",
+      {
+        className: "rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0",
+        style: {
+          width: "36px",
+          height: "36px",
+          backgroundColor: "#2e37a4",
+          color: "#ffffff",
+          fontSize: "12.5px",
+          letterSpacing: "0.5px"
+        }
+      },
+      peerInitials
+    ), /* @__PURE__ */ import_react57.default.createElement("div", { className: "lh-sm" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "fw-bold fs-13 text-dark" }, peerName), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex align-items-center gap-1.5 text-muted", style: { fontSize: "11px" } }, /* @__PURE__ */ import_react57.default.createElement(
+      "span",
+      {
+        className: "rounded-circle d-inline-block",
+        style: { width: "6px", height: "6px", backgroundColor: "#10b981" }
+      }
+    ), /* @__PURE__ */ import_react57.default.createElement("span", null, title)))), /* @__PURE__ */ import_react57.default.createElement(
+      "span",
+      {
+        className: "badge rounded-pill fw-semibold",
+        style: {
+          backgroundColor: "#eef2ff",
+          color: "#2e37a4",
+          border: "1px solid #c7d2fe",
+          fontSize: "10.5px"
+        }
+      },
+      messages.length,
+      " ",
+      messages.length === 1 ? "msg" : "msgs"
+    )), /* @__PURE__ */ import_react57.default.createElement(
+      "div",
+      {
+        ref: scrollRef,
+        className: "p-3 d-flex flex-column gap-2",
+        style: {
+          backgroundColor: "#f8fafc",
+          backgroundImage: "radial-gradient(rgba(46, 55, 164, 0.06) 1px, transparent 1px)",
+          backgroundSize: "16px 16px",
+          minHeight: "190px",
+          maxHeight: "320px",
+          overflowY: "auto"
+        }
+      },
+      messages.length === 0 ? /* @__PURE__ */ import_react57.default.createElement("div", { className: "m-auto text-center py-4" }, /* @__PURE__ */ import_react57.default.createElement(
+        "span",
+        {
+          className: "d-inline-block px-3 py-1.5 rounded-3 fs-12 border shadow-sm",
+          style: { backgroundColor: "#ffffff", color: "#64748b", borderColor: "#e2e8f0" }
+        },
+        /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-messages me-1", style: { color: "#2e37a4" } }),
+        "No messages yet. Start chatting below!"
+      )) : messages.map((c) => {
+        const isMine = c.senderName === currentRole || currentRole === "cutting" && c.senderRole === "Cutting Supervisor" || currentRole === "stitching" && c.senderRole === "Stitching Supervisor" || currentRole === "finishing" && c.senderRole === "Finishing Supervisor";
+        return /* @__PURE__ */ import_react57.default.createElement(
+          "div",
+          {
+            key: c.id,
+            className: `d-flex flex-column ${isMine ? "align-self-end" : "align-self-start"}`,
+            style: { maxWidth: "82%" }
+          },
+          /* @__PURE__ */ import_react57.default.createElement(
+            "div",
+            {
+              className: "px-2.5 py-1.5",
+              style: {
+                backgroundColor: isMine ? "#eef2ff" : "#ffffff",
+                border: isMine ? "1px solid #c7d2fe" : "1px solid #e2e8f0",
+                borderRadius: isMine ? "12px 2px 12px 12px" : "2px 12px 12px 12px",
+                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05)"
+              }
+            },
+            !isMine && /* @__PURE__ */ import_react57.default.createElement(
+              "div",
+              {
+                className: "fw-semibold mb-0.5",
+                style: { fontSize: "11px", color: "#2e37a4" }
+              },
+              c.senderRole
+            ),
+            /* @__PURE__ */ import_react57.default.createElement(
+              "div",
+              {
+                className: "text-dark",
+                style: {
+                  fontSize: "13px",
+                  lineHeight: "1.38",
+                  wordBreak: "break-word",
+                  whiteSpace: "pre-wrap"
+                }
+              },
+              c.message
+            ),
+            /* @__PURE__ */ import_react57.default.createElement(
+              "div",
+              {
+                className: "d-flex align-items-center justify-content-end gap-1 mt-0.5",
+                style: { fontSize: "10px", color: "#64748b" }
+              },
+              /* @__PURE__ */ import_react57.default.createElement("span", { title: c.timestamp }, formatMsgTime(c.timestamp)),
+              isMine && /* @__PURE__ */ import_react57.default.createElement(
+                "i",
+                {
+                  className: "ti ti-checks",
+                  style: { fontSize: "13px", color: "#2e37a4", lineHeight: 1 }
+                }
+              )
+            )
+          )
+        );
+      })
+    ), /* @__PURE__ */ import_react57.default.createElement(
+      "div",
+      {
+        className: "px-2.5 py-2 d-flex align-items-center gap-2 border-top bg-white"
+      },
+      /* @__PURE__ */ import_react57.default.createElement(
+        "input",
+        {
+          type: "text",
+          className: "form-control form-control-sm rounded-pill px-3 py-2 shadow-none",
+          style: { backgroundColor: "#f8fafc", borderColor: "#e2e8f0", fontSize: "13px" },
+          placeholder: "Type a message...",
+          value,
+          onChange: (e) => onChange(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === "Enter" && value.trim()) {
+              onSend();
+            }
+          }
+        }
+      ),
+      /* @__PURE__ */ import_react57.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "btn rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 border-0",
+          style: {
+            width: "36px",
+            height: "36px",
+            backgroundColor: value.trim() ? "#2e37a4" : "#cbd5e1",
+            color: "#ffffff",
+            transition: "background-color 0.15s ease"
+          },
+          disabled: !value.trim(),
+          onClick: onSend,
+          title: "Send message"
+        },
+        /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-send fs-16" })
+      )
+    ));
+  }
   function StitchingChallanDetail({
     challan,
     roleView = "cutting",
@@ -62507,9 +62685,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
     const [workers, setWorkers] = (0, import_react57.useState)(() => getStitchingWorkers());
     const [showActivityLog, setShowActivityLog] = (0, import_react57.useState)(false);
     const [showAlterationLog, setShowAlterationLog] = (0, import_react57.useState)(false);
-    const [showMsgInput, setShowMsgInput] = (0, import_react57.useState)(false);
     const [msgText, setMsgText] = (0, import_react57.useState)("");
-    const [showFinishingMsgInput, setShowFinishingMsgInput] = (0, import_react57.useState)(false);
     const [finishingMsgText, setFinishingMsgText] = (0, import_react57.useState)("");
     const [isEditingRate, setIsEditingRate] = (0, import_react57.useState)(false);
     const [rateDraft, setRateDraft] = (0, import_react57.useState)(challan?.ratePerPiece || "");
@@ -62666,7 +62842,6 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         message: msgText.trim()
       });
       setMsgText("");
-      setShowMsgInput(false);
     };
     const handleSendFinishingMsg = () => {
       if (!finishingMsgText.trim()) return;
@@ -62680,7 +62855,6 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         "stitching_finishing"
       );
       setFinishingMsgText("");
-      setShowFinishingMsgInput(false);
     };
     const filteredWorkers = workers.filter(
       (w) => w.toLowerCase().includes(assignWorkerSearch.trim().toLowerCase())
@@ -63213,44 +63387,33 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       )))))
     ) : (
       /* Conversation between Cutting & Stitching */
-      /* @__PURE__ */ import_react57.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react57.default.createElement("h6", { className: "fw-bold text-dark mb-0 fs-14" }, /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-messages me-1.5 text-primary" }), roleView === "stitching" ? "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Cutting)" : "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Stitching)"), /* @__PURE__ */ import_react57.default.createElement(
-        "button",
+      /* @__PURE__ */ import_react57.default.createElement(
+        WhatsAppChatCard,
         {
-          type: "button",
-          className: "btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold",
-          onClick: () => setShowMsgInput((p) => !p)
-        },
-        "+ Add"
-      )), /* @__PURE__ */ import_react57.default.createElement("div", { className: "card-body p-3" }, showMsgInput && /* @__PURE__ */ import_react57.default.createElement("div", { className: "mb-3 d-flex gap-2" }, /* @__PURE__ */ import_react57.default.createElement(
-        "input",
-        {
-          type: "text",
-          className: "form-control form-control-sm",
-          placeholder: "Write a note...",
+          title: roleView === "stitching" ? `\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Cutting) \u2022 ${challan.challanNo}` : `\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Stitching) \u2022 ${challan.challanNo}`,
+          peerName: roleView === "stitching" ? "Cutting Supervisor" : "Stitching Supervisor",
+          peerInitials: roleView === "stitching" ? "CS" : "SS",
+          messages: challan.conversation || [],
+          currentRole: roleView,
           value: msgText,
-          onChange: (e) => setMsgText(e.target.value),
-          onKeyDown: (e) => e.key === "Enter" && handleSendMsg()
+          onChange: setMsgText,
+          onSend: handleSendMsg
         }
-      ), /* @__PURE__ */ import_react57.default.createElement("button", { type: "button", className: "btn btn-primary btn-sm px-3", onClick: handleSendMsg }, "Send")), (challan.conversation || []).length === 0 ? /* @__PURE__ */ import_react57.default.createElement("div", { className: "text-muted fs-12 text-center py-3" }, "No messages yet.") : /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-column gap-2.5", style: { maxHeight: "300px", overflowY: "auto" } }, (challan.conversation || []).map((c) => /* @__PURE__ */ import_react57.default.createElement("div", { key: c.id, className: "p-2.5 rounded-3 bg-light border" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between align-items-center mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-bold text-dark fs-11" }, c.senderRole), /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted", style: { fontSize: "10px" } }, c.timestamp)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "text-dark fs-12" }, c.message))))))
-    ), (roleView === "finishing" || roleView === "stitching") && /* @__PURE__ */ import_react57.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mt-4" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react57.default.createElement("h6", { className: "fw-bold text-dark mb-0 fs-14" }, /* @__PURE__ */ import_react57.default.createElement("i", { className: "ti ti-messages me-1.5 text-primary" }), roleView === "finishing" ? "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Stitching)" : "\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Finishing)"), /* @__PURE__ */ import_react57.default.createElement(
-      "button",
+      )
+    ), (roleView === "finishing" || roleView === "stitching") && /* @__PURE__ */ import_react57.default.createElement(
+      WhatsAppChatCard,
       {
-        type: "button",
-        className: "btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold",
-        onClick: () => setShowFinishingMsgInput((p) => !p)
-      },
-      "+ Add"
-    )), /* @__PURE__ */ import_react57.default.createElement("div", { className: "card-body p-3" }, showFinishingMsgInput && /* @__PURE__ */ import_react57.default.createElement("div", { className: "mb-3 d-flex gap-2" }, /* @__PURE__ */ import_react57.default.createElement(
-      "input",
-      {
-        type: "text",
-        className: "form-control form-control-sm",
-        placeholder: "Write a note...",
+        className: "mt-4",
+        title: roleView === "finishing" ? `\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Stitching) \u2022 ${challan.challanNo}` : `\u092C\u093E\u0924\u091A\u0940\u0924 \u2022 Conversation (Finishing) \u2022 ${challan.challanNo}`,
+        peerName: roleView === "finishing" ? "Stitching Supervisor" : "Finishing Supervisor",
+        peerInitials: roleView === "finishing" ? "SS" : "FS",
+        messages: challan.finishingConversation || [],
+        currentRole: roleView,
         value: finishingMsgText,
-        onChange: (e) => setFinishingMsgText(e.target.value),
-        onKeyDown: (e) => e.key === "Enter" && handleSendFinishingMsg()
+        onChange: setFinishingMsgText,
+        onSend: handleSendFinishingMsg
       }
-    ), /* @__PURE__ */ import_react57.default.createElement("button", { type: "button", className: "btn btn-primary btn-sm px-3", onClick: handleSendFinishingMsg }, "Send")), (challan.finishingConversation || []).length === 0 ? /* @__PURE__ */ import_react57.default.createElement("div", { className: "text-muted fs-12 text-center py-3" }, "No messages yet.") : /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex flex-column gap-2.5", style: { maxHeight: "300px", overflowY: "auto" } }, (challan.finishingConversation || []).map((c) => /* @__PURE__ */ import_react57.default.createElement("div", { key: c.id, className: "p-2.5 rounded-3 bg-light border" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-between align-items-center mb-1" }, /* @__PURE__ */ import_react57.default.createElement("span", { className: "fw-bold text-dark fs-11" }, c.senderRole), /* @__PURE__ */ import_react57.default.createElement("span", { className: "text-muted", style: { fontSize: "10px" } }, c.timestamp)), /* @__PURE__ */ import_react57.default.createElement("div", { className: "text-dark fs-12" }, c.message)))))))), showPullBackModal && /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1065 } }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal-dialog modal-dialog-centered" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react57.default.createElement("h5", { className: "fw-bold text-dark mb-2" }, "Pull back Challan ", challan.challanNo, "?"), /* @__PURE__ */ import_react57.default.createElement("p", { className: "text-secondary fs-13 mb-4" }, "This challan will be removed from Stitching's queue and returned to your", " ", /* @__PURE__ */ import_react57.default.createElement("strong", null, "Saved Challans (Draft)"), ". Allowed only before work starts."), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react57.default.createElement("button", { type: "button", className: "btn btn-light border px-3", onClick: () => setShowPullBackModal(false) }, "Cancel"), /* @__PURE__ */ import_react57.default.createElement(
+    ))), showPullBackModal && /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal show d-block", style: { backgroundColor: "rgba(15,23,42,0.55)", zIndex: 1065 } }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal-dialog modal-dialog-centered" }, /* @__PURE__ */ import_react57.default.createElement("div", { className: "modal-content border-0 shadow-lg rounded-4 p-4 bg-white" }, /* @__PURE__ */ import_react57.default.createElement("h5", { className: "fw-bold text-dark mb-2" }, "Pull back Challan ", challan.challanNo, "?"), /* @__PURE__ */ import_react57.default.createElement("p", { className: "text-secondary fs-13 mb-4" }, "This challan will be removed from Stitching's queue and returned to your", " ", /* @__PURE__ */ import_react57.default.createElement("strong", null, "Saved Challans (Draft)"), ". Allowed only before work starts."), /* @__PURE__ */ import_react57.default.createElement("div", { className: "d-flex justify-content-end gap-2" }, /* @__PURE__ */ import_react57.default.createElement("button", { type: "button", className: "btn btn-light border px-3", onClick: () => setShowPullBackModal(false) }, "Cancel"), /* @__PURE__ */ import_react57.default.createElement(
       "button",
       {
         type: "button",
@@ -63911,6 +64074,20 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         setSubView("list");
       }
     }, [currentRoute]);
+    (0, import_react58.useEffect)(() => {
+      const syncFromStorage = () => setChallans(getInitialStitchingChallans());
+      const handleStorage = (e) => {
+        if (!e.key || e.key === LS_STITCHING_CHALLANS) {
+          syncFromStorage();
+        }
+      };
+      window.addEventListener("storage", handleStorage);
+      window.addEventListener("focus", syncFromStorage);
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener("focus", syncFromStorage);
+      };
+    }, []);
     const persistChallans = (nextList) => {
       setChallans(nextList);
       setStoredData(LS_STITCHING_CHALLANS, nextList);
@@ -64088,7 +64265,9 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       }
     };
     const updateChallanById = (id, updater, toast) => {
-      const next = challans.map((c) => c.id === id ? updater(c) : c);
+      const latest = getInitialStitchingChallans();
+      const base = latest.length ? latest : challans;
+      const next = base.map((c) => c.id === id ? updater(c) : c);
       persistChallans(next);
       if (toast) notify(toast);
     };

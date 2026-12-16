@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   computeChallanMetrics,
   getStitchingWorkers,
@@ -16,6 +16,199 @@ const STATUS_BADGE = {
   'In finishing': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'In finishing' },
   'Sent to Finishing': { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Sent to Finishing' }
 };
+
+/**
+ * Renders a WhatsApp-style conversation card between two departments.
+ */
+function WhatsAppChatCard({
+  title,
+  peerName,
+  peerInitials,
+  messages = [],
+  currentRole,
+  value,
+  onChange,
+  onSend,
+  className = ''
+}) {
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages.length]);
+
+  const formatMsgTime = (ts) => {
+    if (!ts) return '';
+    const parts = String(ts).split(',');
+    return parts.length > 1 ? parts[1].trim() : ts;
+  };
+
+  return (
+    <div className={`card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${className}`}>
+      {/* Theme-matched Header */}
+      <div className="card-header bg-white border-bottom px-3 py-2.5 d-flex align-items-center justify-content-between">
+        <div className="d-flex align-items-center gap-2.5">
+          <div
+            className="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+            style={{
+              width: '36px',
+              height: '36px',
+              backgroundColor: '#2e37a4',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              letterSpacing: '0.5px'
+            }}
+          >
+            {peerInitials}
+          </div>
+          <div className="lh-sm">
+            <div className="fw-bold fs-13 text-dark">{peerName}</div>
+            <div className="d-flex align-items-center gap-1.5 text-muted" style={{ fontSize: '11px' }}>
+              <span
+                className="rounded-circle d-inline-block"
+                style={{ width: '6px', height: '6px', backgroundColor: '#10b981' }}
+              ></span>
+              <span>{title}</span>
+            </div>
+          </div>
+        </div>
+        <span
+          className="badge rounded-pill fw-semibold"
+          style={{
+            backgroundColor: '#eef2ff',
+            color: '#2e37a4',
+            border: '1px solid #c7d2fe',
+            fontSize: '10.5px'
+          }}
+        >
+          {messages.length} {messages.length === 1 ? 'msg' : 'msgs'}
+        </span>
+      </div>
+
+      {/* Chat Messages Area (ERP Slate/Indigo Tint) */}
+      <div
+        ref={scrollRef}
+        className="p-3 d-flex flex-column gap-2"
+        style={{
+          backgroundColor: '#f8fafc',
+          backgroundImage:
+            'radial-gradient(rgba(46, 55, 164, 0.06) 1px, transparent 1px)',
+          backgroundSize: '16px 16px',
+          minHeight: '190px',
+          maxHeight: '320px',
+          overflowY: 'auto'
+        }}
+      >
+        {messages.length === 0 ? (
+          <div className="m-auto text-center py-4">
+            <span
+              className="d-inline-block px-3 py-1.5 rounded-3 fs-12 border shadow-sm"
+              style={{ backgroundColor: '#ffffff', color: '#64748b', borderColor: '#e2e8f0' }}
+            >
+              <i className="ti ti-messages me-1" style={{ color: '#2e37a4' }}></i>
+              No messages yet. Start chatting below!
+            </span>
+          </div>
+        ) : (
+          messages.map((c) => {
+            const isMine =
+              c.senderName === currentRole ||
+              (currentRole === 'cutting' && c.senderRole === 'Cutting Supervisor') ||
+              (currentRole === 'stitching' && c.senderRole === 'Stitching Supervisor') ||
+              (currentRole === 'finishing' && c.senderRole === 'Finishing Supervisor');
+
+            return (
+              <div
+                key={c.id}
+                className={`d-flex flex-column ${isMine ? 'align-self-end' : 'align-self-start'}`}
+                style={{ maxWidth: '82%' }}
+              >
+                <div
+                  className="px-2.5 py-1.5"
+                  style={{
+                    backgroundColor: isMine ? '#eef2ff' : '#ffffff',
+                    border: isMine ? '1px solid #c7d2fe' : '1px solid #e2e8f0',
+                    borderRadius: isMine ? '12px 2px 12px 12px' : '2px 12px 12px 12px',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)'
+                  }}
+                >
+                  {!isMine && (
+                    <div
+                      className="fw-semibold mb-0.5"
+                      style={{ fontSize: '11px', color: '#2e37a4' }}
+                    >
+                      {c.senderRole}
+                    </div>
+                  )}
+                  <div
+                    className="text-dark"
+                    style={{
+                      fontSize: '13px',
+                      lineHeight: '1.38',
+                      wordBreak: 'break-word',
+                      whiteSpace: 'pre-wrap'
+                    }}
+                  >
+                    {c.message}
+                  </div>
+                  <div
+                    className="d-flex align-items-center justify-content-end gap-1 mt-0.5"
+                    style={{ fontSize: '10px', color: '#64748b' }}
+                  >
+                    <span title={c.timestamp}>{formatMsgTime(c.timestamp)}</span>
+                    {isMine && (
+                      <i
+                        className="ti ti-checks"
+                        style={{ fontSize: '13px', color: '#2e37a4', lineHeight: 1 }}
+                      ></i>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Always-Ready Input Bar */}
+      <div
+        className="px-2.5 py-2 d-flex align-items-center gap-2 border-top bg-white"
+      >
+        <input
+          type="text"
+          className="form-control form-control-sm rounded-pill px-3 py-2 shadow-none"
+          style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0', fontSize: '13px' }}
+          placeholder="Type a message..."
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && value.trim()) {
+              onSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="btn rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 border-0"
+          style={{
+            width: '36px',
+            height: '36px',
+            backgroundColor: value.trim() ? '#2e37a4' : '#cbd5e1',
+            color: '#ffffff',
+            transition: 'background-color 0.15s ease'
+          }}
+          disabled={!value.trim()}
+          onClick={onSend}
+          title="Send message"
+        >
+          <i className="ti ti-send fs-16"></i>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function StitchingChallanDetail({
   challan,
@@ -46,9 +239,7 @@ export default function StitchingChallanDetail({
 
   const [showActivityLog, setShowActivityLog] = useState(false);
   const [showAlterationLog, setShowAlterationLog] = useState(false);
-  const [showMsgInput, setShowMsgInput] = useState(false);
   const [msgText, setMsgText] = useState('');
-  const [showFinishingMsgInput, setShowFinishingMsgInput] = useState(false);
   const [finishingMsgText, setFinishingMsgText] = useState('');
 
   // Rate inline edit
@@ -248,7 +439,6 @@ export default function StitchingChallanDetail({
       message: msgText.trim()
     });
     setMsgText('');
-    setShowMsgInput(false);
   };
 
   const handleSendFinishingMsg = () => {
@@ -263,7 +453,6 @@ export default function StitchingChallanDetail({
       'stitching_finishing'
     );
     setFinishingMsgText('');
-    setShowFinishingMsgInput(false);
   };
 
   const filteredWorkers = workers.filter((w) =>
@@ -1270,112 +1459,39 @@ export default function StitchingChallanDetail({
             </div>
           ) : (
             /* Conversation between Cutting & Stitching */
-            <div className="card border-0 shadow-sm rounded-4 bg-white">
-              <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
-                <h6 className="fw-bold text-dark mb-0 fs-14">
-                  <i className="ti ti-messages me-1.5 text-primary"></i>
-                  {roleView === 'stitching'
-                    ? 'बातचीत • Conversation (Cutting)'
-                    : 'बातचीत • Conversation (Stitching)'}
-                </h6>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold"
-                  onClick={() => setShowMsgInput((p) => !p)}
-                >
-                  + Add
-                </button>
-              </div>
-              <div className="card-body p-3">
-                {showMsgInput && (
-                  <div className="mb-3 d-flex gap-2">
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Write a note..."
-                      value={msgText}
-                      onChange={(e) => setMsgText(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleSendMsg()}
-                    />
-                    <button type="button" className="btn btn-primary btn-sm px-3" onClick={handleSendMsg}>
-                      Send
-                    </button>
-                  </div>
-                )}
-                {(challan.conversation || []).length === 0 ? (
-                  <div className="text-muted fs-12 text-center py-3">No messages yet.</div>
-                ) : (
-                  <div className="d-flex flex-column gap-2.5" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                    {(challan.conversation || []).map((c) => (
-                      <div key={c.id} className="p-2.5 rounded-3 bg-light border">
-                        <div className="d-flex justify-content-between align-items-center mb-1">
-                          <span className="fw-bold text-dark fs-11">{c.senderRole}</span>
-                          <span className="text-muted" style={{ fontSize: '10px' }}>
-                            {c.timestamp}
-                          </span>
-                        </div>
-                        <div className="text-dark fs-12">{c.message}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <WhatsAppChatCard
+              title={
+                roleView === 'stitching'
+                  ? `बातचीत • Conversation (Cutting) • ${challan.challanNo}`
+                  : `बातचीत • Conversation (Stitching) • ${challan.challanNo}`
+              }
+              peerName={roleView === 'stitching' ? 'Cutting Supervisor' : 'Stitching Supervisor'}
+              peerInitials={roleView === 'stitching' ? 'CS' : 'SS'}
+              messages={challan.conversation || []}
+              currentRole={roleView}
+              value={msgText}
+              onChange={setMsgText}
+              onSend={handleSendMsg}
+            />
           )}
 
           {/* Conversation between Stitching & Finishing */}
           {(roleView === 'finishing' || roleView === 'stitching') && (
-            <div className="card border-0 shadow-sm rounded-4 bg-white mt-4">
-              <div className="card-header bg-white border-bottom px-4 py-3 d-flex align-items-center justify-content-between">
-                <h6 className="fw-bold text-dark mb-0 fs-14">
-                  <i className="ti ti-messages me-1.5 text-primary"></i>
-                  {roleView === 'finishing'
-                    ? 'बातचीत • Conversation (Stitching)'
-                    : 'बातचीत • Conversation (Finishing)'}
-                </h6>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-xs px-2.5 py-1 fw-semibold"
-                  onClick={() => setShowFinishingMsgInput((p) => !p)}
-                >
-                  + Add
-                </button>
-              </div>
-              <div className="card-body p-3">
-                {showFinishingMsgInput && (
-                  <div className="mb-3 d-flex gap-2">
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="Write a note..."
-                      value={finishingMsgText}
-                      onChange={(e) => setFinishingMsgText(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleSendFinishingMsg()}
-                    />
-                    <button type="button" className="btn btn-primary btn-sm px-3" onClick={handleSendFinishingMsg}>
-                      Send
-                    </button>
-                  </div>
-                )}
-                {(challan.finishingConversation || []).length === 0 ? (
-                  <div className="text-muted fs-12 text-center py-3">No messages yet.</div>
-                ) : (
-                  <div className="d-flex flex-column gap-2.5" style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                    {(challan.finishingConversation || []).map((c) => (
-                      <div key={c.id} className="p-2.5 rounded-3 bg-light border">
-                        <div className="d-flex justify-content-between align-items-center mb-1">
-                          <span className="fw-bold text-dark fs-11">{c.senderRole}</span>
-                          <span className="text-muted" style={{ fontSize: '10px' }}>
-                            {c.timestamp}
-                          </span>
-                        </div>
-                        <div className="text-dark fs-12">{c.message}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <WhatsAppChatCard
+              className="mt-4"
+              title={
+                roleView === 'finishing'
+                  ? `बातचीत • Conversation (Stitching) • ${challan.challanNo}`
+                  : `बातचीत • Conversation (Finishing) • ${challan.challanNo}`
+              }
+              peerName={roleView === 'finishing' ? 'Stitching Supervisor' : 'Finishing Supervisor'}
+              peerInitials={roleView === 'finishing' ? 'SS' : 'FS'}
+              messages={challan.finishingConversation || []}
+              currentRole={roleView}
+              value={finishingMsgText}
+              onChange={setFinishingMsgText}
+              onSend={handleSendFinishingMsg}
+            />
           )}
         </div>
       </div>
