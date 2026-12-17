@@ -8,6 +8,7 @@ export const navigationMenu = [
     title: 'Main Navigation',
     items: [
       { label: 'Dashboard', link: '/dashboard', icon: 'ti ti-layout-dashboard' },
+      { label: 'Merchandiser Hub', link: '/merchandiser', icon: 'ti ti-checklist' },
       { label: 'Orders', link: '/orders', icon: 'ti ti-shopping-bag' },
       {
         label: 'Procurement',

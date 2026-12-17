@@ -1,5 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { resetExampleDataToDefaults } from '../../utils/dataReset';
+import {
+  getActiveMerchandiserUser,
+  getMerchandiserNotifications,
+  markNotificationRead,
+  markAllNotificationsRead
+} from '../../data/merchandiserData';
+import { getLanguage, setLanguage } from '../../utils/i18nTranslator';
 
 /**
  * Top Navbar Header Component with Interactive User Profile & Notification Dropdowns
@@ -16,17 +22,49 @@ export default function Header({
   onLogout
 }) {
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [language, setLangState] = useState(() => getLanguage());
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const profileDropdownRef = useRef(null);
+  const notifDropdownRef = useRef(null);
+  const [activeMerchUser, setActiveMerchUser] = useState(() => getActiveMerchandiserUser());
+  const [merchNotifs, setMerchNotifs] = useState(() => getMerchandiserNotifications());
 
   const [searchGlobalQuery, setSearchGlobalQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+
+  // Sync notifications & active merchandiser across app
+  useEffect(() => {
+    const syncNotifs = () => {
+      setActiveMerchUser(getActiveMerchandiserUser());
+      setMerchNotifs(getMerchandiserNotifications());
+    };
+    window.addEventListener('erp_merchandiser_updated', syncNotifs);
+    window.addEventListener('storage', syncNotifs);
+    return () => {
+      window.removeEventListener('erp_merchandiser_updated', syncNotifs);
+      window.removeEventListener('storage', syncNotifs);
+    };
+  }, []);
+
+  const myHeaderNotifs = React.useMemo(() => {
+    const uName = (activeMerchUser?.name || '').toLowerCase();
+    if (!uName) return merchNotifs;
+    return merchNotifs.filter((n) => (n.userName || '').toLowerCase() === uName);
+  }, [merchNotifs, activeMerchUser]);
+  const unreadHeaderCount = React.useMemo(
+    () => myHeaderNotifs.filter((n) => !n.isRead).length,
+    [myHeaderNotifs]
+  );
 
   // Close dropdowns on click outside
   useEffect(() => {
     function handleClickOutside(event) {
       if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target)) {
         setShowProfileDropdown(false);
+      }
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target)) {
+        setShowNotifDropdown(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -295,14 +333,135 @@ export default function Header({
 
         {/* Right Tools & Menus */}
         <div className="d-flex align-items-center gap-2.5">
-          {/* AI Assistance Button */}
-          <button
-            type="button"
-            className="btn btn-primary btn-sm d-flex align-items-center gap-2 rounded-pill px-3 py-1 fs-12 shadow-sm"
+          {/* Language Toggle: English / Hindi */}
+          <div
+            className="btn-group btn-group-sm rounded-pill border bg-light p-1 shadow-xs"
+            role="group"
+            aria-label="Language Switcher"
+            data-no-translate="true"
           >
-            <i className="ti ti-sparkles fs-13"></i>
-            <span>AI Assistance</span>
-          </button>
+            <button
+              type="button"
+              className={`btn btn-sm rounded-pill px-3 py-1 fs-12 fw-semibold border-0 ${
+                language === 'en' ? 'btn-primary text-white shadow-xs' : 'bg-transparent text-dark'
+              }`}
+              onClick={() => {
+                setLangState('en');
+                setLanguage('en');
+              }}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm rounded-pill px-3 py-1 fs-12 fw-semibold border-0 ${
+                language === 'hi' ? 'btn-primary text-white shadow-xs' : 'bg-transparent text-dark'
+              }`}
+              onClick={() => {
+                setLangState('hi');
+                setLanguage('hi');
+              }}
+            >
+              हिंदी
+            </button>
+          </div>
+
+          {/* Merchandiser Notification Bell */}
+          <div className="position-relative" ref={notifDropdownRef}>
+            <button
+              type="button"
+              className="btn btn-light btn-sm rounded-circle position-relative d-flex align-items-center justify-content-center border"
+              style={{ width: '36px', height: '36px' }}
+              title={`Notifications for ${activeMerchUser?.name || 'User'}`}
+              onClick={() => setShowNotifDropdown(!showNotifDropdown)}
+            >
+              <i className="ti ti-bell fs-17 text-dark"></i>
+              {unreadHeaderCount > 0 && (
+                <span
+                  className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                  style={{ fontSize: '10px' }}
+                >
+                  {unreadHeaderCount}
+                </span>
+              )}
+            </button>
+
+            {showNotifDropdown && (
+              <div
+                className="position-absolute end-0 mt-2 bg-white rounded-4 shadow-xl border p-3"
+                style={{
+                  width: '340px',
+                  maxHeight: '420px',
+                  overflowY: 'auto',
+                  zIndex: 1055,
+                  boxShadow: '0 12px 32px rgba(15, 23, 42, 0.15)',
+                  borderColor: '#e2e8f0'
+                }}
+              >
+                <div className="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                  <div>
+                    <h6 className="fw-bold text-dark mb-0 fs-13">
+                      Notifications ({activeMerchUser?.name || 'All'})
+                    </h6>
+                    <small className="text-muted fs-11">{activeMerchUser?.roleLabel || ''}</small>
+                  </div>
+                  {unreadHeaderCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 fs-11 text-primary"
+                      onClick={() => markAllNotificationsRead(activeMerchUser?.name)}
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+
+                {myHeaderNotifs.length === 0 ? (
+                  <div className="text-center py-4 text-muted fs-12">
+                    No notifications for {activeMerchUser?.name || 'you'}.
+                  </div>
+                ) : (
+                  <div className="d-flex flex-column gap-2">
+                    {myHeaderNotifs.slice(0, 10).map((n) => (
+                      <div
+                        key={n.id}
+                        className={`p-2 rounded-3 border ${n.isRead ? 'bg-light' : 'bg-primary-subtle bg-opacity-25 border-primary-subtle'}`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          markNotificationRead(n.id);
+                          setShowNotifDropdown(false);
+                          if (onNavigate) {
+                            onNavigate(n.orderId ? `/orders/edit/${n.orderId}` : '/merchandiser');
+                          }
+                        }}
+                      >
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <span className={`badge ${n.isRead ? 'bg-secondary' : 'bg-primary'} fs-10`}>
+                            {n.title}
+                          </span>
+                          {!n.isRead && <span className="badge bg-danger rounded-pill" style={{ fontSize: '9px' }}>New</span>}
+                        </div>
+                        <div className="fs-12 text-dark">{n.message}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-2 mt-2 border-top text-center">
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm w-100 rounded-3 fs-12"
+                    onClick={() => {
+                      setShowNotifDropdown(false);
+                      if (onNavigate) onNavigate('/merchandiser');
+                    }}
+                  >
+                    Open Merchandiser Hub
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* User Profile Trigger & Dropdown Menu */}
           <div className="position-relative ms-1" ref={profileDropdownRef}>

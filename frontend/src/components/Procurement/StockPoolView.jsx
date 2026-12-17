@@ -196,6 +196,7 @@ export default function StockPoolView({
   onNavigateToPO
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [stockSectionTab, setStockSectionTab] = useState('all'); // 'all' | 'greige' | 'finished'
   const [openBalesList, setOpenBalesList] = useState(getStoredOpenBales);
   const [activeAuditBale, setActiveAuditBale] = useState(null);
 
@@ -246,7 +247,11 @@ export default function StockPoolView({
         width,
         colorName: color,
         colorHex: item.colorHex,
-        isGreige: !color || color.toLowerCase().includes('greige') || color.toLowerCase().includes('natural'),
+        isGreige:
+          !color ||
+          color.toLowerCase().includes('greige') ||
+          color.toLowerCase().includes('grey') ||
+          color.toLowerCase().includes('natural'),
         totalQty: 0,
         lots: []
       };
@@ -641,7 +646,146 @@ export default function StockPoolView({
           </div>
         </div>
 
-        {/* Table: FABRIC | WIDTH | COLOUR | AVAILABLE QUANTITY | LOTS */}
+        {/* Underline Tabs (Matching Thread Master style) */}
+        <div className="px-4 pt-2 border-bottom bg-white d-flex gap-4">
+          {[
+            { id: 'all', label: `All Fabrics (${groupList.length})` },
+            { id: 'greige', label: `Grey / Greige (${groupList.filter((g) => g.isGreige).length})` },
+            { id: 'finished', label: `Dyed / Finished (${groupList.filter((g) => !g.isGreige).length})` }
+          ].map((tab) => {
+            const active = stockSectionTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className="btn btn-link text-decoration-none px-1 py-2.5 fs-13 fw-semibold rounded-0 border-0"
+                style={{
+                  color: active ? '#0f172a' : '#64748b',
+                  borderBottom: active ? '2px solid #4f46e5' : '2px solid transparent',
+                  marginBottom: '-1px'
+                }}
+                onClick={() => setStockSectionTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Separate Sections: Grey / Greige Fabric vs Dyed / Finished Fabric */}
+        {(() => {
+          const greigeGroups = groupList.filter((g) => g.isGreige);
+          const finishedGroups = groupList.filter((g) => !g.isGreige);
+
+          const renderGroupRows = (rows, emptyLabel) => (
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0 fs-13">
+                <thead className="table-light text-secondary fs-12 text-uppercase fw-bold" style={{ letterSpacing: '0.3px' }}>
+                  <tr>
+                    <th className="ps-4 py-3" style={{ minWidth: '180px' }}>FABRIC</th>
+                    <th className="py-3" style={{ minWidth: '100px' }}>WIDTH</th>
+                    <th className="py-3" style={{ minWidth: '140px' }}>COLOUR</th>
+                    <th className="py-3 text-end" style={{ minWidth: '160px' }}>AVAILABLE QUANTITY</th>
+                    <th className="py-3 text-center" style={{ minWidth: '110px' }}>LOTS</th>
+                    <th className="pe-4 py-3 text-end" style={{ width: '60px' }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length > 0 ? (
+                    rows.map((g) => (
+                      <tr
+                        key={g.key}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => handleSelectGroup(g.key)}
+                      >
+                        <td className="ps-4 py-3">
+                          <div className="fw-bold text-dark fs-14">{g.fabricName}</div>
+                          {g.fabricId && <div className="text-muted fs-11">{g.fabricId}</div>}
+                        </td>
+                        <td className="py-3 text-secondary fw-semibold">{g.width}</td>
+                        <td className="py-3">
+                          {g.colorName && g.colorName !== '—' && g.colorName.toLowerCase() !== 'none' ? (
+                            <div className="d-flex align-items-center gap-2">
+                              {g.colorHex ? (
+                                <span
+                                  className="rounded-circle shadow-sm"
+                                  style={{
+                                    width: '14px',
+                                    height: '14px',
+                                    backgroundColor: g.colorHex,
+                                    border: g.colorHex?.toLowerCase() === '#ffffff' || g.colorHex?.toLowerCase() === '#fffff0' ? '1px solid #cbd5e1' : '1px solid rgba(0,0,0,0.1)',
+                                    display: 'inline-block',
+                                    flexShrink: 0
+                                  }}
+                                />
+                              ) : null}
+                              <span className="fw-medium text-dark">{g.colorName}</span>
+                            </div>
+                          ) : (
+                            <span className="badge bg-secondary-subtle text-dark">Grey / Greige</span>
+                          )}
+                        </td>
+                        <td className="py-3 text-end">
+                          <span className="fw-bold text-dark fs-14">{g.totalQty.toFixed(1)}m</span>
+                        </td>
+                        <td className="py-3 text-center">
+                          <span className="badge bg-light text-secondary border px-2.5 py-1 fs-11 rounded-pill fw-semibold">
+                            {g.lots.length} lot(s)
+                          </span>
+                        </td>
+                        <td className="pe-4 py-3 text-end text-muted">
+                          <i className="ti ti-chevron-right fs-16 text-secondary"></i>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="6" className="text-center py-4 text-muted fs-13">
+                        {emptyLabel}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          );
+
+          return (
+            <div className="d-flex flex-column gap-4 p-3">
+              {(stockSectionTab === 'all' || stockSectionTab === 'greige') && (
+                <div className="border rounded-3 overflow-hidden bg-white">
+                  <div className="px-4 py-2.5 bg-light border-bottom d-flex justify-content-between align-items-center">
+                    <span className="fw-bold text-dark fs-13">
+                      <i className="ti ti-layers-subtract text-secondary me-2"></i>
+                      Grey / Greige Fabric Stock ({greigeGroups.length})
+                    </span>
+                    <span className="badge bg-secondary-subtle text-dark fw-semibold">
+                      {greigeGroups.reduce((s, g) => s + g.totalQty, 0).toFixed(1)}m Total
+                    </span>
+                  </div>
+                  {renderGroupRows(greigeGroups, 'No Grey / Greige fabric in stock.')}
+                </div>
+              )}
+
+              {(stockSectionTab === 'all' || stockSectionTab === 'finished') && (
+                <div className="border rounded-3 overflow-hidden bg-white">
+                  <div className="px-4 py-2.5 bg-light border-bottom d-flex justify-content-between align-items-center">
+                    <span className="fw-bold text-dark fs-13">
+                      <i className="ti ti-palette text-primary me-2"></i>
+                      Dyed / Finished Fabric Stock ({finishedGroups.length})
+                    </span>
+                    <span className="badge bg-primary-subtle text-primary fw-semibold">
+                      {finishedGroups.reduce((s, g) => s + g.totalQty, 0).toFixed(1)}m Total
+                    </span>
+                  </div>
+                  {renderGroupRows(finishedGroups, 'No Dyed / Finished fabric in stock.')}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {false && (
         <div className="table-responsive">
           <table className="table table-hover align-middle mb-0 fs-13">
             <thead className="table-light text-secondary fs-12 text-uppercase fw-bold" style={{ letterSpacing: '0.3px' }}>
@@ -740,6 +884,7 @@ export default function StockPoolView({
             </tbody>
           </table>
         </div>
+        )}
       </div>
     
       {/* Modal: Open Bale Full Audit Trail (PDF Section 5.3) */}

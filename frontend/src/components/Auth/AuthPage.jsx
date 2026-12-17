@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { getRbacUsers } from '../../data/rbacData';
+import { setActiveMerchandiserUser } from '../../data/merchandiserData';
 
 /**
  * Clean, Minimal & Modern Auth Page (Login, Register, Forgot Password)
@@ -35,51 +37,22 @@ export default function AuthPage({ onLoginSuccess, initialMode = 'login' }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Quick 1-Click Role Login
-  const handleQuickLogin = (roleType) => {
+  const rbacUsers = getRbacUsers();
+
+  // Quick 1-Click Role Login (or autofill)
+  const handleQuickRbacLogin = (rbacUser) => {
     setLoading(true);
     setError('');
-
     setTimeout(() => {
       setLoading(false);
-      let demoUser;
-      if (roleType === 'admin') {
-        demoUser = {
-          name: 'Sahil Kalathiya',
-          role: 'General Manager (Admin)',
-          email: 'sahil@rainerp.com',
-          phone: '+91 99000 88776',
-          avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&h=150&fit=crop&crop=faces',
-          city: 'Surat',
-          state: 'Gujarat',
-          country: 'India'
-        };
-      } else if (roleType === 'qc') {
-        demoUser = {
-          name: 'Priya Sharma',
-          role: 'Quality Control Inspector',
-          email: 'priya.qc@rainerp.com',
-          phone: '+91 98250 11223',
-          avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&h=150&fit=crop&crop=faces',
-          city: 'Surat',
-          state: 'Gujarat',
-          country: 'India'
-        };
-      } else {
-        demoUser = {
-          name: 'Saksham Garg',
-          role: 'Procurement & Quality Manager',
-          email: 'saksham.garg@rainerp.com',
-          phone: '+91 98765 43210',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=faces',
-          city: 'Surat',
-          state: 'Gujarat',
-          country: 'India'
-        };
+      setActiveMerchandiserUser(rbacUser.id);
+      if (onLoginSuccess) {
+        onLoginSuccess({
+          ...rbacUser,
+          avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&h=150&fit=crop&crop=faces'
+        });
       }
-
-      if (onLoginSuccess) onLoginSuccess(demoUser);
-    }, 400);
+    }, 300);
   };
 
   const handleLoginSubmit = (e) => {
@@ -89,22 +62,43 @@ export default function AuthPage({ onLoginSuccess, initialMode = 'login' }) {
 
     setTimeout(() => {
       setLoading(false);
+      const cleanEmail = (loginForm.email || '').trim().toLowerCase();
+      const matched = getRbacUsers().find(
+        (u) => (u.email || '').toLowerCase() === cleanEmail && u.password === loginForm.password
+      );
+      if (matched) {
+        setActiveMerchandiserUser(matched.id);
+        if (onLoginSuccess) {
+          onLoginSuccess({
+            ...matched,
+            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&h=150&fit=crop&crop=faces'
+          });
+        }
+        return;
+      }
+
+      // Check if email exists in RBAC with wrong password
+      const emailExists = getRbacUsers().some((u) => (u.email || '').toLowerCase() === cleanEmail);
+      if (emailExists) {
+        setError('Invalid email or password.');
+        return;
+      }
+
+      // Fallback for legacy demo email
       const user = {
         name: loginForm.email.includes('sahil')
           ? 'Sahil Kalathiya'
           : loginForm.email.includes('saksham')
           ? 'Saksham Garg'
           : 'ERP User',
-        role: loginForm.email.includes('sahil') ? 'General Manager (Admin)' : 'Procurement & Quality Manager',
+        role: 'Master Admin',
+        isAdmin: true,
         email: loginForm.email,
         phone: '+91 98765 43210',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=faces',
-        city: 'Surat',
-        state: 'Gujarat',
-        country: 'India'
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=faces'
       };
       if (onLoginSuccess) onLoginSuccess(user);
-    }, 500);
+    }, 400);
   };
 
   const handleRegisterSubmit = (e) => {
@@ -260,31 +254,21 @@ export default function AuthPage({ onLoginSuccess, initialMode = 'login' }) {
               )}
             </button>
 
-            {/* Quick Demo Logins */}
+            {/* Quick Demo Logins (Synced with Users & Access Control) */}
             <div className="p-2.5 rounded-3 bg-light border text-center mb-3">
-              <span className="fs-11 text-muted text-uppercase fw-semibold d-block mb-1.5">⚡ Quick 1-Click Login</span>
+              <span className="fs-11 text-muted text-uppercase fw-semibold d-block mb-1.5">⚡ Quick Demo Logins</span>
               <div className="d-flex justify-content-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-white bg-white border text-primary fs-11 px-2.5 py-1 fw-semibold"
-                  onClick={() => handleQuickLogin('manager')}
-                >
-                  Manager
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-white bg-white border text-primary fs-11 px-2.5 py-1 fw-semibold"
-                  onClick={() => handleQuickLogin('admin')}
-                >
-                  Admin
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-white bg-white border text-primary fs-11 px-2.5 py-1 fw-semibold"
-                  onClick={() => handleQuickLogin('qc')}
-                >
-                  QC Inspector
-                </button>
+                {rbacUsers.map((ru) => (
+                  <button
+                    key={ru.id}
+                    type="button"
+                    className="btn btn-sm btn-white bg-white border text-primary fs-11 px-2.5 py-1 fw-semibold"
+                    title={`${ru.email} / ${ru.password}`}
+                    onClick={() => handleQuickRbacLogin(ru)}
+                  >
+                    {ru.name} ({ru.isAdmin ? 'Admin' : ru.role})
+                  </button>
+                ))}
               </div>
             </div>
 

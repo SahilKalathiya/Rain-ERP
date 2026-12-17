@@ -362,6 +362,10 @@ CREATE TABLE IF NOT EXISTS sales_orders (
   total_fabric_greige DECIMAL(12,2) DEFAULT 0.00,
   total_fabric_dyed DECIMAL(12,2) DEFAULT 0.00,
   estimated_cost DECIMAL(12,2) DEFAULT 0.00,
+  allocated_merchandiser_id INT NULL,
+  allocated_merchandiser_name VARCHAR(100) NULL,
+  workflow_started BOOLEAN DEFAULT FALSE,
+  workflow_started_at TIMESTAMP NULL,
   created_by VARCHAR(100) DEFAULT 'Admin',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -720,4 +724,87 @@ CREATE TABLE IF NOT EXISTS old_fabric_stock (
   width VARCHAR(30),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- =======================================================
+-- MODULE 6: MERCHANDISER WORKFLOW, CHECKLIST & TO-DO ENGINE
+-- =======================================================
+
+-- 32. ORDER ALLOCATION HISTORY (Re-assignment Audit)
+CREATE TABLE IF NOT EXISTS order_allocation_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id VARCHAR(30) NOT NULL,
+  from_merchandiser_id INT NULL,
+  from_merchandiser_name VARCHAR(100),
+  to_merchandiser_id INT NOT NULL,
+  to_merchandiser_name VARCHAR(100) NOT NULL,
+  changed_by VARCHAR(100) DEFAULT 'Head Merchandiser',
+  reason VARCHAR(255),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE
+);
+
+-- 33. ORDER SAMPLE COLLECTION CHECKLIST (After Accessories)
+CREATE TABLE IF NOT EXISTS order_sample_checklists (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id VARCHAR(30) NOT NULL UNIQUE,
+  dye_print_fabrics_status ENUM('Pending', 'Yes', 'Not applicable') DEFAULT 'Pending',
+  dye_print_fabrics_remark TEXT,
+  thread_details_status ENUM('Pending', 'Yes', 'Not applicable') DEFAULT 'Pending',
+  thread_details_remark TEXT,
+  completed_at TIMESTAMP NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE
+);
+
+-- 34. ORDER PROCESS FLOW SEQUENCE (Supports Sequential & Parallel Steps)
+CREATE TABLE IF NOT EXISTS order_process_flows (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id VARCHAR(30) NOT NULL,
+  step_number INT NOT NULL, -- Same step_number = Parallel processes (e.g. Step 6: Tassel + Button)
+  process_name VARCHAR(100) NOT NULL,
+  stage ENUM('PENDING_START', 'CREATE_PO', 'DISPATCH_PENDING', 'EXPECTED_DATE_PENDING', 'FOLLOWUP_PENDING', 'GRN_PENDING', 'QC_PENDING', 'COMPLETED') DEFAULT 'PENDING_START',
+  linked_po_id VARCHAR(50) NULL,
+  po_dispatch_date DATE NULL,
+  expected_receiving_date DATE NULL,
+  snooze_until DATE NULL,
+  grn_id VARCHAR(50) NULL,
+  qc_status VARCHAR(50) NULL,
+  started_at TIMESTAMP NULL,
+  completed_at TIMESTAMP NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE
+);
+
+-- 35. MERCHANDISER DAILY TO-DO & REMINDER QUEUE
+CREATE TABLE IF NOT EXISTS merchandiser_todos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id VARCHAR(30) NOT NULL,
+  style_name VARCHAR(200) NOT NULL,
+  merchandiser_id INT NULL,
+  merchandiser_name VARCHAR(100) NOT NULL,
+  flow_step_id INT NULL,
+  todo_type ENUM('SAMPLE_CHECKLIST', 'PROCESS_STAGE') NOT NULL,
+  stage VARCHAR(50) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  due_date DATE NULL,
+  snooze_until DATE NULL,
+  status ENUM('ACTIVE', 'SNOOZED', 'COMPLETED') DEFAULT 'ACTIVE',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (order_id) REFERENCES sales_orders(id) ON DELETE CASCADE
+);
+
+-- 36. MERCHANDISER NOTIFICATIONS
+CREATE TABLE IF NOT EXISTS merchandiser_notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  user_name VARCHAR(100),
+  order_id VARCHAR(30),
+  title VARCHAR(150) NOT NULL,
+  message TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

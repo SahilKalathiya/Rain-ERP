@@ -11,6 +11,7 @@ import {
 } from '../../data/salesOrderData';
 import { initialFabrics as procurementFabrics } from '../../data/procurementData';
 import ArticleMasterView from '../Masters/ArticleMasterView';
+import CustomerMasterView from '../Masters/CustomerMasterView';
 import FabricMasterView from '../Procurement/FabricMasterView';
 import AddColorModal from '../Procurement/AddColorModal';
 import ManageableSelect from '../common/ManageableSelect';
@@ -148,6 +149,11 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [masterCustomers, setMasterCustomers] = useState(() => {
     const stored = getStoredData('erp_customers_v1', null);
     return Array.isArray(stored) && stored.length > 0 ? stored : (initialCustomers || []);
+  });
+
+  const [newCustomerModal, setNewCustomerModal] = useState({
+    open: false,
+    buyerId: null
   });
 
   useEffect(() => {
@@ -962,14 +968,30 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
             style={{ zIndex: 1060, minWidth: '210px' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <input
-              type="text"
-              className="form-control form-control-sm fs-11 mb-1"
-              placeholder="Search customer..."
-              value={buyerSearch}
-              onChange={(e) => setBuyerSearch(e.target.value)}
-              autoFocus
-            />
+            <div className="d-flex align-items-center gap-1 mb-1">
+              <input
+                type="text"
+                className="form-control form-control-sm fs-11"
+                placeholder="Search customer..."
+                value={buyerSearch}
+                onChange={(e) => setBuyerSearch(e.target.value)}
+                autoFocus
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-primary px-2 py-1 fw-bold flex-shrink-0"
+                title="Add New Customer to Master"
+                onClick={() => {
+                  setOpenBuyerDropdown(null);
+                  setNewCustomerModal({
+                    open: true,
+                    buyerId
+                  });
+                }}
+              >
+                +
+              </button>
+            </div>
             <div style={{ maxHeight: '190px', overflowY: 'auto' }}>
               {filtered.map(c => {
                 const isSelected = (currentName || '').toLowerCase() === c.name.toLowerCase();
@@ -2274,6 +2296,22 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
             showToast(`Color "${colorObj.name}" added to Color Master`);
           }}
           onClose={() => setColorModalTarget(null)}
+        />
+      )}
+
+      {newCustomerModal.open && (
+        <CustomerMasterView
+          isInline={true}
+          onSaveInline={(newCust) => {
+            const stored = getStoredData('erp_customers_v1', []) || [];
+            setMasterCustomers(stored.length > 0 ? stored : [newCust]);
+            if (newCustomerModal.buyerId !== null && newCust?.name) {
+              handleBuyerNameChange(newCustomerModal.buyerId, newCust.name);
+            }
+            setNewCustomerModal({ open: false, buyerId: null });
+            showToast(`Customer "${newCust?.name || ''}" saved to Customer Master`);
+          }}
+          onCloseInline={() => setNewCustomerModal({ open: false, buyerId: null })}
         />
       )}
 

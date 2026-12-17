@@ -748,6 +748,26 @@ export default function QualityCheckForm({
                   </option>
                 ))}
               </select>
+
+              {(section === 'folding' || section === 'width') && (
+                <div className="ms-auto d-flex align-items-center gap-2">
+                  <span className="badge bg-primary-subtle text-primary rounded-pill">
+                    {section === 'folding' ? `Expected: ${expectedSpecs.fold}` : `Ordered: ${expectedSpecs.width}"`}
+                  </span>
+                  <label className="fw-semibold text-secondary mb-0">
+                    {section === 'folding' ? 'Actual Folding:' : 'Actual Width ("):'}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    className="form-control form-control-sm rounded-3 bg-warning-subtle"
+                    style={{ width: '95px' }}
+                    placeholder={section === 'folding' ? expectedSpecs.fold : expectedSpecs.width}
+                    value={row.actual || ''}
+                    onChange={(e) => updateSampleRow(section, idx, { actual: e.target.value }, listKey)}
+                  />
+                </div>
+              )}
             </div>
           );
         })}
@@ -2590,7 +2610,7 @@ export default function QualityCheckForm({
                                   >
                                     <select
                                       className="form-select form-select-sm rounded-3"
-                                      style={{ width: 'auto' }}
+                                      style={{ width: 'auto', minWidth: '130px', paddingRight: '2.2rem' }}
                                       value={mr.bale}
                                       onChange={(e) => {
                                         const nb = balesManifest.find((b) => b.baleLabel === e.target.value);
@@ -2607,7 +2627,7 @@ export default function QualityCheckForm({
                                     </select>
                                     <select
                                       className="form-select form-select-sm rounded-3"
-                                      style={{ width: 'auto' }}
+                                      style={{ width: 'auto', minWidth: '130px', paddingRight: '2.2rem' }}
                                       value={mr.piece}
                                       onChange={(e) => {
                                         const nextRows = [...qcState.metering.mismatchRows];
@@ -2621,19 +2641,23 @@ export default function QualityCheckForm({
                                         </option>
                                       ))}
                                     </select>
-                                    <span className="badge bg-light text-secondary border">Expected: {expM}m</span>
-                                    <input
-                                      type="number"
-                                      step="0.5"
-                                      className="form-control form-control-sm rounded-3"
-                                      style={{ width: '90px' }}
-                                      value={mr.actualMeters}
-                                      onChange={(e) => {
-                                        const nextRows = [...qcState.metering.mismatchRows];
-                                        nextRows[idx] = { ...mr, actualMeters: e.target.value };
-                                        updateSection('metering', { mismatchRows: nextRows });
-                                      }}
-                                    />
+                                    <span className="badge bg-light text-secondary border px-2 py-1">Expected: {expM}m</span>
+                                    <div className="d-flex align-items-center gap-1.5">
+                                      <label className="fw-semibold text-secondary mb-0 fs-12">Actual (m):</label>
+                                      <input
+                                        type="number"
+                                        step="0.5"
+                                        placeholder={String(expM || 0)}
+                                        className="form-control form-control-sm rounded-3"
+                                        style={{ width: '105px' }}
+                                        value={mr.actualMeters}
+                                        onChange={(e) => {
+                                          const nextRows = [...qcState.metering.mismatchRows];
+                                          nextRows[idx] = { ...mr, actualMeters: e.target.value };
+                                          updateSection('metering', { mismatchRows: nextRows });
+                                        }}
+                                      />
+                                    </div>
                                     <button
                                       type="button"
                                       className="btn btn-link btn-sm text-danger fw-bold text-decoration-none p-0 ms-auto"

@@ -345,8 +345,8 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
     });
   }, [customers, searchQuery, colFilters]);
 
-  // Modal / Inline Container (Section 2.2)
-  if (isInline) {
+  // Full modal below handles both isInline and standalone modes
+  if (false && isInline) {
     return (
       <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }}>
         <div className="modal-dialog modal-dialog-centered modal-lg">
@@ -474,7 +474,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
   }
 
   return (
-    <div className="p-4" style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
+    <div className={isInline ? '' : 'p-4'} style={isInline ? undefined : { backgroundColor: '#f8fafc', minHeight: '100vh' }}>
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -489,6 +489,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
       )}
 
       {/* Top Header Bar */}
+      {!isInline && (
       <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
         <div className="d-flex align-items-center gap-3">
           <div
@@ -517,11 +518,12 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
           )}
         </div>
       </div>
+      )}
 
       {/* ========================================================================= */}
       {/* POPUP MODAL: FULL EDIT / CREATE CUSTOMER DIALOG                            */}
       {/* ========================================================================= */}
-      {isEditingFull && !isInline && (
+      {isEditingFull && (
         <div className="modal show d-block" style={{ backgroundColor: 'rgba(15,23,42,0.6)', zIndex: 1060 }}>
           <div className="modal-dialog modal-dialog-centered modal-lg">
             <div className="modal-content shadow-lg border-0 rounded-4 bg-white overflow-hidden">
@@ -565,6 +567,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
                       setIsEditingFull(false);
                       setIsCreatingNew(false);
                       setIsModalEditMode(false);
+                      if (isInline && onCloseInline) onCloseInline();
                     }}
                   ></button>
                 </div>
@@ -722,6 +725,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
                           setIsEditingFull(false);
                           setIsCreatingNew(false);
                           setIsModalEditMode(false);
+                          if (isInline && onCloseInline) onCloseInline();
                         }}
                       >
                         Close
@@ -744,6 +748,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
                             setIsEditingFull(false);
                             setIsCreatingNew(false);
                             setIsModalEditMode(false);
+                            if (isInline && onCloseInline) onCloseInline();
                           } else {
                             setIsModalEditMode(false);
                           }
@@ -764,6 +769,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
       )}
 
       {/* Customer Table List View */}
+      {!isInline && (
       <div className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
           {/* Top Filter and Search Bar */}
           <div className="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -981,6 +987,7 @@ export default function CustomerMasterView({ isInline = false, onSaveInline, onC
             </table>
           </div>
         </div>
+      )}
     </div>
   );
 }

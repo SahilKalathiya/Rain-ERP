@@ -15,6 +15,11 @@ import {
   ThreadPOModal
 } from './AccessoryPOModals';
 import AccessoriesMasterView from '../Masters/AccessoriesMasterView';
+import {
+  createEmptyChecklist,
+  isChecklistComplete,
+  updateOrderSampleChecklist
+} from '../../data/merchandiserData';
 
 const autoCapitalizeWords = (str) => {
   if (!str) return '';
@@ -7314,6 +7319,84 @@ export default function OrderDetailView({
               onCloseInline={() => setShowNewAccessoryModal(false)}
             />
           )}
+
+          {/* Sample Collection Checklist (Listed after Accessories Section) */}
+          {order?.id && (() => {
+            const chk = order.sampleChecklist || createEmptyChecklist();
+            const done = isChecklistComplete(chk);
+            const saveChk = (patch) => {
+              const next = { ...chk, ...patch };
+              updateOrderSampleChecklist(order.id, next);
+            };
+            return (
+              <div className="card border-0 shadow-sm rounded-4 mt-4 bg-white">
+                <div className="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                  <div>
+                    <h6 className="fw-bold text-dark mb-0">
+                      <i className="ti ti-clipboard-check text-primary me-2"></i>
+                      Sample Collection Checklist (Merchandiser)
+                    </h6>
+                    <small className="text-muted">Appears in Daily To-Do List until both items are completed.</small>
+                  </div>
+                  <span className={`badge ${done ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} px-3 py-2`}>
+                    {done ? 'Checklist Completed' : 'Pending in To-Do'}
+                  </span>
+                </div>
+                <div className="card-body p-4">
+                  <div className="row g-4">
+                    <div className="col-md-6">
+                      <label className="form-label fw-semibold fs-13">
+                        1. Have you collected the dye/print matching fabrics for all the colours?
+                      </label>
+                      <div className="d-flex gap-2 mb-2">
+                        {['Yes', 'Not applicable'].map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            className={`btn btn-sm rounded-3 px-3 ${chk.dyePrintFabricsStatus === opt ? 'btn-success' : 'btn-outline-secondary'}`}
+                            onClick={() => saveChk({ dyePrintFabricsStatus: opt })}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Remark (text box)..."
+                        value={chk.dyePrintFabricsRemark || ''}
+                        onChange={(e) => saveChk({ dyePrintFabricsRemark: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label fw-semibold fs-13">
+                        2. Have you collected the thread details of all the embroidery / handwork / tassels if any?
+                      </label>
+                      <div className="d-flex gap-2 mb-2">
+                        {['Yes', 'Not applicable'].map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            className={`btn btn-sm rounded-3 px-3 ${chk.threadDetailsStatus === opt ? 'btn-success' : 'btn-outline-secondary'}`}
+                            onClick={() => saveChk({ threadDetailsStatus: opt })}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Remark (text box)..."
+                        value={chk.threadDetailsRemark || ''}
+                        onChange={(e) => saveChk({ threadDetailsRemark: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </>
       )}
     </div>

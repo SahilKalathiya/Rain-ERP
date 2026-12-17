@@ -16,6 +16,11 @@ import StitchingModule from './components/Stitching/StitchingModule';
 import ActivityLogView from './components/ActivityLog/ActivityLogView';
 import ProfileSettingsView from './components/Profile/ProfileSettingsView';
 import AuthPage from './components/Auth/AuthPage';
+import MerchandiserHubView from './components/Merchandiser/MerchandiserHubView';
+import UsersAccessControlView from './components/Admin/UsersAccessControlView';
+import AdminApprovalsView from './components/Admin/AdminApprovalsView';
+import { isUserAdmin } from './data/rbacData';
+import { initGlobalTranslator } from './utils/i18nTranslator';
 
 /**
  * Error Boundary to catch render errors and prevent white blank screen
@@ -120,6 +125,11 @@ export default function App() {
     return null;
   });
 
+  // Initialize global English <-> Hindi translator
+  useEffect(() => {
+    initGlobalTranslator();
+  }, []);
+
   // On initial page load / refresh, restore active route
   useEffect(() => {
     try {
@@ -185,6 +195,19 @@ export default function App() {
           onBack={() => setCurrentRoute('/dashboard')}
         />
       );
+    }
+
+    // 1.5 Merchandiser Workflow & Daily To-Do Hub
+    if (currentRoute.startsWith('/merchandiser')) {
+      return <MerchandiserHubView onNavigate={handleRouteNavigate} currentUser={currentUser} />;
+    }
+
+    // 1.6 Administration Routes (Admin Only)
+    if (currentRoute === '/admin-users' && isUserAdmin(currentUser)) {
+      return <UsersAccessControlView currentUser={currentUser} />;
+    }
+    if (currentRoute === '/admin-approvals' && isUserAdmin(currentUser)) {
+      return <AdminApprovalsView />;
     }
 
     // 2. Route 1 Sales Orders Module
@@ -330,7 +353,12 @@ export default function App() {
   return (
     <div className="d-flex" style={{ minHeight: '100vh', background: '#f8f9fa' }}>
       {/* Sidebar */}
-      <Sidebar currentRoute={currentRoute} onNavigate={handleSidebarNavigate} />
+      <Sidebar
+        currentRoute={currentRoute}
+        onNavigate={handleSidebarNavigate}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+      />
 
       {/* Main Content Area */}
       <div className="d-flex flex-column flex-grow-1" style={{ minWidth: 0 }}>
