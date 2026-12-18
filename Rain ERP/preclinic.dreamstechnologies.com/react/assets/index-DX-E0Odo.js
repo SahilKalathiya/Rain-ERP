@@ -25932,7 +25932,77 @@
         setTimeout(() => setShowToast(false), 3e3);
       }
     };
-    const renderCustomerWiseSummaryCard = (extraClassName = "") => /* @__PURE__ */ import_react7.default.createElement("div", { className: `card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}` }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
+    const renderCustomerWiseSummaryCard = (extraClassName = "") => /* @__PURE__ */ import_react7.default.createElement("div", { className: `card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}` }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")"), onNavigateToProcurement && /* @__PURE__ */ import_react7.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-primary btn-sm rounded-3 px-3 fw-semibold d-flex align-items-center gap-1.5",
+        onClick: () => {
+          const sizeQuantities = {};
+          const allColors = [];
+          let totalPcs = 0;
+          const articlesArr = order?.articles || [];
+          (customerList || []).forEach((cust) => {
+            Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
+              if (!cfg) return;
+              const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
+              const colName = matchedArt?.id ? cfgKey.slice(matchedArt.id.length + 1) : cfgKey.split("_").slice(1).join("_") || "";
+              if (colName && colName !== "\u2014" && !allColors.includes(colName)) {
+                allColors.push(colName);
+              }
+              const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+              scList.forEach((sc) => {
+                if (!sc) return;
+                const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0 ? sc.selectedSizes : Object.keys(sc.sizeQtys || {});
+                selSizes.forEach((sz) => {
+                  const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+                  if (sz) {
+                    sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
+                    totalPcs += num;
+                  }
+                });
+              });
+            });
+          });
+          const articlesObj = {};
+          const articleNames = [];
+          (articleSetupList || order?.articles || []).forEach((a) => {
+            const aName = a.articleName || a.name;
+            if (!aName) return;
+            if (!articleNames.includes(aName)) articleNames.push(aName);
+            articlesObj[aName] = {
+              avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
+            };
+          });
+          let totalMeters = 0;
+          let firstWidth = "";
+          (consumptionRows || []).forEach((r) => {
+            const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
+            if (m > 0) totalMeters += m;
+            if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, "");
+          });
+          const prefill = {
+            orderId: order?.id || "",
+            styleName: order?.styleName || "",
+            selectedColor: allColors[0] || "",
+            allColors,
+            selectedArticles: articleNames,
+            articlesObj,
+            sizeQuantities,
+            totalGarments: totalPcs || Number(order?.totalGarments || 0),
+            totalMeters: Number(totalMeters.toFixed(2)),
+            width: firstWidth
+          };
+          try {
+            sessionStorage.setItem("erp_cutting_prefill_v1", JSON.stringify(prefill));
+          } catch (e) {
+          }
+          onNavigateToProcurement("/cutting-orders", prefill);
+        }
+      },
+      /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-scissors" }),
+      /* @__PURE__ */ import_react7.default.createElement("span", null, "Create Cutting PO")
+    )), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
       const extractCustomerBreakdown = (cust) => {
         const entries = [];
         const articlesArr = order?.articles || [];
@@ -26535,7 +26605,7 @@
           },
           /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-scissors fs-4" })
         ),
-        /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h5", { className: "fw-bold mb-0 text-dark", style: { fontSize: "16.5px", letterSpacing: "-0.01em" } }, "Fabric Colour & Consumption"), /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small", style: { fontSize: "12px" } }, consumptionRows.length, " article-colour combinations"))
+        /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h5", { className: "fw-bold mb-0 text-dark", style: { fontSize: "16.5px", letterSpacing: "-0.01em" } }, "Fabric Consumption & Calculator"), /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small", style: { fontSize: "12px" } }, consumptionRows.length, " article-colour combinations"))
       ),
       /* @__PURE__ */ import_react7.default.createElement(
         "div",
@@ -26818,19 +26888,6 @@
                       },
                       row.colorName
                     );
-                  })(), (() => {
-                    const custs = getCustomersForArticleColor(row.articleName, row.colorName);
-                    if (custs.length === 0) return null;
-                    return /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex flex-wrap gap-1 mt-1" }, custs.map((c, ci) => /* @__PURE__ */ import_react7.default.createElement(
-                      "span",
-                      {
-                        key: ci,
-                        className: "badge bg-light text-secondary border",
-                        style: { fontSize: "10px", fontWeight: 600, padding: "1px 5px" }
-                      },
-                      c.name,
-                      custs.length > 1 ? ` (${c.pcs})` : ""
-                    )));
                   })()),
                   isFirstRow && (() => {
                     const groupKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}`;
@@ -31290,13 +31347,22 @@
       return [];
     });
     const [configs, setConfigs] = (0, import_react12.useState)(() => {
-      if (editingOrder && editingOrder.wizardConfigs) {
-        return JSON.parse(JSON.stringify(editingOrder.wizardConfigs));
-      }
       if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
+        const wc = editingOrder.wizardConfigs ? JSON.parse(JSON.stringify(editingOrder.wizardConfigs)) : null;
+        const wcValues = wc ? Object.values(wc) : [];
         const map = {};
         editingOrder.customerOrders.forEach((co, idx) => {
           const bId = co.customerId || `b-edit-${idx + 1}`;
+          let matchedWc = wc ? wc[bId] : null;
+          if (!matchedWc && wcValues.length > 0) {
+            matchedWc = wcValues[idx] || wcValues.find(
+              (entry) => entry && (co.selectedColors || []).some((c) => entry[c])
+            );
+          }
+          if (matchedWc && Object.keys(matchedWc).length > 0) {
+            map[bId] = matchedWc;
+            return;
+          }
           map[bId] = {};
           (co.selectedColors || []).forEach((col) => {
             const cfg = createDefaultColourConfig();
@@ -31325,6 +31391,9 @@
           });
         });
         return map;
+      }
+      if (editingOrder && editingOrder.wizardConfigs) {
+        return JSON.parse(JSON.stringify(editingOrder.wizardConfigs));
       }
       return {};
     });
@@ -32460,7 +32529,32 @@
               }
             }
           ));
-        }), /* @__PURE__ */ import_react12.default.createElement("td", { className: "text-end fw-bold align-middle" }, matrix.rows[art]?.total || 0)))))))), /* @__PURE__ */ import_react12.default.createElement("div", { className: "d-flex align-items-center justify-content-between pt-2.5 mt-auto border-top" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "fs-11 text-muted" }, "Click Save to lock this colour box"), /* @__PURE__ */ import_react12.default.createElement(
+        }), /* @__PURE__ */ import_react12.default.createElement("td", { className: "text-end fw-bold align-middle" }, matrix.rows[art]?.total || 0)))))))), /* @__PURE__ */ import_react12.default.createElement("div", { className: "d-flex align-items-center justify-content-between pt-2.5 mt-auto border-top" }, /* @__PURE__ */ import_react12.default.createElement("span", { className: "fs-11 text-muted" }, "Click Save to lock this colour box"), /* @__PURE__ */ import_react12.default.createElement("div", { className: "d-flex align-items-center gap-2" }, cfg.mode === "ratio" && matrix.articles.length > 0 && matrix.sizes.length > 0 && /* @__PURE__ */ import_react12.default.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              const prefilledManual = { ...cfg.manualMatrix || {} };
+              matrix.articles.forEach((art) => {
+                prefilledManual[art] = { ...prefilledManual[art] || {} };
+                matrix.sizes.forEach((sz) => {
+                  const v = matrix.rows[art]?.cells[sz];
+                  if (v !== null && v !== void 0) {
+                    prefilledManual[art][sz] = v;
+                  }
+                });
+              });
+              updateCfg(buyer.id, col, (cur) => ({
+                ...cur,
+                mode: "manual",
+                manualMatrix: prefilledManual
+              }));
+            },
+            className: "btn btn-sm btn-outline-primary fw-bold fs-12 px-3 py-1.5"
+          },
+          /* @__PURE__ */ import_react12.default.createElement("i", { className: "ti ti-edit me-1" }),
+          "Edit"
+        ), /* @__PURE__ */ import_react12.default.createElement(
           "button",
           {
             type: "button",
@@ -32470,7 +32564,7 @@
           },
           /* @__PURE__ */ import_react12.default.createElement("i", { className: "ti ti-check me-1" }),
           "Save"
-        ))));
+        )))));
       })));
     })), consolidatedSummary.colourOrder.length > 0 && /* @__PURE__ */ import_react12.default.createElement("div", { className: "bg-white rounded-4 border shadow-2xs p-3 p-md-4 mb-3", style: { borderColor: "#e2e8f0" } }, /* @__PURE__ */ import_react12.default.createElement("div", { className: "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" }, /* @__PURE__ */ import_react12.default.createElement("div", null, /* @__PURE__ */ import_react12.default.createElement("h5", { className: "mb-0 fw-bold text-dark fs-15" }, "Consolidated Colour-Wise Order Summary"), /* @__PURE__ */ import_react12.default.createElement("p", { className: "mb-0 text-muted fs-11" }, "Combined quantities across all buyers by colour")), allSavedConsolidated && /* @__PURE__ */ import_react12.default.createElement(
       "button",
@@ -52407,10 +52501,39 @@
     const [statusFilter, setStatusFilter] = (0, import_react39.useState)("ALL");
     const [vendorFilter, setVendorFilter] = (0, import_react39.useState)("ALL");
     const isPoLocked = (po) => {
-      if (po.is_locked) return true;
-      if (po.status === "Sent to Vendor" || po.status === "Completed") return true;
-      if (challans && challans.some((c) => c.linked_pos && (c.linked_pos.includes(po.id) || c.linked_pos.includes(po.po_number) || c.linked_pos.includes(`PPO-${po.po_number}`)))) return true;
+      if (po.status === "Completed") return true;
+      if (po.status === "Partially Dispatched" || po.status === "Draft") return false;
+      if (getPendingItemsSummary(po).length > 0) return false;
+      if (po.is_locked || po.status === "Sent to Vendor") return true;
       return false;
+    };
+    const getPendingItemsSummary = (po) => {
+      const items = po.items || [];
+      if (items.length === 0) return [];
+      const linkedChallans = (challans || []).filter((c) => c.linked_pos && (c.linked_pos.includes(po.id) || c.linked_pos.includes(po.po_number) || c.linked_pos.includes(`PPO-${po.po_number}`)));
+      const pending = [];
+      items.forEach((it) => {
+        const req = parseFloat(it.quantity_meters) || 0;
+        let sent = parseFloat(it.dispatched_meters) || 0;
+        if (sent === 0 && linkedChallans.length > 0) {
+          linkedChallans.forEach((c) => {
+            (c.items || []).forEach((ci) => {
+              const sameFab = String(ci.fabric_name || "").toLowerCase() === String(it.fabric_name || "").toLowerCase();
+              const sameCol = !ci.color_name || !it.color_name || String(ci.color_name).toLowerCase() === String(it.color_name).toLowerCase();
+              const sameWidth = !ci.width || !it.width || String(ci.width).replace(/"/g, "") === String(it.width).replace(/"/g, "");
+              if (sameFab && sameCol && sameWidth) {
+                sent += parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0;
+              }
+            });
+          });
+        }
+        const rem = Math.max(0, Number((req - sent).toFixed(1)));
+        if (rem > 0.5 && (po.status === "Partially Dispatched" || linkedChallans.length > 0)) {
+          const w = it.width ? `${String(it.width).replace(/"/g, "")}"` : "";
+          pending.push(`${it.fabric_name || "Fabric"} ${w} (${rem}m)`.trim());
+        }
+      });
+      return pending;
     };
     const filtered = pos.filter((po) => {
       const term = searchTerm.toLowerCase();
@@ -52468,14 +52591,23 @@
           className: "transition-all",
           title: "Click row to open and view/edit details"
         },
-        /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold fs-12" }, "#", po.po_number || po.id), po.process_type && po.process_type !== "Job Work" && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-info-subtle text-info border border-info-subtle fs-10 fw-medium" }, po.process_type)), /* @__PURE__ */ import_react39.default.createElement("div", { className: "text-muted fs-11 mt-1 d-flex align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-calendar fs-12" }), /* @__PURE__ */ import_react39.default.createElement("span", null, po.date))),
+        /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold fs-12" }, "#", po.po_number || po.id), (() => {
+          const itemProcs = [...new Set((po.items || []).map((it) => it.process || it.process_type).filter(Boolean))];
+          const displayProcs = itemProcs.length > 0 ? itemProcs : po.process_type && po.process_type !== "Job Work" ? [po.process_type] : [];
+          return displayProcs.map((proc) => /* @__PURE__ */ import_react39.default.createElement("span", { key: proc, className: "badge bg-info-subtle text-info border border-info-subtle fs-10 fw-medium" }, proc));
+        })()), /* @__PURE__ */ import_react39.default.createElement("div", { className: "text-muted fs-11 mt-1 d-flex align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-calendar fs-12" }), /* @__PURE__ */ import_react39.default.createElement("span", null, po.date))),
         /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "fw-semibold text-dark fs-13" }, po.vendor_name), /* @__PURE__ */ import_react39.default.createElement("small", { className: "text-muted fs-11" }, po.customer_brand_name || "Raindrop Signature")),
         /* @__PURE__ */ import_react39.default.createElement("td", null, /* @__PURE__ */ import_react39.default.createElement("div", { className: "fw-medium text-dark fs-12.5 text-truncate", style: { maxWidth: "180px" } }, po.style_names?.[0] || "\u2014"), po.style_names && po.style_names.length > 1 && /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-secondary border fs-10 mt-0.5" }, "+", po.style_names.length - 1, " more bundled")),
         /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-center" }, po.linked_sales_order_id ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-indigo-subtle text-primary border border-indigo-200 fs-11 font-monospace" }, po.linked_sales_order_id) : /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge bg-light text-muted border fs-11" }, "Stock PO")),
         /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-end" }, /* @__PURE__ */ import_react39.default.createElement("span", { className: "fw-bold text-dark fs-13" }, Number(po.total_meters || 0).toFixed(1), " m"), /* @__PURE__ */ import_react39.default.createElement("div", { className: "text-muted fs-11" }, po.total_pieces || 0, " pcs")),
         /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-end fw-bold text-dark fs-13" }, "\u20B9", Number(po.total_estimated_cost || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })),
-        /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-center" }, isPoLocked(po) ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge rounded-pill fs-11 fw-semibold bg-secondary-subtle text-secondary border border-secondary-subtle d-inline-flex align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-lock fs-11" }), " Locked (", po.status, ")") : /* @__PURE__ */ import_react39.default.createElement("span", { className: `badge rounded-pill fs-11 fw-semibold ${badgeClass}` }, po.status)),
-        /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-end", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center justify-content-end gap-1.5" }, !isPoLocked(po) && po.status !== "Draft" && /* @__PURE__ */ import_react39.default.createElement(
+        /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-center" }, (() => {
+          const pendingDetails = getPendingItemsSummary(po);
+          const locked = isPoLocked(po);
+          const displayStatus = !locked && pendingDetails.length > 0 && po.status === "Sent to Vendor" ? "Partially Dispatched" : po.status;
+          return /* @__PURE__ */ import_react39.default.createElement(import_react39.default.Fragment, null, locked ? /* @__PURE__ */ import_react39.default.createElement("span", { className: "badge rounded-pill fs-11 fw-semibold bg-secondary-subtle text-secondary border border-secondary-subtle d-inline-flex align-items-center gap-1" }, /* @__PURE__ */ import_react39.default.createElement("i", { className: "ti ti-lock fs-11" }), " Locked (", displayStatus, ")") : /* @__PURE__ */ import_react39.default.createElement("span", { className: `badge rounded-pill fs-11 fw-semibold ${pendingDetails.length > 0 ? "bg-warning-subtle text-warning border border-warning-subtle" : badgeClass}` }, displayStatus), pendingDetails.length > 0 && /* @__PURE__ */ import_react39.default.createElement("div", { className: "mt-1 text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2 py-0.5 fs-10 fw-semibold" }, "Pending: ", pendingDetails.join(", ")));
+        })()),
+        /* @__PURE__ */ import_react39.default.createElement("td", { className: "text-end", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react39.default.createElement("div", { className: "d-flex align-items-center justify-content-end gap-1.5" }, po.status !== "Draft" && po.status !== "Completed" && (!isPoLocked(po) || getPendingItemsSummary(po).length > 0) && /* @__PURE__ */ import_react39.default.createElement(
           "button",
           {
             type: "button",
@@ -52535,7 +52667,7 @@
     };
     const isEditingExisting = Boolean(initialPO && initialPO.id);
     const isLocked = Boolean(
-      initialPO && (initialPO.is_locked || initialPO.status === "Sent to Vendor" || initialPO.status === "Partially Dispatched" || initialPO.status === "Completed" || challans && challans.some((c) => c.linked_pos && (c.linked_pos.includes(initialPO.id) || c.linked_pos.includes(initialPO.po_number) || c.linked_pos.includes(`PPO-${initialPO.po_number}`))))
+      initialPO && (initialPO.is_locked || initialPO.status === "Sent to Vendor" || initialPO.status === "Completed")
     );
     const [isReadOnly, setIsReadOnly] = (0, import_react40.useState)(readOnlyDefault || isLocked);
     const [editingSection, setEditingSection] = (0, import_react40.useState)(readOnlyDefault || initialPO || isLocked ? null : "all");
@@ -53615,6 +53747,8 @@
         id: Date.now() + Math.random(),
         order_item_id: orderItem.id,
         style_name: orderItem.style || selectedStyles[0] || "",
+        process: orderItem.process || processType || "Dyeing",
+        process_type: orderItem.process || processType || "Dyeing",
         fabric_id: matchedFab ? matchedFab.id : orderItem.fabricId || "FAB-001",
         fabric_name: matchedFab ? matchedFab.name : orderItem.fabric || "100x100 Voile (Grey)",
         color_id: "COL-001",
@@ -53663,11 +53797,6 @@
         }
         if (items.length === 0) {
           alert("Please add at least one fabric line item.");
-          return;
-        }
-        const missingRate = items.some((it) => (parseFloat(it.fabric_rate) || 0) <= 0 && (parseFloat(it.dyeing_rate) || 0) <= 0);
-        if (missingRate) {
-          alert("Please enter Rate (Fabric Rate or Dyeing Rate) for all line items before saving.");
           return;
         }
       }
@@ -53821,10 +53950,7 @@
         /* @__PURE__ */ import_react40.default.createElement("option", { value: "", style: { color: "#0f172a" } }, "-- Select ", processType ? processType === "All Processes" ? "Vendor" : `${processType} Vendor` : "Vendor", " --"),
         vendorName && !displayedVendors.some((v) => (v.name || v.vendorName) === vendorName) && /* @__PURE__ */ import_react40.default.createElement("option", { value: vendorName, style: { color: "#0f172a" } }, vendorName, " (Currently Selected)"),
         displayedVendors.length === 0 ? /* @__PURE__ */ import_react40.default.createElement("option", { value: "", disabled: true }, processType ? `No ${processType} vendors found in Vendor Master (${vendorList.length} total vendors)` : `No vendors found in Vendor Master (${vendorList.length} total vendors)`) : displayedVendors.map((v) => {
-          const vTypes = getVendorTypes(v);
-          const typeBadge = vTypes.length > 0 ? ` [${vTypes.join(", ")}]` : "";
-          const cityText = v.city ? ` (${v.city})` : "";
-          return /* @__PURE__ */ import_react40.default.createElement("option", { key: v.id || v.name, value: v.name || v.vendorName, style: { color: "#0f172a" } }, v.name || v.vendorName, typeBadge, cityText);
+          return /* @__PURE__ */ import_react40.default.createElement("option", { key: v.id || v.name, value: v.name || v.vendorName, style: { color: "#0f172a" } }, v.name || v.vendorName);
         })
       )),
       /* @__PURE__ */ import_react40.default.createElement("div", { className: "mt-2 text-muted fs-11 d-flex align-items-center justify-content-between" }, /* @__PURE__ */ import_react40.default.createElement("span", { className: "d-flex align-items-center gap-1" }, /* @__PURE__ */ import_react40.default.createElement("i", { className: "ti ti-info-circle fs-13 text-secondary" }), /* @__PURE__ */ import_react40.default.createElement("span", null, !processType || processType === "All Processes" || showAllVendors ? `Listing all ${vendorList.length} vendors from Vendor Master` : `Filtered to ${processType} vendors (${displayedVendors.length} of ${vendorList.length})`)), !showAllVendors && processType && processType !== "All Processes" && /* @__PURE__ */ import_react40.default.createElement(
@@ -54237,7 +54363,7 @@
             onChange: (e) => updateItem(idx, { style_name: e.target.value })
           },
           selectedStyles.filter(Boolean).map((st) => /* @__PURE__ */ import_react40.default.createElement("option", { key: st, value: st }, st))
-        )) : Boolean((item.style_name || selectedStyles[0]) && (item.style_name || selectedStyles[0]) !== "Standard") && /* @__PURE__ */ import_react40.default.createElement("div", { className: "text-muted fs-11 mt-1 text-truncate", title: item.style_name || selectedStyles[0] }, "Style: ", /* @__PURE__ */ import_react40.default.createElement("strong", { className: "text-dark" }, item.style_name || selectedStyles[0]))), /* @__PURE__ */ import_react40.default.createElement("td", null, /* @__PURE__ */ import_react40.default.createElement("div", { className: "d-flex align-items-center bg-white border rounded px-2 w-100", style: { borderColor: "#cbd5e1", height: "36px" } }, /* @__PURE__ */ import_react40.default.createElement("span", { style: { width: "16px", height: "16px", borderRadius: "3px", background: item.color_hex || "#cbd5e1", marginRight: "8px", border: "1px solid #999", flexShrink: 0 } }), /* @__PURE__ */ import_react40.default.createElement(
+        )) : Boolean((item.style_name || selectedStyles[0]) && (item.style_name || selectedStyles[0]) !== "Standard") && /* @__PURE__ */ import_react40.default.createElement("div", { className: "d-flex align-items-center flex-wrap gap-1.5 text-muted fs-11 mt-1", title: item.style_name || selectedStyles[0] }, /* @__PURE__ */ import_react40.default.createElement("span", null, "Style: ", /* @__PURE__ */ import_react40.default.createElement("strong", { className: "text-dark" }, item.style_name || selectedStyles[0])), (item.process || item.process_type || processType) && /* @__PURE__ */ import_react40.default.createElement("span", { className: "badge bg-info-subtle text-info border border-info-subtle fs-10 fw-semibold" }, item.process || item.process_type || processType))), /* @__PURE__ */ import_react40.default.createElement("td", null, /* @__PURE__ */ import_react40.default.createElement("div", { className: "d-flex align-items-center bg-white border rounded px-2 w-100", style: { borderColor: "#cbd5e1", height: "36px" } }, /* @__PURE__ */ import_react40.default.createElement("span", { style: { width: "16px", height: "16px", borderRadius: "3px", background: item.color_hex || "#cbd5e1", marginRight: "8px", border: "1px solid #999", flexShrink: 0 } }), /* @__PURE__ */ import_react40.default.createElement(
           "select",
           {
             className: "border-0 p-0 fs-13 bg-transparent text-dark fw-medium w-100",
@@ -55181,86 +55307,88 @@
             }
           });
         }
-        (Array.isArray(pos) ? pos : []).forEach((po, pIdx) => {
-          if (!po) return;
-          const poId = po.id || `PO-${pIdx + 1}`;
-          const vendorName2 = po.vendorName || po.vendor || "Procurement Vendor";
-          const poDate = po.orderDate || po.date || po.createdDate || "2026-02-15";
-          const invoiceNo = po.invoiceNo || po.supplierInvoiceNo || `INV-${String(poId).replace(/\D/g, "") || pIdx + 101}`;
-          const items2 = Array.isArray(po.items) && po.items.length > 0 ? po.items : [{
-            fabricName: po.fabricName || "Grey Fabric",
-            colorName: po.colorName || "Grey",
-            width: po.width || '48"',
-            quantity: po.totalQuantity || po.quantity || 5e3,
-            fold: po.fold || 100
-          }];
-          items2.forEach((item, itIdx) => {
-            const totalQty = Number(item.quantity) || 500;
-            const fab = item.fabricName || "Grey Fabric";
-            const width = item.width || '48"';
-            const color = item.colorName || "Grey";
-            const foldCode = item.fold ? `L${item.fold}` : "L100";
-            let baleSizes = [];
-            if (totalQty === 6e3) {
-              baleSizes = [5e3, 1e3];
-            } else if (totalQty > 5e3) {
-              baleSizes = [5e3, totalQty - 5e3];
-            } else if (totalQty > 2e3) {
-              let left = totalQty;
-              while (left > 1500) {
-                baleSizes.push(1e3);
-                left -= 1e3;
+        if (dynamicBales.length === 0) {
+          (Array.isArray(pos) ? pos : []).forEach((po, pIdx) => {
+            if (!po) return;
+            const poId = po.id || `PO-${pIdx + 1}`;
+            const vendorName2 = po.vendorName || po.vendor || "Procurement Vendor";
+            const poDate = po.orderDate || po.date || po.createdDate || "2026-02-15";
+            const invoiceNo = po.invoiceNo || po.supplierInvoiceNo || `INV-${String(poId).replace(/\D/g, "") || pIdx + 101}`;
+            const items2 = Array.isArray(po.items) && po.items.length > 0 ? po.items : [{
+              fabricName: po.fabricName || "Grey Fabric",
+              colorName: po.colorName || "Grey",
+              width: po.width || '48"',
+              quantity: po.totalQuantity || po.quantity || 5e3,
+              fold: po.fold || 100
+            }];
+            items2.forEach((item, itIdx) => {
+              const totalQty = Number(item.quantity) || 500;
+              const fab = item.fabricName || "Grey Fabric";
+              const width = item.width || '48"';
+              const color = item.colorName || "Grey";
+              const foldCode = item.fold ? `L${item.fold}` : "L100";
+              let baleSizes = [];
+              if (totalQty === 6e3) {
+                baleSizes = [5e3, 1e3];
+              } else if (totalQty > 5e3) {
+                baleSizes = [5e3, totalQty - 5e3];
+              } else if (totalQty > 2e3) {
+                let left = totalQty;
+                while (left > 1500) {
+                  baleSizes.push(1e3);
+                  left -= 1e3;
+                }
+                if (left > 0) baleSizes.push(left);
+              } else if (totalQty > 1e3) {
+                baleSizes = [1e3, totalQty - 1e3];
+              } else {
+                baleSizes = [totalQty];
               }
-              if (left > 0) baleSizes.push(left);
-            } else if (totalQty > 1e3) {
-              baleSizes = [1e3, totalQty - 1e3];
-            } else {
-              baleSizes = [totalQty];
-            }
-            baleSizes.forEach((bSize, bIdx) => {
-              const cleanBaleNum = bIdx + 1;
-              const pieceSize = 100;
-              const pieceCount = Math.max(1, Math.floor(bSize / pieceSize));
-              const rem = Number((bSize - pieceCount * pieceSize).toFixed(2));
-              const pieces = [];
-              for (let pi = 1; pi <= pieceCount; pi++) {
-                pieces.push({
-                  id: `WB-${poId}-${itIdx}-${bIdx}-p${pi}`,
-                  pieceNo: `Than ${cleanBaleNum}-${pi}`,
-                  meters: pieceSize,
-                  isDispatched: false
+              baleSizes.forEach((bSize, bIdx) => {
+                const cleanBaleNum = bIdx + 1;
+                const pieceSize = 100;
+                const pieceCount = Math.max(1, Math.floor(bSize / pieceSize));
+                const rem = Number((bSize - pieceCount * pieceSize).toFixed(2));
+                const pieces = [];
+                for (let pi = 1; pi <= pieceCount; pi++) {
+                  pieces.push({
+                    id: `WB-${poId}-${itIdx}-${bIdx}-p${pi}`,
+                    pieceNo: `Than ${cleanBaleNum}-${pi}`,
+                    meters: pieceSize,
+                    isDispatched: false
+                  });
+                }
+                if (rem > 0) {
+                  pieces.push({
+                    id: `WB-${poId}-${itIdx}-${bIdx}-p${pieceCount + 1}`,
+                    pieceNo: `Than ${cleanBaleNum}-${pieceCount + 1}`,
+                    meters: rem,
+                    isDispatched: false
+                  });
+                }
+                dynamicBales.push({
+                  id: `WB-${poId}-${itIdx}-${bIdx}`,
+                  poId,
+                  baleNo: `Bale ${cleanBaleNum} (${bSize >= 1e3 ? `${(bSize / 1e3).toFixed(0)}k m` : `${bSize}m`})`,
+                  vendorName: vendorName2,
+                  invoiceNo,
+                  date: poDate,
+                  fabric: `${fab} [${width}]`,
+                  fabricQuality: fab,
+                  width,
+                  color,
+                  meters: bSize,
+                  availableMeters: bSize,
+                  folding: foldCode,
+                  actualDispatchedMeters: bSize,
+                  subRolls: `${pieces.length} Thans (${pieceSize}m each)`,
+                  ageDays: Math.max(1, Math.floor((/* @__PURE__ */ new Date() - new Date(poDate)) / (1e3 * 60 * 60 * 24))) || 10,
+                  pieces
                 });
-              }
-              if (rem > 0) {
-                pieces.push({
-                  id: `WB-${poId}-${itIdx}-${bIdx}-p${pieceCount + 1}`,
-                  pieceNo: `Than ${cleanBaleNum}-${pieceCount + 1}`,
-                  meters: rem,
-                  isDispatched: false
-                });
-              }
-              dynamicBales.push({
-                id: `WB-${poId}-${itIdx}-${bIdx}`,
-                poId,
-                baleNo: `Bale ${cleanBaleNum} (${bSize >= 1e3 ? `${(bSize / 1e3).toFixed(0)}k m` : `${bSize}m`})`,
-                vendorName: vendorName2,
-                invoiceNo,
-                date: poDate,
-                fabric: `${fab} [${width}]`,
-                fabricQuality: fab,
-                width,
-                color,
-                meters: bSize,
-                availableMeters: bSize,
-                folding: foldCode,
-                actualDispatchedMeters: bSize,
-                subRolls: `${pieces.length} Thans (${pieceSize}m each)`,
-                ageDays: Math.max(1, Math.floor((/* @__PURE__ */ new Date() - new Date(poDate)) / (1e3 * 60 * 60 * 24))) || 10,
-                pieces
               });
             });
           });
-        });
+        }
         const realisticBaseline = [
           {
             id: "WB-REAL-01",
@@ -55521,12 +55649,22 @@
     const selectedPOObjects = availablePOs.filter(
       (p) => selectedPOs.some((ref) => isPOMatched(p, ref))
     );
-    const totalRequiredMeters = selectedPOObjects.reduce((acc, p) => {
+    const allSavedChallans = getStoredProcessChallans() || [];
+    const otherMatchingChallans = allSavedChallans.filter(
+      (c) => (!initialChallan?.id || c.id !== initialChallan.id) && Array.isArray(c.linked_pos) && c.linked_pos.some((ref) => selectedPOObjects.some((p) => isPOMatched(p, ref)))
+    );
+    const previouslyDispatchedMeters = otherMatchingChallans.reduce((sum, c) => {
+      const chRows = Array.isArray(c.items) && c.items.length > 0 ? c.items : c.allocated_bales || [];
+      const rowSum = chRows.reduce((rs, it) => rs + (parseFloat(it.dispatched_meters || it.meters || it.quantity_meters) || 0), 0);
+      return sum + (rowSum > 0 ? rowSum : parseFloat(c.grand_total_meters) || 0);
+    }, 0);
+    const rawPoRequiredMeters = selectedPOObjects.reduce((acc, p) => {
       const pMtrs = parseFloat(p.total_meters);
       if (!isNaN(pMtrs) && pMtrs > 0) return acc + pMtrs;
       const itemsSum = (p.items || []).reduce((s, it) => s + (parseFloat(it.quantity_meters) || 0), 0);
       return acc + itemsSum;
     }, 0);
+    const totalRequiredMeters = Number(Math.max(0, rawPoRequiredMeters - previouslyDispatchedMeters).toFixed(2));
     const grandTotalMeters = items.reduce((acc, it) => acc + (parseFloat(it.dispatched_meters) || 0), 0);
     const balancePendingMeters = Number(Math.max(0, totalRequiredMeters - grandTotalMeters).toFixed(2));
     (0, import_react42.useEffect)(() => {
@@ -55878,6 +56016,13 @@ Confirm dispatch with mixed batch lots?`
     };
     const normalizeFab = (f) => String(f || "").replace(/\s*\[[^\]]+\]/g, "").replace(/\s*\([^)]*\)/g, "").replace(/\s*—.*$/g, "").replace(/(\d)\s*[*×xX]\s*(\d)/g, "$1x$2").replace(/\s+/g, " ").trim().toLowerCase();
     const normalizeWidth = (w) => String(w || "").replace(/["\s—-]/g, "").trim().toLowerCase();
+    const widthMatches = (targetW, candidateW) => {
+      const t = normalizeWidth(targetW);
+      const c = normalizeWidth(candidateW);
+      if (!t || !c) return true;
+      const parts = t.split(",").map((x) => x.trim()).filter(Boolean);
+      return parts.includes(c);
+    };
     const extractWidthFromText = (txt) => {
       const m = String(txt || "").match(/\[(\d+(?:\.\d+)?)\s*"?\]|\((\d+(?:\.\d+)?)\s*"\)/);
       return m ? m[1] || m[2] || "" : "";
@@ -55920,7 +56065,24 @@ Confirm dispatch with mixed batch lots?`
           addTarget(po.fabric_quality || po.fabric_name || po.fabric, po.width, po.color_name || "", po.total_meters);
         }
       });
-      return Array.from(targetMap.values());
+      otherMatchingChallans.forEach((c) => {
+        const chRows = Array.isArray(c.items) && c.items.length > 0 ? c.items : c.allocated_bales || [];
+        chRows.forEach((ci) => {
+          const ciFab = normalizeFab(ci.fabric_name || ci.fabric_quality || "");
+          const ciWidth = normalizeWidth(ci.width || extractWidthFromText(ci.fabric_name));
+          const sentQty = parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0;
+          if (sentQty <= 0) return;
+          for (const t of targetMap.values()) {
+            const fabOk = !ciFab || t.fabNorm === ciFab || t.fabNorm.includes(ciFab) || ciFab.includes(t.fabNorm);
+            const widthOk = !t.widthNorm || !ciWidth || widthMatches(t.widthNorm, ciWidth);
+            if (fabOk && widthOk && t.requiredMeters > 0) {
+              t.requiredMeters = Number(Math.max(0, t.requiredMeters - sentQty).toFixed(2));
+              break;
+            }
+          }
+        });
+      });
+      return Array.from(targetMap.values()).filter((t) => t.requiredMeters > 0.5);
     };
     const isColorMatchForTarget = () => true;
     const getDispatchedForTarget = (target) => {
@@ -55929,7 +56091,7 @@ Confirm dispatch with mixed batch lots?`
         const itFab = normalizeFab(it.fabric_name || it.fabric_quality);
         const itWidth = normalizeWidth(it.width || extractWidthFromText(it.fabric_name));
         const fabOk = itFab === target.fabNorm || itFab.includes(target.fabNorm) || target.fabNorm.includes(itFab);
-        const widthOk = !target.widthNorm || !itWidth || itWidth === target.widthNorm;
+        const widthOk = !target.widthNorm || !itWidth || widthMatches(target.widthNorm, itWidth);
         const colorOk = isColorMatchForTarget(it.color_name, target.colorNorm);
         if (fabOk && widthOk && colorOk) {
           return sum + (parseFloat(it.dispatched_meters) || 0);
@@ -55944,7 +56106,7 @@ Confirm dispatch with mixed batch lots?`
       return targets.some((t) => {
         const fabOk = rollFabNorm === t.fabNorm || rollFabNorm.includes(t.fabNorm) || t.fabNorm.includes(rollFabNorm);
         if (!fabOk) return false;
-        if (t.widthNorm && rollWidthNorm && rollWidthNorm !== t.widthNorm) return false;
+        if (t.widthNorm && rollWidthNorm && !widthMatches(t.widthNorm, rollWidthNorm)) return false;
         if (!isColorMatchForTarget(roll.color, t.colorNorm)) return false;
         return true;
       });
@@ -55971,7 +56133,7 @@ Confirm dispatch with mixed batch lots?`
         const itWidth = normalizeWidthVal(it.fabric_name);
         const itColor = normalizeColorName(it.color_name);
         const fabOk = itFab === t.fabNorm || itFab.includes(t.fabNorm) || t.fabNorm.includes(itFab);
-        const widthOk = !t.widthNorm || !itWidth || itWidth === t.widthNorm;
+        const widthOk = !t.widthNorm || !itWidth || widthMatches(t.widthNorm, itWidth);
         const colorOk = isColorMatchForTarget(itColor, t.colorNorm);
         return fabOk && widthOk && colorOk ? sum + (parseFloat(it.dispatched_meters) || 0) : sum;
       }, 0);
@@ -56947,7 +57109,7 @@ Confirm dispatch with mixed batches?`
           const grpFabNorm = normalizeFab(grp.fabricQuality);
           const grpWidthNorm = normalizeWidth(grp.width);
           const matchedTarget = targets.find(
-            (t) => (grpFabNorm === t.fabNorm || grpFabNorm.includes(t.fabNorm) || t.fabNorm.includes(grpFabNorm)) && (!t.widthNorm || !grpWidthNorm || grpWidthNorm === t.widthNorm) && isColorMatchForTarget(grp.color, t.colorNorm)
+            (t) => (grpFabNorm === t.fabNorm || grpFabNorm.includes(t.fabNorm) || t.fabNorm.includes(grpFabNorm)) && (!t.widthNorm || !grpWidthNorm || widthMatches(t.widthNorm, grpWidthNorm)) && isColorMatchForTarget(grp.color, t.colorNorm)
           );
           const targetRem = matchedTarget ? Math.max(0, Number((matchedTarget.requiredMeters - getDispatchedForTarget(matchedTarget)).toFixed(2))) : 0;
           return /* @__PURE__ */ import_react42.default.createElement(
@@ -57719,6 +57881,7 @@ Confirm dispatch with mixed batches?`
       const capped = Math.min(targetCount, 500);
       setPieces((prev) => {
         if (prev.length === 0) {
+          if (pendingPoItems.length > 0) return prev;
           const extra = [];
           for (let i = 0; i < capped; i++) {
             extra.push({
@@ -57729,7 +57892,7 @@ Confirm dispatch with mixed batches?`
               challan_ref: linkedChallanId || "",
               color_name: "",
               folding: foldingStandard || "",
-              width: width || ""
+              width: ""
             });
           }
           return extra;
@@ -57805,6 +57968,7 @@ Confirm dispatch with mixed batches?`
               fabric_name: it.fabric_name || po.fabric_quality || "",
               color_name: it.color_name || "",
               width: it.width || "",
+              process_type: it.process || it.process_type || po.process_type || "",
               ordered_meters: parseFloat(it.quantity_meters) || 0
             });
           });
@@ -57815,6 +57979,7 @@ Confirm dispatch with mixed batches?`
             fabric_name: po.fabric_quality || po.fabric_name || "",
             color_name: po.color_name || "",
             width: po.width || "",
+            process_type: po.process_type || "",
             ordered_meters: parseFloat(po.total_meters) || 0
           });
         }
@@ -58100,11 +58265,6 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
                       setPieces((prev) => prev.map((p) => ({ ...p, folding: p.folding || resolvedFold })));
                     }
                   }
-                  const resolvedPoWidth = po.width || po.pannaWidth || po.items?.[0]?.width || po.items?.[0]?.pannaWidth || "";
-                  if (resolvedPoWidth) {
-                    if (!width) setWidth(String(resolvedPoWidth));
-                    setPieces((prev) => prev.map((p) => ({ ...p, width: p.width || String(resolvedPoWidth) })));
-                  }
                 }
               }
             },
@@ -58206,14 +58366,6 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
                     setPieces((prev) => prev.map((p) => ({
                       ...p,
                       folding: p.folding || ch.folding_notation
-                    })));
-                  }
-                  const resolvedChWidth = ch.width || ch.pannaWidth || ch.items?.[0]?.width || ch.items?.[0]?.pannaWidth || "";
-                  if (resolvedChWidth) {
-                    if (!width) setWidth(String(resolvedChWidth));
-                    setPieces((prev) => prev.map((p) => ({
-                      ...p,
-                      width: p.width || String(resolvedChWidth)
                     })));
                   }
                 }
@@ -58465,23 +58617,39 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             );
             if (hasEmptyUncoloredSamePo && pit.color_name) {
               setPieces((prev) => prev.map(
-                (p) => String(p.po_ref || "").trim() === String(pit.po_ref || "").trim() && !String(p.color_name || "").trim() ? { ...p, color_name: pit.color_name } : p
+                (p) => String(p.po_ref || "").trim() === String(pit.po_ref || "").trim() && !String(p.color_name || "").trim() ? { ...p, color_name: pit.color_name, width: pit.width || p.width, process_type: pit.process_type } : p
               ));
               return;
             }
-            addPieceRow({
-              po_ref: pit.po_ref,
-              challan_ref: linkedChallanId || "",
-              color_name: pit.color_name,
-              folding: foldingStandard || "",
-              width: pit.width || width || ""
-            }, 1);
+            const splitWidths = String(pit.width || "").split(",").map((w) => w.replace(/["\s]/g, "").trim()).filter(Boolean);
+            const targetWidths = splitWidths.length > 0 ? splitWidths : [""];
+            const rowsPerWidth = pieces.length === 0 && targetWidths.length === 1 ? Math.min(500, Math.max(1, parseInt(vendorDeclaredPieces, 10) || 1)) : 1;
+            setPieces((prev) => {
+              const next = [...prev];
+              targetWidths.forEach((wVal) => {
+                for (let i = 0; i < rowsPerWidth; i++) {
+                  next.push({
+                    id: Date.now() + Math.random() + next.length,
+                    piece_no: next.length + 1,
+                    meters: "",
+                    po_ref: pit.po_ref,
+                    challan_ref: linkedChallanId || "",
+                    color_name: pit.color_name,
+                    process_type: pit.process_type || "",
+                    folding: foldingStandard || "",
+                    width: wVal
+                  });
+                }
+              });
+              return next;
+            });
           },
           title: isLotAlreadyOpen ? "Already added to slip below" : "Add piece rows for this PO & Color"
         },
         /* @__PURE__ */ import_react44.default.createElement("i", { className: `ti ${isLotAlreadyOpen ? "ti-check" : "ti-plus"} fs-12` }),
         /* @__PURE__ */ import_react44.default.createElement("span", { className: "font-monospace" }, "PO #", pit.po_ref),
         /* @__PURE__ */ import_react44.default.createElement("span", null, "\u2022 ", pit.color_name || "Color"),
+        pit.process_type && /* @__PURE__ */ import_react44.default.createElement("span", { className: "badge bg-info-subtle text-info border border-info-subtle px-1.5 py-0 fs-10" }, pit.process_type),
         /* @__PURE__ */ import_react44.default.createElement("span", { className: "text-muted" }, "(", pit.ordered_meters.toFixed(0), "m)")
       );
     })))), (() => {
@@ -58489,7 +58657,8 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       pieces.forEach((p, idx) => {
         const poKey = String(p.po_ref || linkedPoId || "General").trim();
         const colKey = String(p.color_name || "Standard").trim();
-        const groupKey = `${poKey}___${colKey}`;
+        const widthKey = String(p.width || "").replace(/["\s]/g, "").trim();
+        const groupKey = `${poKey}___${colKey}___${widthKey}`;
         if (!colMap.has(groupKey)) {
           colMap.set(groupKey, {
             groupKey,
@@ -58595,14 +58764,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             style: { width: "54px", height: "30px", fontSize: "11.5px" },
             value: (() => {
               const firstPiece = grp.entries[0]?.piece;
-              if (firstPiece?._userEditedWidth && firstPiece?.width !== void 0 && firstPiece?.width !== "") {
+              if (firstPiece?.width !== void 0 && firstPiece?.width !== "") {
                 return firstPiece.width;
               }
               const matchedPoItem = pendingPoItems.find(
                 (pit) => String(pit.po_ref || "") === String(grp.po_ref || "") && (!grp.color_name || !pit.color_name || String(pit.color_name).trim().toLowerCase() === String(grp.color_name).trim().toLowerCase())
               ) || pendingPoItems.find((pit) => String(pit.po_ref || "") === String(grp.po_ref || ""));
-              if (matchedPoItem?.width) return String(matchedPoItem.width);
-              if (firstPiece?.width !== void 0 && firstPiece?.width !== "") return firstPiece.width;
+              if (matchedPoItem?.width && !String(matchedPoItem.width).includes(",")) return String(matchedPoItem.width);
               const matchedCh = availableChallans.find((c) => String(c.challan_number || c.id) === String(grp.challan_ref || ""));
               const chW = matchedCh?.width || matchedCh?.pannaWidth || matchedCh?.items?.[0]?.width || matchedCh?.items?.[0]?.pannaWidth;
               if (chW) return String(chW);
@@ -60185,7 +60353,18 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       if (toSave.linked_pos && toSave.linked_pos.length > 0) {
         const updatedPOs = pos.map((p) => {
           if (toSave.linked_pos.includes(p.id) || toSave.linked_pos.includes(p.po_number) || toSave.linked_pos.includes(`PPO-${p.po_number}`)) {
-            return { ...p, is_locked: true, status: "Sent to Vendor" };
+            const totalPoMeters = (p.items || []).reduce((s, it) => s + (parseFloat(it.quantity_meters) || 0), 0) || parseFloat(p.total_meters) || 0;
+            const matchingChallans = updated.filter((c) => c.linked_pos && (c.linked_pos.includes(p.id) || c.linked_pos.includes(p.po_number) || c.linked_pos.includes(`PPO-${p.po_number}`)));
+            const dispatchedMeters = matchingChallans.reduce(
+              (s, c) => s + (c.items || []).reduce((cs, ci) => cs + (parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0), 0),
+              0
+            );
+            const isFullyDispatched = totalPoMeters > 0 && dispatchedMeters >= totalPoMeters - 0.5;
+            return {
+              ...p,
+              is_locked: isFullyDispatched,
+              status: isFullyDispatched ? "Sent to Vendor" : "Partially Dispatched"
+            };
           }
           return p;
         });
@@ -63034,6 +63213,61 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       setTimeout(() => setToast(null), 3500);
     };
     const erpCatalog = (0, import_react55.useMemo)(() => getERPDesignCatalog(), [records.length]);
+    (0, import_react55.useEffect)(() => {
+      try {
+        const raw = sessionStorage.getItem("erp_cutting_prefill_v1");
+        if (!raw) return;
+        sessionStorage.removeItem("erp_cutting_prefill_v1");
+        const prefill = JSON.parse(raw);
+        if (!prefill || !prefill.styleName) return;
+        const newPoNumber = generateNextCuttingPONumber(records);
+        const blankRec = createEmptyCuttingPORecord(newPoNumber);
+        const existingSpec = erpCatalog[prefill.styleName];
+        const arts = prefill.selectedArticles?.length ? prefill.selectedArticles : existingSpec ? Object.keys(existingSpec.articles || {}) : ["Kurta"];
+        const sizesList = Object.keys(prefill.sizeQuantities || {});
+        const finalSizes = sizesList.length > 0 ? sizesList : existingSpec?.sizes || ["S", "M", "L", "XL"];
+        const initialConsumption = {};
+        arts.forEach((a) => {
+          initialConsumption[a] = {
+            date: "",
+            foldingStandard: 100,
+            trims: [{ id: Date.now() + Math.random(), label: "A", name: "", metersPerPc: "" }],
+            physicalCountedUsable: "",
+            tukdaScrapMeters: ""
+          };
+        });
+        const colorsMap = {};
+        (prefill.allColors && prefill.allColors.length > 0 ? prefill.allColors : prefill.selectedColor ? [prefill.selectedColor] : []).forEach((c) => {
+          colorsMap[c] = { name: c, lots: [] };
+        });
+        const customStyleSpec = {
+          styleName: prefill.styleName,
+          articles: prefill.articlesObj && Object.keys(prefill.articlesObj).length > 0 ? prefill.articlesObj : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 2.5 } }), {}),
+          sizes: finalSizes,
+          colors: { ...existingSpec?.colors || {}, ...colorsMap }
+        };
+        setDraftNewRec({
+          ...blankRec,
+          selectedStyle: prefill.styleName,
+          selectedColor: prefill.selectedColor || "",
+          selectedArticles: arts,
+          selectedSizes: finalSizes,
+          manualSizeQuantities: prefill.sizeQuantities || {},
+          garmentsToCut: String(prefill.totalGarments || ""),
+          fabricToIssue: prefill.totalMeters > 0 ? String(prefill.totalMeters) : "",
+          fabricWidthInput: prefill.width || "",
+          activeCuttingArticleTab: arts[0] || "",
+          activeConsumptionArticle: arts[0] || "",
+          consumptionData: initialConsumption,
+          customStyleSpec
+        });
+        setIsSavedViewMode(false);
+        setActiveTab(2);
+        setShowFormView(true);
+        showToast(`Auto-filled Cutting PO ${newPoNumber} from Order "${prefill.styleName}"`, "success");
+      } catch (e) {
+      }
+    }, [currentRoute]);
     const activeRec = (0, import_react55.useMemo)(
       () => draftNewRec || records.find((r) => r.id === activeRecordId) || null,
       [draftNewRec, records, activeRecordId]

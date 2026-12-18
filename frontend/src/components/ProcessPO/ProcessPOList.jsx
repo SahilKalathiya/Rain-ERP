@@ -12,14 +12,42 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
   const [vendorFilter, setVendorFilter] = useState('ALL');
 
   const isPoLocked = (po) => {
-    if (po.is_locked) return true;
-    if (po.status === 'Sent to Vendor' || po.status === 'Completed') return true;
-    if (challans && challans.some(c => c.linked_pos && (
-      c.linked_pos.includes(po.id) ||
-      c.linked_pos.includes(po.po_number) ||
-      c.linked_pos.includes(`PPO-${po.po_number}`)
-    ))) return true;
+    if (po.status === 'Completed') return true;
+    if (po.status === 'Partially Dispatched' || po.status === 'Draft') return false;
+    if (getPendingItemsSummary(po).length > 0) return false;
+    if (po.is_locked || po.status === 'Sent to Vendor') return true;
     return false;
+  };
+
+  const getPendingItemsSummary = (po) => {
+    const items = po.items || [];
+    if (items.length === 0) return [];
+    const linkedChallans = (challans || []).filter(c => c.linked_pos && (
+      c.linked_pos.includes(po.id) || c.linked_pos.includes(po.po_number) || c.linked_pos.includes(`PPO-${po.po_number}`)
+    ));
+    const pending = [];
+    items.forEach((it) => {
+      const req = parseFloat(it.quantity_meters) || 0;
+      let sent = parseFloat(it.dispatched_meters) || 0;
+      if (sent === 0 && linkedChallans.length > 0) {
+        linkedChallans.forEach((c) => {
+          (c.items || []).forEach((ci) => {
+            const sameFab = String(ci.fabric_name || '').toLowerCase() === String(it.fabric_name || '').toLowerCase();
+            const sameCol = !ci.color_name || !it.color_name || String(ci.color_name).toLowerCase() === String(it.color_name).toLowerCase();
+            const sameWidth = !ci.width || !it.width || String(ci.width).replace(/"/g, '') === String(it.width).replace(/"/g, '');
+            if (sameFab && sameCol && sameWidth) {
+              sent += parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0;
+            }
+          });
+        });
+      }
+      const rem = Math.max(0, Number((req - sent).toFixed(1)));
+      if (rem > 0.5 && (po.status === 'Partially Dispatched' || linkedChallans.length > 0)) {
+        const w = it.width ? `${String(it.width).replace(/"/g, '')}"` : '';
+        pending.push(`${it.fabric_name || 'Fabric'} ${w} (${rem}m)`.trim());
+      }
+    });
+    return pending;
   };
 
   const filtered = pos.filter((po) => {
@@ -131,11 +159,17 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
                           <span className="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fw-bold fs-12">
                             #{po.po_number || po.id}
                           </span>
-                          {po.process_type && po.process_type !== 'Job Work' && (
-                            <span className="badge bg-info-subtle text-info border border-info-subtle fs-10 fw-medium">
-                              {po.process_type}
-                            </span>
-                          )}
+                          {(() => {
+                            const itemProcs = [...new Set((po.items || []).map((it) => it.process || it.process_type).filter(Boolean))];
+                            const displayProcs = itemProcs.length > 0
+                              ? itemProcs
+                              : (po.process_type && po.process_type !== 'Job Work' ? [po.process_type] : []);
+                            return displayProcs.map((proc) => (
+                              <span key={proc} className="badge bg-info-subtle text-info border border-info-subtle fs-10 fw-medium">
+                                {proc}
+                              </span>
+                            ));
+                          })()}
                         </div>
                         <div className="text-muted fs-11 mt-1 d-flex align-items-center gap-1">
                           <i className="ti ti-calendar fs-12"></i>
@@ -189,22 +223,38 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
 
                       {/* Status */}
                       <td className="text-center">
-                        {isPoLocked(po) ? (
-                          <span className="badge rounded-pill fs-11 fw-semibold bg-secondary-subtle text-secondary border border-secondary-subtle d-inline-flex align-items-center gap-1">
-                            <i className="ti ti-lock fs-11"></i> Locked ({po.status})
-                          </span>
-                        ) : (
-                          <span className={`badge rounded-pill fs-11 fw-semibold ${badgeClass}`}>
-                            {po.status}
-                          </span>
-                        )}
+                        {(() => {
+                          const pendingDetails = getPendingItemsSummary(po);
+                          const locked = isPoLocked(po);
+                          const displayStatus = !locked && pendingDetails.length > 0 && po.status === 'Sent to Vendor'
+                            ? 'Partially Dispatched'
+                            : po.status;
+                          return (
+                            <>
+                              {locked ? (
+                                <span className="badge rounded-pill fs-11 fw-semibold bg-secondary-subtle text-secondary border border-secondary-subtle d-inline-flex align-items-center gap-1">
+                                  <i className="ti ti-lock fs-11"></i> Locked ({displayStatus})
+                                </span>
+                              ) : (
+                                <span className={`badge rounded-pill fs-11 fw-semibold ${pendingDetails.length > 0 ? 'bg-warning-subtle text-warning border border-warning-subtle' : badgeClass}`}>
+                                  {displayStatus}
+                                </span>
+                              )}
+                              {pendingDetails.length > 0 && (
+                                <div className="mt-1 text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2 py-0.5 fs-10 fw-semibold">
+                                  Pending: {pendingDetails.join(', ')}
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </td>
 
                       {/* Actions with stopPropagation */}
                       <td className="text-end" onClick={(e) => e.stopPropagation()}>
                         <div className="d-flex align-items-center justify-content-end gap-1.5">
-                          {/* If PO is Issued / Active and not locked: show +Challan button */}
-                          {!isPoLocked(po) && po.status !== 'Draft' && (
+                          {/* Show + Challan whenever PO is not Completed/Draft and either unlocked or has pending items */}
+                          {po.status !== 'Draft' && po.status !== 'Completed' && (!isPoLocked(po) || getPendingItemsSummary(po).length > 0) && (
                             <button
                               type="button"
                               className="btn btn-primary btn-sm px-2 py-1 rounded-2 d-flex align-items-center gap-1 shadow-xs"

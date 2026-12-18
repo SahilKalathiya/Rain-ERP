@@ -161,11 +161,23 @@ export default function ProcessModule({ initialTab = 'pos', currentRoute = '/pro
     setChallans(updated);
     saveStoredProcessChallans(updated);
 
-    // Update status of linked PO(s) to 'Sent to Vendor' (Section 4.2)
+    // Update status of linked PO(s): only lock when fully dispatched; keep unlocked if Partially Dispatched
     if (toSave.linked_pos && toSave.linked_pos.length > 0) {
       const updatedPOs = pos.map(p => {
         if (toSave.linked_pos.includes(p.id) || toSave.linked_pos.includes(p.po_number) || toSave.linked_pos.includes(`PPO-${p.po_number}`)) {
-          return { ...p, is_locked: true, status: 'Sent to Vendor' };
+          const totalPoMeters = (p.items || []).reduce((s, it) => s + (parseFloat(it.quantity_meters) || 0), 0) || parseFloat(p.total_meters) || 0;
+          const matchingChallans = updated.filter(c => c.linked_pos && (
+            c.linked_pos.includes(p.id) || c.linked_pos.includes(p.po_number) || c.linked_pos.includes(`PPO-${p.po_number}`)
+          ));
+          const dispatchedMeters = matchingChallans.reduce((s, c) =>
+            s + (c.items || []).reduce((cs, ci) => cs + (parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0), 0),
+          0);
+          const isFullyDispatched = totalPoMeters > 0 && dispatchedMeters >= totalPoMeters - 0.5;
+          return {
+            ...p,
+            is_locked: isFullyDispatched,
+            status: isFullyDispatched ? 'Sent to Vendor' : 'Partially Dispatched'
+          };
         }
         return p;
       });

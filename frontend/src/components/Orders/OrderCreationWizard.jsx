@@ -217,13 +217,27 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   });
 
   const [configs, setConfigs] = useState(() => {
-    if (editingOrder && editingOrder.wizardConfigs) {
-      return JSON.parse(JSON.stringify(editingOrder.wizardConfigs));
-    }
     if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
+      const wc = editingOrder.wizardConfigs ? JSON.parse(JSON.stringify(editingOrder.wizardConfigs)) : null;
+      const wcValues = wc ? Object.values(wc) : [];
       const map = {};
+
       editingOrder.customerOrders.forEach((co, idx) => {
         const bId = co.customerId || `b-edit-${idx + 1}`;
+        // 1. Try exact key match in wizardConfigs, or fallback by index/color match
+        let matchedWc = wc ? wc[bId] : null;
+        if (!matchedWc && wcValues.length > 0) {
+          matchedWc = wcValues[idx] || wcValues.find(entry =>
+            entry && (co.selectedColors || []).some(c => entry[c])
+          );
+        }
+
+        if (matchedWc && Object.keys(matchedWc).length > 0) {
+          map[bId] = matchedWc;
+          return;
+        }
+
+        // 2. Fallback: reconstruct from co.sizeConfigs
         map[bId] = {};
         (co.selectedColors || []).forEach(col => {
           const cfg = createDefaultColourConfig();
@@ -252,6 +266,9 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
         });
       });
       return map;
+    }
+    if (editingOrder && editingOrder.wizardConfigs) {
+      return JSON.parse(JSON.stringify(editingOrder.wizardConfigs));
     }
     return {};
   });
@@ -1680,14 +1697,41 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                               {/* Separate Box Save Footer */}
                               <div className="d-flex align-items-center justify-content-between pt-2.5 mt-auto border-top">
                                 <span className="fs-11 text-muted">Click Save to lock this colour box</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveColourCard(buyer.id, col)}
-                                  className="btn btn-sm text-white fw-bold fs-12 px-3 py-1.5"
-                                  style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                                >
-                                  <i className="ti ti-check me-1"></i>Save
-                                </button>
+                                <div className="d-flex align-items-center gap-2">
+                                  {cfg.mode === 'ratio' && matrix.articles.length > 0 && matrix.sizes.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const prefilledManual = { ...(cfg.manualMatrix || {}) };
+                                        matrix.articles.forEach((art) => {
+                                          prefilledManual[art] = { ...(prefilledManual[art] || {}) };
+                                          matrix.sizes.forEach((sz) => {
+                                            const v = matrix.rows[art]?.cells[sz];
+                                            if (v !== null && v !== undefined) {
+                                              prefilledManual[art][sz] = v;
+                                            }
+                                          });
+                                        });
+                                        updateCfg(buyer.id, col, (cur) => ({
+                                          ...cur,
+                                          mode: 'manual',
+                                          manualMatrix: prefilledManual
+                                        }));
+                                      }}
+                                      className="btn btn-sm btn-outline-primary fw-bold fs-12 px-3 py-1.5"
+                                    >
+                                      <i className="ti ti-edit me-1"></i>Edit
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveColourCard(buyer.id, col)}
+                                    className="btn btn-sm text-white fw-bold fs-12 px-3 py-1.5"
+                                    style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                                  >
+                                    <i className="ti ti-check me-1"></i>Save
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </div>

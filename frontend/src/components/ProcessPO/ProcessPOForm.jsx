@@ -32,18 +32,12 @@ export default function ProcessPOForm({
   };
   const isEditingExisting = Boolean(initialPO && initialPO.id);
 
-  // Workflow Locking: PO cannot be edited once a Challan has been created or if status is not Draft
+  // Workflow Locking: PO is only locked once fully Sent to Vendor or Completed (Partially Dispatched remains editable for pending widths/items)
   const isLocked = Boolean(
     initialPO && (
       initialPO.is_locked ||
       initialPO.status === 'Sent to Vendor' ||
-      initialPO.status === 'Partially Dispatched' ||
-      initialPO.status === 'Completed' ||
-      (challans && challans.some(c => c.linked_pos && (
-        c.linked_pos.includes(initialPO.id) ||
-        c.linked_pos.includes(initialPO.po_number) ||
-        c.linked_pos.includes(`PPO-${initialPO.po_number}`)
-      )))
+      initialPO.status === 'Completed'
     )
   );
 
@@ -1377,6 +1371,8 @@ export default function ProcessPOForm({
       id: Date.now() + Math.random(),
       order_item_id: orderItem.id,
       style_name: orderItem.style || selectedStyles[0] || '',
+      process: orderItem.process || processType || 'Dyeing',
+      process_type: orderItem.process || processType || 'Dyeing',
       fabric_id: matchedFab ? matchedFab.id : (orderItem.fabricId || 'FAB-001'),
       fabric_name: matchedFab ? matchedFab.name : (orderItem.fabric || '100x100 Voile (Grey)'),
       color_id: 'COL-001',
@@ -1435,11 +1431,6 @@ export default function ProcessPOForm({
       }
       if (items.length === 0) {
         alert('Please add at least one fabric line item.');
-        return;
-      }
-      const missingRate = items.some(it => (parseFloat(it.fabric_rate) || 0) <= 0 && (parseFloat(it.dyeing_rate) || 0) <= 0);
-      if (missingRate) {
-        alert('Please enter Rate (Fabric Rate or Dyeing Rate) for all line items before saving.');
         return;
       }
     }
@@ -1688,12 +1679,9 @@ export default function ProcessPOForm({
                       </option>
                     ) : (
                       displayedVendors.map((v) => {
-                        const vTypes = getVendorTypes(v);
-                        const typeBadge = vTypes.length > 0 ? ` [${vTypes.join(', ')}]` : '';
-                        const cityText = v.city ? ` (${v.city})` : '';
                         return (
                           <option key={v.id || v.name} value={v.name || v.vendorName} style={{ color: '#0f172a' }}>
-                            {v.name || v.vendorName}{typeBadge}{cityText}
+                            {v.name || v.vendorName}
                           </option>
                         );
                       })
@@ -2428,8 +2416,15 @@ export default function ProcessPOForm({
                             </div>
                           ) : (
                             Boolean((item.style_name || selectedStyles[0]) && (item.style_name || selectedStyles[0]) !== 'Standard') && (
-                              <div className="text-muted fs-11 mt-1 text-truncate" title={item.style_name || selectedStyles[0]}>
-                                Style: <strong className="text-dark">{item.style_name || selectedStyles[0]}</strong>
+                              <div className="d-flex align-items-center flex-wrap gap-1.5 text-muted fs-11 mt-1" title={item.style_name || selectedStyles[0]}>
+                                <span>
+                                  Style: <strong className="text-dark">{item.style_name || selectedStyles[0]}</strong>
+                                </span>
+                                {(item.process || item.process_type || processType) && (
+                                  <span className="badge bg-info-subtle text-info border border-info-subtle fs-10 fw-semibold">
+                                    {item.process || item.process_type || processType}
+                                  </span>
+                                )}
                               </div>
                             )
                           )}

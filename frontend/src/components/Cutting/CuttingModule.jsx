@@ -107,6 +107,75 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
   };
 
   const erpCatalog = useMemo(() => getERPDesignCatalog(), [records.length]);
+
+  // Auto-fill Cutting PO when navigated from Order Detail ("Create Cutting PO")
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('erp_cutting_prefill_v1');
+      if (!raw) return;
+      sessionStorage.removeItem('erp_cutting_prefill_v1');
+      const prefill = JSON.parse(raw);
+      if (!prefill || !prefill.styleName) return;
+
+      const newPoNumber = generateNextCuttingPONumber(records);
+      const blankRec = createEmptyCuttingPORecord(newPoNumber);
+      const existingSpec = erpCatalog[prefill.styleName];
+
+      const arts = prefill.selectedArticles?.length
+        ? prefill.selectedArticles
+        : existingSpec
+        ? Object.keys(existingSpec.articles || {})
+        : ['Kurta'];
+
+      const sizesList = Object.keys(prefill.sizeQuantities || {});
+      const finalSizes = sizesList.length > 0 ? sizesList : (existingSpec?.sizes || ['S', 'M', 'L', 'XL']);
+
+      const initialConsumption = {};
+      arts.forEach((a) => {
+        initialConsumption[a] = {
+          date: '',
+          foldingStandard: 100,
+          trims: [{ id: Date.now() + Math.random(), label: 'A', name: '', metersPerPc: '' }],
+          physicalCountedUsable: '',
+          tukdaScrapMeters: ''
+        };
+      });
+
+      const colorsMap = {};
+      (prefill.allColors && prefill.allColors.length > 0 ? prefill.allColors : (prefill.selectedColor ? [prefill.selectedColor] : [])).forEach((c) => {
+        colorsMap[c] = { name: c, lots: [] };
+      });
+
+      const customStyleSpec = {
+        styleName: prefill.styleName,
+        articles: prefill.articlesObj && Object.keys(prefill.articlesObj).length > 0
+          ? prefill.articlesObj
+          : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 2.5 } }), {}),
+        sizes: finalSizes,
+        colors: { ...(existingSpec?.colors || {}), ...colorsMap }
+      };
+
+      setDraftNewRec({
+        ...blankRec,
+        selectedStyle: prefill.styleName,
+        selectedColor: prefill.selectedColor || '',
+        selectedArticles: arts,
+        selectedSizes: finalSizes,
+        manualSizeQuantities: prefill.sizeQuantities || {},
+        garmentsToCut: String(prefill.totalGarments || ''),
+        fabricToIssue: prefill.totalMeters > 0 ? String(prefill.totalMeters) : '',
+        fabricWidthInput: prefill.width || '',
+        activeCuttingArticleTab: arts[0] || '',
+        activeConsumptionArticle: arts[0] || '',
+        consumptionData: initialConsumption,
+        customStyleSpec
+      });
+      setIsSavedViewMode(false);
+      setActiveTab(2);
+      setShowFormView(true);
+      showToast(`Auto-filled Cutting PO ${newPoNumber} from Order "${prefill.styleName}"`, 'success');
+    } catch (e) {}
+  }, [currentRoute]);
   const activeRec = useMemo(
     () => draftNewRec || records.find((r) => r.id === activeRecordId) || null,
     [draftNewRec, records, activeRecordId]

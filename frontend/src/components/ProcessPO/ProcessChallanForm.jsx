@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { initialVendors } from '../../data/procurementData';
+import { getStoredProcessChallans } from '../../data/processData';
 
 /**
  * ProcessChallanForm - Implementation of PDF Section 4 & 12.2
@@ -349,7 +350,8 @@ export default function ProcessChallanForm({
         });
       }
 
-      // B. Process real Purchase Orders from raindrop_pos_v1
+      // B. Fallback: Process real Purchase Orders from raindrop_pos_v1 ONLY when Stock Pool & GRNs are empty
+      if (dynamicBales.length === 0) {
       (Array.isArray(pos) ? pos : []).forEach((po, pIdx) => {
         if (!po) return;
         const poId = po.id || `PO-${pIdx + 1}`;
@@ -436,6 +438,7 @@ export default function ProcessChallanForm({
           });
         });
       });
+      }
 
       // C. Authentic baseline stock matching client documents (M.S. Textiles & Keshav Freight)
       const realisticBaseline = [
@@ -745,13 +748,28 @@ export default function ProcessChallanForm({
     selectedPOs.some(ref => isPOMatched(p, ref))
   );
 
-  // Total Required Metres from linked Process PO(s)
-  const totalRequiredMeters = selectedPOObjects.reduce((acc, p) => {
+  // Total Required Metres from linked Process PO(s) minus already dispatched in previous Challans
+  const allSavedChallans = getStoredProcessChallans() || [];
+  const otherMatchingChallans = allSavedChallans.filter(c =>
+    (!initialChallan?.id || c.id !== initialChallan.id) &&
+    Array.isArray(c.linked_pos) &&
+    c.linked_pos.some(ref => selectedPOObjects.some(p => isPOMatched(p, ref)))
+  );
+
+  const previouslyDispatchedMeters = otherMatchingChallans.reduce((sum, c) => {
+    const chRows = (Array.isArray(c.items) && c.items.length > 0) ? c.items : (c.allocated_bales || []);
+    const rowSum = chRows.reduce((rs, it) => rs + (parseFloat(it.dispatched_meters || it.meters || it.quantity_meters) || 0), 0);
+    return sum + (rowSum > 0 ? rowSum : (parseFloat(c.grand_total_meters) || 0));
+  }, 0);
+
+  const rawPoRequiredMeters = selectedPOObjects.reduce((acc, p) => {
     const pMtrs = parseFloat(p.total_meters);
     if (!isNaN(pMtrs) && pMtrs > 0) return acc + pMtrs;
     const itemsSum = (p.items || []).reduce((s, it) => s + (parseFloat(it.quantity_meters) || 0), 0);
     return acc + itemsSum;
   }, 0);
+
+  const totalRequiredMeters = Number(Math.max(0, rawPoRequiredMeters - previouslyDispatchedMeters).toFixed(2));
 
   // Total Dispatched Metres
   const grandTotalMeters = items.reduce((acc, it) => acc + (parseFloat(it.dispatched_meters) || 0), 0);
@@ -1168,6 +1186,14 @@ export default function ProcessChallanForm({
     .trim()
     .toLowerCase();
 
+  const widthMatches = (targetW, candidateW) => {
+    const t = normalizeWidth(targetW);
+    const c = normalizeWidth(candidateW);
+    if (!t || !c) return true;
+    const parts = t.split(',').map(x => x.trim()).filter(Boolean);
+    return parts.includes(c);
+  };
+
   const extractWidthFromText = (txt) => {
     const m = String(txt || '').match(/\[(\d+(?:\.\d+)?)\s*"?\]|\((\d+(?:\.\d+)?)\s*"\)/);
     return m ? (m[1] || m[2] || '') : '';
@@ -1213,7 +1239,27 @@ export default function ProcessChallanForm({
         addTarget(po.fabric_quality || po.fabric_name || po.fabric, po.width, po.color_name || '', po.total_meters);
       }
     });
-    return Array.from(targetMap.values());
+
+    // Subtract meters already dispatched in previous Challans for these POs
+    otherMatchingChallans.forEach(c => {
+      const chRows = (Array.isArray(c.items) && c.items.length > 0) ? c.items : (c.allocated_bales || []);
+      chRows.forEach(ci => {
+        const ciFab = normalizeFab(ci.fabric_name || ci.fabric_quality || '');
+        const ciWidth = normalizeWidth(ci.width || extractWidthFromText(ci.fabric_name));
+        const sentQty = parseFloat(ci.dispatched_meters || ci.meters || ci.quantity_meters) || 0;
+        if (sentQty <= 0) return;
+        for (const t of targetMap.values()) {
+          const fabOk = !ciFab || t.fabNorm === ciFab || t.fabNorm.includes(ciFab) || ciFab.includes(t.fabNorm);
+          const widthOk = !t.widthNorm || !ciWidth || widthMatches(t.widthNorm, ciWidth);
+          if (fabOk && widthOk && t.requiredMeters > 0) {
+            t.requiredMeters = Number(Math.max(0, t.requiredMeters - sentQty).toFixed(2));
+            break;
+          }
+        }
+      });
+    });
+
+    return Array.from(targetMap.values()).filter(t => t.requiredMeters > 0.5);
   };
 
   // Color matching condition removed for warehouse picking: match strictly by Fabric Quality + Width only
@@ -1225,7 +1271,7 @@ export default function ProcessChallanForm({
       const itFab = normalizeFab(it.fabric_name || it.fabric_quality);
       const itWidth = normalizeWidth(it.width || extractWidthFromText(it.fabric_name));
       const fabOk = itFab === target.fabNorm || itFab.includes(target.fabNorm) || target.fabNorm.includes(itFab);
-      const widthOk = !target.widthNorm || !itWidth || itWidth === target.widthNorm;
+      const widthOk = !target.widthNorm || !itWidth || widthMatches(target.widthNorm, itWidth);
       const colorOk = isColorMatchForTarget(it.color_name, target.colorNorm);
       if (fabOk && widthOk && colorOk) {
         return sum + (parseFloat(it.dispatched_meters) || 0);
@@ -1241,7 +1287,7 @@ export default function ProcessChallanForm({
     return targets.some(t => {
       const fabOk = rollFabNorm === t.fabNorm || rollFabNorm.includes(t.fabNorm) || t.fabNorm.includes(rollFabNorm);
       if (!fabOk) return false;
-      if (t.widthNorm && rollWidthNorm && rollWidthNorm !== t.widthNorm) return false;
+      if (t.widthNorm && rollWidthNorm && !widthMatches(t.widthNorm, rollWidthNorm)) return false;
       if (!isColorMatchForTarget(roll.color, t.colorNorm)) return false;
       return true;
     });
@@ -1274,7 +1320,7 @@ export default function ProcessChallanForm({
       const itWidth = normalizeWidthVal(it.fabric_name);
       const itColor = normalizeColorName(it.color_name);
       const fabOk = itFab === t.fabNorm || itFab.includes(t.fabNorm) || t.fabNorm.includes(itFab);
-      const widthOk = !t.widthNorm || !itWidth || itWidth === t.widthNorm;
+      const widthOk = !t.widthNorm || !itWidth || widthMatches(t.widthNorm, itWidth);
       const colorOk = isColorMatchForTarget(itColor, t.colorNorm);
       return (fabOk && widthOk && colorOk) ? sum + (parseFloat(it.dispatched_meters) || 0) : sum;
     }, 0);
@@ -2939,7 +2985,7 @@ export default function ProcessChallanForm({
                                 const grpWidthNorm = normalizeWidth(grp.width);
                                 const matchedTarget = targets.find(t =>
                                   (grpFabNorm === t.fabNorm || grpFabNorm.includes(t.fabNorm) || t.fabNorm.includes(grpFabNorm)) &&
-                                  (!t.widthNorm || !grpWidthNorm || grpWidthNorm === t.widthNorm) &&
+                                  (!t.widthNorm || !grpWidthNorm || widthMatches(t.widthNorm, grpWidthNorm)) &&
                                   isColorMatchForTarget(grp.color, t.colorNorm)
                                 );
                                 const targetRem = matchedTarget

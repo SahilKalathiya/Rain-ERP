@@ -3815,6 +3815,86 @@ export default function OrderDetailView({
         <h6 className="fw-bold text-dark mb-0">
           <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
         </h6>
+        {onNavigateToProcurement && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm rounded-3 px-3 fw-semibold d-flex align-items-center gap-1.5"
+            onClick={() => {
+              const sizeQuantities = {};
+              const allColors = [];
+              let totalPcs = 0;
+
+              const articlesArr = order?.articles || [];
+              (customerList || []).forEach((cust) => {
+                Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
+                  if (!cfg) return;
+                  const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
+                  const colName = matchedArt?.id
+                    ? cfgKey.slice(matchedArt.id.length + 1)
+                    : (cfgKey.split('_').slice(1).join('_') || '');
+                  if (colName && colName !== '—' && !allColors.includes(colName)) {
+                    allColors.push(colName);
+                  }
+
+                  const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+                  scList.forEach((sc) => {
+                    if (!sc) return;
+                    const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
+                      ? sc.selectedSizes
+                      : Object.keys(sc.sizeQtys || {});
+                    selSizes.forEach((sz) => {
+                      const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+                      if (sz) {
+                        sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
+                        totalPcs += num;
+                      }
+                    });
+                  });
+                });
+              });
+
+              const articlesObj = {};
+              const articleNames = [];
+              (articleSetupList || order?.articles || []).forEach((a) => {
+                const aName = a.articleName || a.name;
+                if (!aName) return;
+                if (!articleNames.includes(aName)) articleNames.push(aName);
+                articlesObj[aName] = {
+                  avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
+                };
+              });
+
+              let totalMeters = 0;
+              let firstWidth = '';
+              (consumptionRows || []).forEach((r) => {
+                const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
+                if (m > 0) totalMeters += m;
+                if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, '');
+              });
+
+              const prefill = {
+                orderId: order?.id || '',
+                styleName: order?.styleName || '',
+                selectedColor: allColors[0] || '',
+                allColors,
+                selectedArticles: articleNames,
+                articlesObj,
+                sizeQuantities,
+                totalGarments: totalPcs || Number(order?.totalGarments || 0),
+                totalMeters: Number(totalMeters.toFixed(2)),
+                width: firstWidth
+              };
+
+              try {
+                sessionStorage.setItem('erp_cutting_prefill_v1', JSON.stringify(prefill));
+              } catch (e) {}
+              onNavigateToProcurement('/cutting-orders', prefill);
+            }}
+          >
+            <i className="ti ti-scissors"></i>
+            <span>Create Cutting PO</span>
+          </button>
+        )}
       </div>
       <div className="table-responsive">
         <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
@@ -4863,7 +4943,7 @@ export default function OrderDetailView({
               </div>
               <div>
                 <h5 className="fw-bold mb-0 text-dark" style={{ fontSize: '16.5px', letterSpacing: '-0.01em' }}>
-                  Fabric Colour &amp; Consumption
+                  Fabric Consumption &amp; Calculator
                 </h5>
                 <div className="text-muted small" style={{ fontSize: '12px' }}>
                   {consumptionRows.length} article-colour combinations
@@ -5218,23 +5298,6 @@ export default function OrderDetailView({
                                   >
                                     {row.colorName}
                                   </span>
-                                );
-                              })()}
-                              {(() => {
-                                const custs = getCustomersForArticleColor(row.articleName, row.colorName);
-                                if (custs.length === 0) return null;
-                                return (
-                                  <div className="d-flex flex-wrap gap-1 mt-1">
-                                    {custs.map((c, ci) => (
-                                      <span
-                                        key={ci}
-                                        className="badge bg-light text-secondary border"
-                                        style={{ fontSize: '10px', fontWeight: 600, padding: '1px 5px' }}
-                                      >
-                                        {c.name}{custs.length > 1 ? ` (${c.pcs})` : ''}
-                                      </span>
-                                    ))}
-                                  </div>
                                 );
                               })()}
                             </td>

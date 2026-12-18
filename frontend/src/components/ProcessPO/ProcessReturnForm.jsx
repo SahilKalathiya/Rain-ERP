@@ -340,6 +340,8 @@ export default function ProcessReturnForm({
     const capped = Math.min(targetCount, 500);
     setPieces(prev => {
       if (prev.length === 0) {
+        // Wait until user picks a Pending Item from Selected PO(s) before opening a slip box
+        if (pendingPoItems.length > 0) return prev;
         const extra = [];
         for (let i = 0; i < capped; i++) {
           extra.push({
@@ -350,7 +352,7 @@ export default function ProcessReturnForm({
             challan_ref: linkedChallanId || '',
             color_name: '',
             folding: foldingStandard || '',
-            width: width || ''
+            width: ''
           });
         }
         return extra;
@@ -435,6 +437,7 @@ export default function ProcessReturnForm({
             fabric_name: it.fabric_name || po.fabric_quality || '',
             color_name: it.color_name || '',
             width: it.width || '',
+            process_type: it.process || it.process_type || po.process_type || '',
             ordered_meters: parseFloat(it.quantity_meters) || 0
           });
         });
@@ -445,6 +448,7 @@ export default function ProcessReturnForm({
           fabric_name: po.fabric_quality || po.fabric_name || '',
           color_name: po.color_name || '',
           width: po.width || '',
+          process_type: po.process_type || '',
           ordered_meters: parseFloat(po.total_meters) || 0
         });
       }
@@ -829,11 +833,7 @@ export default function ProcessReturnForm({
                                             setPieces(prev => prev.map(p => ({ ...p, folding: p.folding || resolvedFold })));
                                           }
                                         }
-                                        const resolvedPoWidth = po.width || po.pannaWidth || po.items?.[0]?.width || po.items?.[0]?.pannaWidth || '';
-                                        if (resolvedPoWidth) {
-                                          if (!width) setWidth(String(resolvedPoWidth));
-                                          setPieces(prev => prev.map(p => ({ ...p, width: p.width || String(resolvedPoWidth) })));
-                                        }
+                                        // Width is NOT pre-filled here; it fills when user selects a pending item / color
                                       }
                                     }}
                                   >
@@ -971,14 +971,7 @@ export default function ProcessReturnForm({
                                             folding: p.folding || ch.folding_notation
                                           })));
                                         }
-                                        const resolvedChWidth = ch.width || ch.pannaWidth || ch.items?.[0]?.width || ch.items?.[0]?.pannaWidth || '';
-                                        if (resolvedChWidth) {
-                                          if (!width) setWidth(String(resolvedChWidth));
-                                          setPieces(prev => prev.map(p => ({
-                                            ...p,
-                                            width: p.width || String(resolvedChWidth)
-                                          })));
-                                        }
+                                        // Width is NOT pre-filled here; it fills when user selects a pending item / color
                                       }
                                     }}
                                   >
@@ -1376,24 +1369,50 @@ export default function ProcessReturnForm({
                                 if (hasEmptyUncoloredSamePo && pit.color_name) {
                                   setPieces(prev => prev.map(p =>
                                     (String(p.po_ref || '').trim() === String(pit.po_ref || '').trim() && !String(p.color_name || '').trim())
-                                      ? { ...p, color_name: pit.color_name }
+                                      ? { ...p, color_name: pit.color_name, width: pit.width || p.width, process_type: pit.process_type }
                                       : p
                                   ));
                                   return;
                                 }
-                                addPieceRow({
-                                  po_ref: pit.po_ref,
-                                  challan_ref: linkedChallanId || '',
-                                  color_name: pit.color_name,
-                                  folding: foldingStandard || '',
-                                  width: pit.width || width || ''
-                                }, 1);
+                                const splitWidths = String(pit.width || '')
+                                  .split(',')
+                                  .map(w => w.replace(/["\s]/g, '').trim())
+                                  .filter(Boolean);
+                                const targetWidths = splitWidths.length > 0 ? splitWidths : [''];
+                                const rowsPerWidth = pieces.length === 0 && targetWidths.length === 1
+                                  ? Math.min(500, Math.max(1, parseInt(vendorDeclaredPieces, 10) || 1))
+                                  : 1;
+
+                                setPieces(prev => {
+                                  const next = [...prev];
+                                  targetWidths.forEach(wVal => {
+                                    for (let i = 0; i < rowsPerWidth; i++) {
+                                      next.push({
+                                        id: Date.now() + Math.random() + next.length,
+                                        piece_no: next.length + 1,
+                                        meters: '',
+                                        po_ref: pit.po_ref,
+                                        challan_ref: linkedChallanId || '',
+                                        color_name: pit.color_name,
+                                        process_type: pit.process_type || '',
+                                        folding: foldingStandard || '',
+                                        width: wVal
+                                      });
+                                    }
+                                  });
+                                  return next;
+                                });
                               }}
                               title={isLotAlreadyOpen ? 'Already added to slip below' : 'Add piece rows for this PO & Color'}
                             >
                               <i className={`ti ${isLotAlreadyOpen ? 'ti-check' : 'ti-plus'} fs-12`}></i>
                               <span className="font-monospace">PO #{pit.po_ref}</span>
                               <span>• {pit.color_name || 'Color'}</span>
+                              {pit.process_type && (
+                                <span className="badge bg-info-subtle text-info border border-info-subtle px-1.5 py-0 fs-10">
+                                  {pit.process_type}
+                                </span>
+                              )}
                               <span className="text-muted">({pit.ordered_meters.toFixed(0)}m)</span>
                             </button>
                           );
@@ -1410,7 +1429,8 @@ export default function ProcessReturnForm({
                   pieces.forEach((p, idx) => {
                     const poKey = String(p.po_ref || linkedPoId || 'General').trim();
                     const colKey = String(p.color_name || 'Standard').trim();
-                    const groupKey = `${poKey}___${colKey}`;
+                    const widthKey = String(p.width || '').replace(/["\s]/g, '').trim();
+                    const groupKey = `${poKey}___${colKey}___${widthKey}`;
                     if (!colMap.has(groupKey)) {
                       colMap.set(groupKey, {
                         groupKey,
@@ -1543,15 +1563,14 @@ export default function ProcessReturnForm({
                                       style={{ width: '54px', height: '30px', fontSize: '11.5px' }}
                                       value={(() => {
                                         const firstPiece = grp.entries[0]?.piece;
-                                        if (firstPiece?._userEditedWidth && firstPiece?.width !== undefined && firstPiece?.width !== '') {
+                                        if (firstPiece?.width !== undefined && firstPiece?.width !== '') {
                                           return firstPiece.width;
                                         }
                                         const matchedPoItem = pendingPoItems.find(pit =>
                                           String(pit.po_ref || '') === String(grp.po_ref || '') &&
                                           (!grp.color_name || !pit.color_name || String(pit.color_name).trim().toLowerCase() === String(grp.color_name).trim().toLowerCase())
                                         ) || pendingPoItems.find(pit => String(pit.po_ref || '') === String(grp.po_ref || ''));
-                                        if (matchedPoItem?.width) return String(matchedPoItem.width);
-                                        if (firstPiece?.width !== undefined && firstPiece?.width !== '') return firstPiece.width;
+                                        if (matchedPoItem?.width && !String(matchedPoItem.width).includes(',')) return String(matchedPoItem.width);
                                         const matchedCh = availableChallans.find(c => String(c.challan_number || c.id) === String(grp.challan_ref || ''));
                                         const chW = matchedCh?.width || matchedCh?.pannaWidth || matchedCh?.items?.[0]?.width || matchedCh?.items?.[0]?.pannaWidth;
                                         if (chW) return String(chW);
