@@ -24810,7 +24810,7 @@
     const customerList = (0, import_react7.useMemo)(() => {
       if (order.customerOrders && order.customerOrders.length > 0) return order.customerOrders;
       if (order.customers && order.customers.length > 0) return order.customers;
-      return [{ name: "Customer 1" }, { name: "Customer 2" }];
+      return [];
     }, [order]);
     const customerCount = customerList.length;
     const { totalColorsCount, uniqueColorsCount } = (0, import_react7.useMemo)(() => {
@@ -24914,12 +24914,10 @@
       if (Array.isArray(consumptionRows)) {
         consumptionRows.forEach((r) => add({ name: r.articleName, fabricQuality: r.fabricQuality, totalPieces: r.pcs }));
       }
-      if (list.length === 0) {
-        add({ name: "Kurta", fabricQuality: "", avgGarmentLength: "", totalPieces: 0 });
-        add({ name: "Dupatta", fabricQuality: "", avgGarmentLength: "", totalPieces: 0 });
-      }
       const withPieces = list.filter((art) => (parseInt(art.totalPieces, 10) || 0) > 0);
-      return withPieces.length > 0 ? withPieces : list;
+      if (withPieces.length > 0) return withPieces;
+      if ((order?.customerOrders || []).length === 0 && totalOrderGarments === 0) return [];
+      return list;
     }, [order, consumptionRows]);
     const articlesCount = articlesList.length;
     const totalQty = parseInt(order.totalGarments, 10) || 0;
@@ -31889,7 +31887,7 @@
         return;
       }
       const activeArticleNames = Object.keys(activeArticleTotals);
-      const articlesList = (activeArticleNames.length > 0 ? activeArticleNames : ["Kurta"]).map((artName, idx) => {
+      const articlesList = activeArticleNames.map((artName, idx) => {
         const mArt = masterArticles.find((a) => a.name.toLowerCase() === artName.toLowerCase());
         const detail = articleDetailsMap[artName.trim().toLowerCase()];
         const isMts = isMtsLengthArticle(mArt);

@@ -820,7 +820,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     }
 
     const activeArticleNames = Object.keys(activeArticleTotals);
-    const articlesList = (activeArticleNames.length > 0 ? activeArticleNames : ['Kurta']).map((artName, idx) => {
+    const articlesList = activeArticleNames.map((artName, idx) => {
       const mArt = masterArticles.find(a => a.name.toLowerCase() === artName.toLowerCase());
       const detail = articleDetailsMap[artName.trim().toLowerCase()];
       const isMts = isMtsLengthArticle(mArt);

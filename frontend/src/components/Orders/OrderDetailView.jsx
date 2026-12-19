@@ -2466,7 +2466,7 @@ export default function OrderDetailView({
   const customerList = useMemo(() => {
     if (order.customerOrders && order.customerOrders.length > 0) return order.customerOrders;
     if (order.customers && order.customers.length > 0) return order.customers;
-    return [{ name: 'Customer 1' }, { name: 'Customer 2' }];
+    return [];
   }, [order]);
 
   const customerCount = customerList.length;
@@ -2587,13 +2587,11 @@ export default function OrderDetailView({
     if (Array.isArray(consumptionRows)) {
       consumptionRows.forEach(r => add({ name: r.articleName, fabricQuality: r.fabricQuality, totalPieces: r.pcs }));
     }
-    if (list.length === 0) {
-      add({ name: 'Kurta', fabricQuality: '', avgGarmentLength: '', totalPieces: 0 });
-      add({ name: 'Dupatta', fabricQuality: '', avgGarmentLength: '', totalPieces: 0 });
-    }
-    // Only display articles with actual quantities (> 0 pcs)
+    // Only display articles with actual quantities (> 0 pcs), or return [] if order has 0 buyers & 0 garments
     const withPieces = list.filter(art => (parseInt(art.totalPieces, 10) || 0) > 0);
-    return withPieces.length > 0 ? withPieces : list;
+    if (withPieces.length > 0) return withPieces;
+    if ((order?.customerOrders || []).length === 0 && totalOrderGarments === 0) return [];
+    return list;
   }, [order, consumptionRows]);
 
   const articlesCount = articlesList.length;
