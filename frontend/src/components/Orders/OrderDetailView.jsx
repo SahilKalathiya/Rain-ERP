@@ -900,9 +900,9 @@ export default function OrderDetailView({
     if (Array.isArray(order?.fabricConsumptions)) {
       order.fabricConsumptions.forEach(fc => addArt(fc.articleName || fc.article));
     }
-    if (list.length === 0) {
-      addArt('Kurta');
-      addArt('Plazo');
+    if ((order?.customerOrders || []).length === 0 && (Number(order?.totalGarments) || 0) === 0) {
+      const hasRealArt = list.some(a => (Number(a.totalPieces) || 0) > 0);
+      if (!hasRealArt) return [];
     }
     return list;
   }, [order]);
@@ -6785,7 +6785,9 @@ export default function OrderDetailView({
                           <span className="text-muted fw-semibold me-1" style={{ fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                             Apply to:
                           </span>
-                          {orderArticles.map((art) => {
+                          {orderArticles.length === 0 ? (
+                            <span className="text-muted fs-12 fst-italic">No articles selected in this order yet.</span>
+                          ) : orderArticles.map((art) => {
                             const isSelected = selectedArticles.some(a => a.toLowerCase() === (art.name || '').toLowerCase());
                             const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || '');
                             return (

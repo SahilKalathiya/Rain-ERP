@@ -23590,9 +23590,9 @@
       if (Array.isArray(order?.fabricConsumptions)) {
         order.fabricConsumptions.forEach((fc) => addArt(fc.articleName || fc.article));
       }
-      if (list.length === 0) {
-        addArt("Kurta");
-        addArt("Plazo");
+      if ((order?.customerOrders || []).length === 0 && (Number(order?.totalGarments) || 0) === 0) {
+        const hasRealArt = list.some((a) => (Number(a.totalPieces) || 0) > 0);
+        if (!hasRealArt) return [];
       }
       return list;
     }, [order]);
@@ -28031,7 +28031,7 @@
               "#",
               item.configIndex || item.instanceNum || 1
             ), /* @__PURE__ */ import_react7.default.createElement("span", { className: "badge rounded-2 px-2 py-0.5 fw-semibold", style: { fontSize: "11.5px", backgroundColor: "#f8fafc", color: "#475569", border: "1px solid #e2e8f0" } }, item.unit || (["Lace", "Thread", "Dori", "Elastic"].some((k) => matchesCategory2(k, item.category)) ? "Meter" : "Piece")), item.category && item.varietyName && item.category.toLowerCase() !== item.varietyName.toLowerCase() && /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted", style: { fontSize: "12px" } }, "(", item.category, ")"))),
-            /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center flex-wrap gap-2 mb-3" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted fw-semibold me-1", style: { fontSize: "11.5px", textTransform: "uppercase", letterSpacing: "0.04em" } }, "Apply to:"), orderArticles.map((art) => {
+            /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center flex-wrap gap-2 mb-3" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted fw-semibold me-1", style: { fontSize: "11.5px", textTransform: "uppercase", letterSpacing: "0.04em" } }, "Apply to:"), orderArticles.length === 0 ? /* @__PURE__ */ import_react7.default.createElement("span", { className: "text-muted fs-12 fst-italic" }, "No articles selected in this order yet.") : orderArticles.map((art) => {
               const isSelected = selectedArticles.some((a) => a.toLowerCase() === (art.name || "").toLowerCase());
               const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(art.name || "");
               return /* @__PURE__ */ import_react7.default.createElement(
