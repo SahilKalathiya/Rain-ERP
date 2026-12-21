@@ -28605,7 +28605,7 @@
   // frontend/src/components/Masters/CustomerMasterView.jsx
   var import_react9 = __toESM(require_react());
 
-  // frontend/src/components/Common/ManageableSelect.jsx
+  // frontend/src/components/common/ManageableSelect.jsx
   var import_react8 = __toESM(require_react());
   var import_react_dom = __toESM(require_react_dom());
   function loadManageableOptions(storageKey, defaultOptions = []) {

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { initialCustomers, getStoredData, setStoredData } from '../../data/salesOrderData';
-import ManageableSelect, { addManageableOption } from '../Common/ManageableSelect';
+import ManageableSelect, { addManageableOption } from '../common/ManageableSelect';
 
 const CUSTOMER_TYPE_STORAGE_KEY = 'raindrop_customer_types_v1';
 const DEFAULT_CUSTOMER_TYPE_OPTIONS = [

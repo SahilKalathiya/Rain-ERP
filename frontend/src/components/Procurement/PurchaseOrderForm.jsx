@@ -7,7 +7,7 @@ import { initialColors } from '../../data/procurementData';
 import { initialSalesOrders, getStoredData } from '../../data/salesOrderData';
 import { getMetersForPoFromGrn, getPoFulfillmentData, calculatePoFabricFulfillment } from '../../utils/procurementUtils';
 import { vendorMatchesType, getVendorTypes } from '../../utils/vendorUtils';
-import ManageableSelect from '../Common/ManageableSelect';
+import ManageableSelect from '../common/ManageableSelect';
 
 /**
  * SearchableColorInput - Custom Theme-styled Color Dropdown / Searchable Combobox

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api';
-import ManageableSelect, { addManageableOption, loadManageableOptions } from '../Common/ManageableSelect';
+import ManageableSelect, { addManageableOption, loadManageableOptions } from '../common/ManageableSelect';
 
 const FABRIC_TYPE_STORAGE_KEY = 'raindrop_po_fabric_types_v1';
 const DEFAULT_FABRIC_TYPE_OPTIONS = [
