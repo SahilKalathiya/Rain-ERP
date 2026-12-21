@@ -3807,92 +3807,85 @@ export default function OrderDetailView({
     }
   };
 
+  const handleNavigateToCuttingPO = () => {
+    if (!onNavigateToProcurement) return;
+    const sizeQuantities = {};
+    const allColors = [];
+    let totalPcs = 0;
+
+    const articlesArr = order?.articles || [];
+    (customerList || []).forEach((cust) => {
+      Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
+        if (!cfg) return;
+        const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
+        const colName = matchedArt?.id
+          ? cfgKey.slice(matchedArt.id.length + 1)
+          : (cfgKey.split('_').slice(1).join('_') || '');
+        if (colName && colName !== '—' && !allColors.includes(colName)) {
+          allColors.push(colName);
+        }
+
+        const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+        scList.forEach((sc) => {
+          if (!sc) return;
+          const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
+            ? sc.selectedSizes
+            : Object.keys(sc.sizeQtys || {});
+          selSizes.forEach((sz) => {
+            const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+            if (sz) {
+              sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
+              totalPcs += num;
+            }
+          });
+        });
+      });
+    });
+
+    const articlesObj = {};
+    const articleNames = [];
+    (articleSetupList || order?.articles || []).forEach((a) => {
+      const aName = a.articleName || a.name;
+      if (!aName) return;
+      if (!articleNames.includes(aName)) articleNames.push(aName);
+      articlesObj[aName] = {
+        avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
+      };
+    });
+
+    let totalMeters = 0;
+    let firstWidth = '';
+    (consumptionRows || []).forEach((r) => {
+      const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
+      if (m > 0) totalMeters += m;
+      if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, '');
+    });
+
+    const prefill = {
+      orderId: order?.id || '',
+      styleName: order?.styleName || '',
+      selectedColor: allColors[0] || '',
+      allColors,
+      selectedArticles: articleNames,
+      articlesObj,
+      sizeQuantities,
+      totalGarments: totalPcs || Number(order?.totalGarments || 0),
+      totalMeters: Number(totalMeters.toFixed(2)),
+      width: firstWidth
+    };
+
+    try {
+      sessionStorage.setItem('erp_cutting_prefill_v1', JSON.stringify(prefill));
+    } catch (e) {}
+    onNavigateToProcurement('/cutting-orders', prefill);
+  };
+
   const renderCustomerWiseSummaryCard = (extraClassName = '') => (
     <div className={`card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}`}>
       <div className="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center">
         <h6 className="fw-bold text-dark mb-0">
           <i className="ti ti-users text-primary me-2"></i>Customer-Wise Summary ({customerList.length})
         </h6>
-        {onNavigateToProcurement && (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm rounded-3 px-3 fw-semibold d-flex align-items-center gap-1.5"
-            onClick={() => {
-              const sizeQuantities = {};
-              const allColors = [];
-              let totalPcs = 0;
-
-              const articlesArr = order?.articles || [];
-              (customerList || []).forEach((cust) => {
-                Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
-                  if (!cfg) return;
-                  const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
-                  const colName = matchedArt?.id
-                    ? cfgKey.slice(matchedArt.id.length + 1)
-                    : (cfgKey.split('_').slice(1).join('_') || '');
-                  if (colName && colName !== '—' && !allColors.includes(colName)) {
-                    allColors.push(colName);
-                  }
-
-                  const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
-                  scList.forEach((sc) => {
-                    if (!sc) return;
-                    const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0
-                      ? sc.selectedSizes
-                      : Object.keys(sc.sizeQtys || {});
-                    selSizes.forEach((sz) => {
-                      const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
-                      if (sz) {
-                        sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
-                        totalPcs += num;
-                      }
-                    });
-                  });
-                });
-              });
-
-              const articlesObj = {};
-              const articleNames = [];
-              (articleSetupList || order?.articles || []).forEach((a) => {
-                const aName = a.articleName || a.name;
-                if (!aName) return;
-                if (!articleNames.includes(aName)) articleNames.push(aName);
-                articlesObj[aName] = {
-                  avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
-                };
-              });
-
-              let totalMeters = 0;
-              let firstWidth = '';
-              (consumptionRows || []).forEach((r) => {
-                const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
-                if (m > 0) totalMeters += m;
-                if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, '');
-              });
-
-              const prefill = {
-                orderId: order?.id || '',
-                styleName: order?.styleName || '',
-                selectedColor: allColors[0] || '',
-                allColors,
-                selectedArticles: articleNames,
-                articlesObj,
-                sizeQuantities,
-                totalGarments: totalPcs || Number(order?.totalGarments || 0),
-                totalMeters: Number(totalMeters.toFixed(2)),
-                width: firstWidth
-              };
-
-              try {
-                sessionStorage.setItem('erp_cutting_prefill_v1', JSON.stringify(prefill));
-              } catch (e) {}
-              onNavigateToProcurement('/cutting-orders', prefill);
-            }}
-          >
-            <i className="ti ti-scissors"></i>
-            <span>Create Cutting PO</span>
-          </button>
-        )}
       </div>
       <div className="table-responsive">
         <table className="table table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
@@ -4907,6 +4900,32 @@ export default function OrderDetailView({
               </div>
             </div>
           </div>
+
+          {/* Dedicated Cutting PO Section (Above Customer-Wise Summary) */}
+          {onNavigateToProcurement && (
+            <div className="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4 d-flex flex-row flex-wrap align-items-center justify-content-between gap-3">
+              <div className="d-flex align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{ width: '38px', height: '38px', backgroundColor: '#eef2ff', color: '#4f46e5' }}
+                >
+                  <i className="ti ti-scissors fs-20"></i>
+                </div>
+                <div>
+                  <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Cutting PO</h6>
+                  <small className="text-muted">Create Cutting PO (P1) with auto-filled style, colour, sizes, pcs &amp; metres</small>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold d-flex align-items-center gap-1.5"
+                onClick={handleNavigateToCuttingPO}
+              >
+                <i className="ti ti-scissors"></i>
+                <span>Create Cutting PO</span>
+              </button>
+            </div>
+          )}
 
           {/* Customer-Wise Summary */}
           {renderCustomerWiseSummaryCard('mb-4')}

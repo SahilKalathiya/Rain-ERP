@@ -141,9 +141,14 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
         };
       });
 
-      const colorsMap = {};
-      (prefill.allColors && prefill.allColors.length > 0 ? prefill.allColors : (prefill.selectedColor ? [prefill.selectedColor] : [])).forEach((c) => {
-        colorsMap[c] = { name: c, lots: [] };
+      const baseColors = Array.isArray(existingSpec?.colors) ? [...existingSpec.colors] : [];
+      const incomingColorNames = (prefill.allColors && prefill.allColors.length > 0)
+        ? prefill.allColors
+        : (prefill.selectedColor ? [prefill.selectedColor] : []);
+      incomingColorNames.forEach((cName) => {
+        if (cName && !baseColors.some((bc) => (bc.name || '').toLowerCase() === cName.toLowerCase())) {
+          baseColors.push({ name: cName, lots: [] });
+        }
       });
 
       const customStyleSpec = {
@@ -152,7 +157,7 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
           ? prefill.articlesObj
           : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 2.5 } }), {}),
         sizes: finalSizes,
-        colors: { ...(existingSpec?.colors || {}), ...colorsMap }
+        colors: baseColors
       };
 
       setDraftNewRec({

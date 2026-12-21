@@ -25930,77 +25930,70 @@
         setTimeout(() => setShowToast(false), 3e3);
       }
     };
-    const renderCustomerWiseSummaryCard = (extraClassName = "") => /* @__PURE__ */ import_react7.default.createElement("div", { className: `card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}` }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")"), onNavigateToProcurement && /* @__PURE__ */ import_react7.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "btn btn-primary btn-sm rounded-3 px-3 fw-semibold d-flex align-items-center gap-1.5",
-        onClick: () => {
-          const sizeQuantities = {};
-          const allColors = [];
-          let totalPcs = 0;
-          const articlesArr = order?.articles || [];
-          (customerList || []).forEach((cust) => {
-            Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
-              if (!cfg) return;
-              const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
-              const colName = matchedArt?.id ? cfgKey.slice(matchedArt.id.length + 1) : cfgKey.split("_").slice(1).join("_") || "";
-              if (colName && colName !== "\u2014" && !allColors.includes(colName)) {
-                allColors.push(colName);
+    const handleNavigateToCuttingPO = () => {
+      if (!onNavigateToProcurement) return;
+      const sizeQuantities = {};
+      const allColors = [];
+      let totalPcs = 0;
+      const articlesArr = order?.articles || [];
+      (customerList || []).forEach((cust) => {
+        Object.entries(cust?.sizeConfigs || {}).forEach(([cfgKey, cfg]) => {
+          if (!cfg) return;
+          const matchedArt = articlesArr.find((a) => a.id && cfgKey.startsWith(`${a.id}_`));
+          const colName = matchedArt?.id ? cfgKey.slice(matchedArt.id.length + 1) : cfgKey.split("_").slice(1).join("_") || "";
+          if (colName && colName !== "\u2014" && !allColors.includes(colName)) {
+            allColors.push(colName);
+          }
+          const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
+          scList.forEach((sc) => {
+            if (!sc) return;
+            const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0 ? sc.selectedSizes : Object.keys(sc.sizeQtys || {});
+            selSizes.forEach((sz) => {
+              const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
+              if (sz) {
+                sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
+                totalPcs += num;
               }
-              const scList = Array.isArray(cfg.seriesConfigs) ? cfg.seriesConfigs : [cfg];
-              scList.forEach((sc) => {
-                if (!sc) return;
-                const selSizes = Array.isArray(sc.selectedSizes) && sc.selectedSizes.length > 0 ? sc.selectedSizes : Object.keys(sc.sizeQtys || {});
-                selSizes.forEach((sz) => {
-                  const num = parseInt(sc.sizeQtys?.[sz], 10) || 0;
-                  if (sz) {
-                    sizeQuantities[sz] = (sizeQuantities[sz] || 0) + num;
-                    totalPcs += num;
-                  }
-                });
-              });
             });
           });
-          const articlesObj = {};
-          const articleNames = [];
-          (articleSetupList || order?.articles || []).forEach((a) => {
-            const aName = a.articleName || a.name;
-            if (!aName) return;
-            if (!articleNames.includes(aName)) articleNames.push(aName);
-            articlesObj[aName] = {
-              avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
-            };
-          });
-          let totalMeters = 0;
-          let firstWidth = "";
-          (consumptionRows || []).forEach((r) => {
-            const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
-            if (m > 0) totalMeters += m;
-            if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, "");
-          });
-          const prefill = {
-            orderId: order?.id || "",
-            styleName: order?.styleName || "",
-            selectedColor: allColors[0] || "",
-            allColors,
-            selectedArticles: articleNames,
-            articlesObj,
-            sizeQuantities,
-            totalGarments: totalPcs || Number(order?.totalGarments || 0),
-            totalMeters: Number(totalMeters.toFixed(2)),
-            width: firstWidth
-          };
-          try {
-            sessionStorage.setItem("erp_cutting_prefill_v1", JSON.stringify(prefill));
-          } catch (e) {
-          }
-          onNavigateToProcurement("/cutting-orders", prefill);
-        }
-      },
-      /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-scissors" }),
-      /* @__PURE__ */ import_react7.default.createElement("span", null, "Create Cutting PO")
-    )), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
+        });
+      });
+      const articlesObj = {};
+      const articleNames = [];
+      (articleSetupList || order?.articles || []).forEach((a) => {
+        const aName = a.articleName || a.name;
+        if (!aName) return;
+        if (!articleNames.includes(aName)) articleNames.push(aName);
+        articlesObj[aName] = {
+          avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
+        };
+      });
+      let totalMeters = 0;
+      let firstWidth = "";
+      (consumptionRows || []).forEach((r) => {
+        const m = Number(r.totalDyed || r.totalFabricMeters || r.totalGreige || 0);
+        if (m > 0) totalMeters += m;
+        if (!firstWidth && r.width) firstWidth = String(r.width).replace(/"/g, "");
+      });
+      const prefill = {
+        orderId: order?.id || "",
+        styleName: order?.styleName || "",
+        selectedColor: allColors[0] || "",
+        allColors,
+        selectedArticles: articleNames,
+        articlesObj,
+        sizeQuantities,
+        totalGarments: totalPcs || Number(order?.totalGarments || 0),
+        totalMeters: Number(totalMeters.toFixed(2)),
+        width: firstWidth
+      };
+      try {
+        sessionStorage.setItem("erp_cutting_prefill_v1", JSON.stringify(prefill));
+      } catch (e) {
+      }
+      onNavigateToProcurement("/cutting-orders", prefill);
+    };
+    const renderCustomerWiseSummaryCard = (extraClassName = "") => /* @__PURE__ */ import_react7.default.createElement("div", { className: `card border-0 shadow-sm rounded-4 overflow-hidden bg-white ${extraClassName}` }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center" }, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0" }, /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-users text-primary me-2" }), "Customer-Wise Summary (", customerList.length, ")")), /* @__PURE__ */ import_react7.default.createElement("div", { className: "table-responsive" }, /* @__PURE__ */ import_react7.default.createElement("table", { className: "table table-hover align-middle mb-0", style: { fontSize: "13px" } }, /* @__PURE__ */ import_react7.default.createElement("thead", { className: "bg-light" }, /* @__PURE__ */ import_react7.default.createElement("tr", null, /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "#"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "CUSTOMER NAME"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "ARTICLE"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "COLOR"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold" }, "SIZE SERIES & SIZES"), /* @__PURE__ */ import_react7.default.createElement("th", { className: "py-2.5 px-3 text-muted small fw-bold text-end" }, "TOTAL PCS"))), /* @__PURE__ */ import_react7.default.createElement("tbody", null, (() => {
       const extractCustomerBreakdown = (cust) => {
         const entries = [];
         const articlesArr = order?.articles || [];
@@ -26573,7 +26566,23 @@
         },
         "CREATED"
       ), /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("div", { className: "fw-semibold text-dark", style: { fontSize: "14px" } }, "Order ", order.id || "RD-2610-0002", " created (", autoCapitalizeWords4(order.styleName || "Kurta"), ")"), /* @__PURE__ */ import_react7.default.createElement("div", { className: "text-muted small", style: { fontSize: "12px" } }, formatDate(order.orderDate), " \u2022 order"))))
-    ), renderCustomerWiseSummaryCard("mb-4"), /* @__PURE__ */ import_react7.default.createElement(
+    ), onNavigateToProcurement && /* @__PURE__ */ import_react7.default.createElement("div", { className: "card border-0 shadow-sm rounded-4 bg-white mb-4 p-4 d-flex flex-row flex-wrap align-items-center justify-content-between gap-3" }, /* @__PURE__ */ import_react7.default.createElement("div", { className: "d-flex align-items-center gap-3" }, /* @__PURE__ */ import_react7.default.createElement(
+      "div",
+      {
+        className: "rounded-3 d-flex align-items-center justify-content-center flex-shrink-0",
+        style: { width: "38px", height: "38px", backgroundColor: "#eef2ff", color: "#4f46e5" }
+      },
+      /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-scissors fs-20" })
+    ), /* @__PURE__ */ import_react7.default.createElement("div", null, /* @__PURE__ */ import_react7.default.createElement("h6", { className: "fw-bold text-dark mb-0", style: { fontSize: "16px" } }, "Cutting PO"), /* @__PURE__ */ import_react7.default.createElement("small", { className: "text-muted" }, "Create Cutting PO (P1) with auto-filled style, colour, sizes, pcs & metres"))), /* @__PURE__ */ import_react7.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold d-flex align-items-center gap-1.5",
+        onClick: handleNavigateToCuttingPO
+      },
+      /* @__PURE__ */ import_react7.default.createElement("i", { className: "ti ti-scissors" }),
+      /* @__PURE__ */ import_react7.default.createElement("span", null, "Create Cutting PO")
+    )), renderCustomerWiseSummaryCard("mb-4"), /* @__PURE__ */ import_react7.default.createElement(
       "div",
       {
         className: "card border-0 shadow-sm rounded-4 bg-white overflow-hidden",
@@ -63234,15 +63243,18 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
             tukdaScrapMeters: ""
           };
         });
-        const colorsMap = {};
-        (prefill.allColors && prefill.allColors.length > 0 ? prefill.allColors : prefill.selectedColor ? [prefill.selectedColor] : []).forEach((c) => {
-          colorsMap[c] = { name: c, lots: [] };
+        const baseColors = Array.isArray(existingSpec?.colors) ? [...existingSpec.colors] : [];
+        const incomingColorNames = prefill.allColors && prefill.allColors.length > 0 ? prefill.allColors : prefill.selectedColor ? [prefill.selectedColor] : [];
+        incomingColorNames.forEach((cName) => {
+          if (cName && !baseColors.some((bc) => (bc.name || "").toLowerCase() === cName.toLowerCase())) {
+            baseColors.push({ name: cName, lots: [] });
+          }
         });
         const customStyleSpec = {
           styleName: prefill.styleName,
           articles: prefill.articlesObj && Object.keys(prefill.articlesObj).length > 0 ? prefill.articlesObj : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 2.5 } }), {}),
           sizes: finalSizes,
-          colors: { ...existingSpec?.colors || {}, ...colorsMap }
+          colors: baseColors
         };
         setDraftNewRec({
           ...blankRec,
