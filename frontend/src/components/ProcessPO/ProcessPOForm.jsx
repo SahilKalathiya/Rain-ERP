@@ -201,8 +201,24 @@ export default function ProcessPOForm({
           currentPcs = parseInt(artMatch.totalPieces || artMatch.pieces || artMatch.quantity, 10) || 0;
         }
       }
-      const currentCons = parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
       const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4.0);
+      const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || (
+        o.widthDyedRates && typeof o.widthDyedRates === 'object'
+          ? parseFloat(
+              o.widthDyedRates[`${artName}___${fabName}___${roleName}___${cleanWidthStr}`] ??
+              o.widthDyedRates[`${artName}___${fabName}______${cleanWidthStr}`] ??
+              0
+            ) || 0
+          : 0
+      );
+      const directGreigeCons = parseFloat(fc.greigeRate || fc.greigeLengthPerPiece || fc.greigePerPiece || 0);
+      const isDyedSrc = String(fc.source || '').toLowerCase().includes('dyed');
+      const currentGreigeCons = directGreigeCons > 0
+        ? directGreigeCons
+        : (rawDyedForCons > 0
+          ? Number((isDyedSrc ? rawDyedForCons : rawDyedForCons * (1 + currentShrink / 100)).toFixed(2))
+          : 0);
+      const currentCons = currentGreigeCons || parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
 
       // Rate extraction from Order / Consumption / widthDyedRates / customMarketRates
       let itemRate = 0;
@@ -272,6 +288,7 @@ export default function ProcessPOForm({
           alreadyReceivedMeters: rec,
           pcs: currentPcs,
           totalCons: currentCons,
+          greigeCons: currentGreigeCons,
           maxShrinkage: currentShrink,
           count: 1,
           subItems: [fc]
@@ -349,10 +366,12 @@ export default function ProcessPOForm({
       const isPartiallyOrdered = req > 0 && ord > 0.01 && ord < (req - 0.01);
       const pending = req > 0 ? Math.max(0, Number((req - ord).toFixed(2))) : 0;
 
-      // Average consumption per garment piece = required meters / total garment pieces
-      let finalCons = totalPcs > 0
-        ? Number((req / totalPcs).toFixed(3))
-        : (entry.totalCons > 0 ? Number(entry.totalCons.toFixed(3)) : 2.50);
+      // Prefer Greige (m/pc) consumption from Sales Order; otherwise fall back to avg required meters / pieces
+      let finalCons = entry.greigeCons > 0
+        ? Number(entry.greigeCons.toFixed(2))
+        : (totalPcs > 0
+          ? Number((req / totalPcs).toFixed(3))
+          : (entry.totalCons > 0 ? Number(entry.totalCons.toFixed(3)) : 2.50));
 
       items.push({
         id: entry.id,
@@ -372,6 +391,7 @@ export default function ProcessPOForm({
         pendingMeters: pending,
         status: isOrdered ? 'Already Ordered' : (isPartiallyOrdered ? 'Partially Ordered' : 'Not Ordered'),
         consumption: finalCons,
+        greigeConsumption: entry.greigeCons > 0 ? Number(entry.greigeCons.toFixed(2)) : finalCons,
         shrinkage: entry.maxShrinkage || 4.0,
         pcs: totalPcs || (finalCons > 0 ? Math.floor(req / finalCons) : 0)
       });
@@ -1308,10 +1328,15 @@ export default function ProcessPOForm({
 
   const getOrderRequirementProgress = (ordIt) => {
     const req = parseFloat(ordIt?.requiredMeters || ordIt?.reqMeters || 0) || 0;
-    const proc = parseFloat(ordIt?.processedMeters || 0) || 0;
-    const pend = ordIt?.pendingMeters !== undefined
-      ? (parseFloat(ordIt.pendingMeters) || 0)
-      : Math.max(0, req - proc);
+    const baseProc = parseFloat(ordIt?.orderedMeters || ordIt?.processedMeters || 0) || 0;
+    const currentPOProc = (items || []).reduce((sum, it) => {
+      if (it.order_item_id && ordIt?.id && it.order_item_id === ordIt.id) {
+        return sum + (parseFloat(it.quantity_meters) || 0);
+      }
+      return sum;
+    }, 0);
+    const proc = Number((baseProc + currentPOProc).toFixed(2));
+    const pend = req > 0 ? Math.max(0, Number((req - proc).toFixed(2))) : 0;
     return {
       required: req,
       processed: proc,
@@ -1341,17 +1366,17 @@ export default function ProcessPOForm({
     });
   };
 
-  // Add Item from Order Requirement (PDF Section 3.2: auto-populate from Order)
+  // Add Item from Order Requirement (PDF Section 3.2: auto-populate from Order, except qty/rates which are entered manually)
   const handleSelectOrderItem = (orderItem) => {
     if (isLocked) return;
     const reqMeters = parseFloat(orderItem.pendingMeters || orderItem.requiredMeters || 0);
     const totalPcs = parseInt(orderItem.pcs, 10) || 0;
-    const cons = totalPcs > 0 && reqMeters > 0
-      ? Number((reqMeters / totalPcs).toFixed(3))
-      : (parseFloat(orderItem.consumption) || 2.50);
+    const cons = parseFloat(orderItem.greigeConsumption) > 0
+      ? Number(parseFloat(orderItem.greigeConsumption).toFixed(2))
+      : (totalPcs > 0 && reqMeters > 0
+        ? Number((reqMeters / totalPcs).toFixed(3))
+        : (parseFloat(orderItem.consumption) || 2.50));
     const shrink = parseFloat(orderItem.shrinkage) || 4.0;
-    const calculatedPcs = totalPcs > 0 ? totalPcs : (reqMeters > 0 && cons > 0 ? Math.floor(reqMeters / cons) : '');
-    const rawMtrs = reqMeters > 0 ? Number((reqMeters * (1 + shrink / 100)).toFixed(2)) : '';
 
     // Check if custom rate was entered in rate box (do not auto-fill order rate)
     const customRate = orderItemRates[orderItem.id];
@@ -1380,15 +1405,15 @@ export default function ProcessPOForm({
       color_hex: orderItem.colorHex || '#F5F5DC',
       article_name: orderItem.article || 'Kurta',
       width: String(orderItem.width || '48').replace(/"/g, ''),
-      quantity_meters: reqMeters || '',
-      quantity_pieces: calculatedPcs,
+      quantity_meters: '',
+      quantity_pieces: '',
       consumption_per_piece: cons,
       shrinkage_percent: shrink,
-      raw_fabric_meters: rawMtrs,
+      raw_fabric_meters: '',
       fabric_rate: itemRate !== '' ? itemRate : '',
       dyeing_rate: '',
       total_actual_cost: itemRate !== '' ? itemRate : 0,
-      total_amount: (reqMeters > 0 && itemRate !== '') ? Number((reqMeters * itemRate).toFixed(2)) : 0,
+      total_amount: 0,
       remarks: `Linked to Order requirement: ${orderItem.id} (${orderItem.article})`,
       sample_photo: null,
       status: 'Partially Ordered'
@@ -2022,7 +2047,7 @@ export default function ProcessPOForm({
                               )}
                             </td>
                           </tr>
-                        ) : (hideSelectedRequirements && selectedCount === ordItems.length) ? (
+                        ) : (hideSelectedRequirements && ordItems.every(it => isOrderRequirementSelected(it) && getOrderRequirementProgress(it).isCompleted)) ? (
                           <tr>
                             <td colSpan={12} className="text-center py-4 bg-success bg-opacity-10">
                               <div className="d-flex flex-column align-items-center gap-1">
@@ -2035,13 +2060,12 @@ export default function ProcessPOForm({
                         ) : (
                           ordItems.map((ordIt, iIdx) => {
                             const isSelected = isOrderRequirementSelected(ordIt);
-                            if (hideSelectedRequirements && isSelected) return null;
-
                             const progress = getOrderRequirementProgress(ordIt);
                             const reqM = progress.required || parseFloat(ordIt.reqMeters) || 0;
                             const procM = progress.processed || 0;
                             const pendM = progress.pending;
                             const isDone = progress.isCompleted;
+                            if (hideSelectedRequirements && isSelected && isDone) return null;
                             const isCombinedRow = isStyleCombined(ordIdx) && (
                               (Array.isArray(ordIt.articlesList) && ordIt.articlesList.length > 1) ||
                               String(ordIt.article || '').includes('+')
@@ -2519,7 +2543,7 @@ export default function ProcessPOForm({
                             className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
                             style={{ borderColor: '#cbd5e1', height: '36px' }}
                             value={item.quantity_meters}
-                            disabled={!canEditRowDetails}
+                            disabled={!isSectionEditable('items')}
                             onChange={(e) => updateItem(idx, { quantity_meters: e.target.value })}
                           />
                           {parseFloat(item.quantity_meters) > 0 && (
@@ -2541,7 +2565,7 @@ export default function ProcessPOForm({
                             className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
                             style={{ borderColor: '#cbd5e1', height: '36px' }}
                             value={item.quantity_pieces}
-                            disabled={!canEditRowDetails}
+                            disabled={!isSectionEditable('items')}
                             onChange={(e) => updateItem(idx, { quantity_pieces: e.target.value })}
                           />
                         </td>

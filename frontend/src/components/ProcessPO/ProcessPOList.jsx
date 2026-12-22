@@ -19,6 +19,36 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
     return false;
   };
 
+  const getOrderRemainingMeters = (po) => {
+    if (!po?.linked_sales_order_id) return 0;
+    try {
+      const orders = JSON.parse(localStorage.getItem('erp_sales_orders_v1') || '[]');
+      const ord = orders.find(o => o.id === po.linked_sales_order_id);
+      if (!ord) return 0;
+
+      const consRows = Array.isArray(ord.fabricConsumptions) ? ord.fabricConsumptions : [];
+      let totalReq = 0;
+      consRows.forEach(fc => {
+        const pcs = parseInt(fc.pcs || fc.quantity_pieces || 0, 10) || 0;
+        const dyed = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || 0;
+        const shrink = parseFloat(fc.shrinkPct || fc.shrinkage || 0) || 0;
+        const isDyedSrc = String(fc.source || '').toLowerCase().includes('dyed');
+        const greige = parseFloat(fc.greigeRate || 0) || (isDyedSrc ? dyed : dyed * (1 + shrink / 100));
+        totalReq += (greige > 0 ? greige : dyed) * pcs;
+      });
+      if (totalReq <= 0) totalReq = parseFloat(ord.totalFabricGreige || ord.totalFabricDyed || 0) || 0;
+      if (totalReq <= 0) return 0;
+
+      const totalOrd = (pos || [])
+        .filter(p => p.linked_sales_order_id === ord.id && p.status !== 'Cancelled')
+        .reduce((s, p) => s + (parseFloat(p.total_meters) || 0), 0);
+
+      return Math.max(0, Number((totalReq - totalOrd).toFixed(1)));
+    } catch (e) {
+      return 0;
+    }
+  };
+
   const getPendingItemsSummary = (po) => {
     const items = po.items || [];
     if (items.length === 0) return [];
@@ -113,19 +143,25 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
           </button>
         </div>
 
-        {/* Table fitting 100% width with ZERO horizontal scrollbar */}
-        <div className="p-0">
-          <table className="table table-hover align-middle mb-0 w-100" style={{ fontSize: '13px' }}>
+        {/* Table fitting 100% width with compact columns */}
+        <div className="table-responsive p-0">
+          <style>{`
+            .process-po-table th, .process-po-table td {
+              padding: 8px 6px !important;
+              vertical-align: middle;
+            }
+          `}</style>
+          <table className="table table-sm table-hover align-middle mb-0 w-100 process-po-table" style={{ fontSize: '12px' }}>
             <thead className="table-light">
-              <tr className="text-secondary fw-semibold">
-                <th style={{ width: '130px' }}>PO & Date</th>
-                <th style={{ minWidth: '170px' }}>Vendor</th>
-                <th style={{ minWidth: '160px' }}>Style(s)</th>
-                <th style={{ width: '120px' }} className="text-center">Order Link</th>
-                <th style={{ width: '110px' }} className="text-end">Quantity</th>
-                <th style={{ width: '120px' }} className="text-end">Amount (₹)</th>
-                <th style={{ width: '130px' }} className="text-center">Status</th>
-                <th style={{ width: '175px' }} className="text-end">Actions</th>
+              <tr className="text-secondary fw-semibold" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+                <th>PO &amp; Date</th>
+                <th>Vendor</th>
+                <th>Style(s)</th>
+                <th className="text-center">Order Link</th>
+                <th className="text-end">Quantity</th>
+                <th className="text-end">Amount (₹)</th>
+                <th className="text-center">Status</th>
+                <th className="text-end">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -178,19 +214,21 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
                       </td>
 
                       {/* Vendor */}
-                      <td>
-                        <div className="fw-semibold text-dark fs-13">{po.vendor_name}</div>
-                        <small className="text-muted fs-11">{po.customer_brand_name || 'Raindrop Signature'}</small>
+                      <td style={{ maxWidth: '135px' }}>
+                        <div className="fw-semibold text-dark fs-12 text-truncate" title={po.vendor_name}>{po.vendor_name}</div>
+                        <small className="text-muted fs-10 d-block text-truncate" title={po.customer_brand_name || 'Raindrop Signature'}>
+                          {po.customer_brand_name || 'Raindrop Signature'}
+                        </small>
                       </td>
 
                       {/* Styles Bundled */}
-                      <td>
-                        <div className="fw-medium text-dark fs-12.5 text-truncate" style={{ maxWidth: '180px' }}>
+                      <td style={{ maxWidth: '125px' }}>
+                        <div className="fw-medium text-dark fs-12 text-truncate" title={po.style_names?.[0] || '—'}>
                           {po.style_names?.[0] || '—'}
                         </div>
                         {po.style_names && po.style_names.length > 1 && (
                           <span className="badge bg-light text-secondary border fs-10 mt-0.5">
-                            +{po.style_names.length - 1} more bundled
+                            +{po.style_names.length - 1} more
                           </span>
                         )}
                       </td>
@@ -209,15 +247,29 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
                       </td>
 
                       {/* Quantity: Metres & Pieces */}
-                      <td className="text-end">
-                        <span className="fw-bold text-dark fs-13">
+                      <td className="text-end" style={{ whiteSpace: 'nowrap' }}>
+                        <span className="fw-bold text-dark fs-12">
                           {Number(po.total_meters || 0).toFixed(1)} m
                         </span>
-                        <div className="text-muted fs-11">{po.total_pieces || 0} pcs</div>
+                        <div className="text-muted fs-10">{po.total_pieces || 0} pcs</div>
+                        {(() => {
+                          const ordRem = getOrderRemainingMeters(po);
+                          if (ordRem <= 0.5) return null;
+                          return (
+                            <div className="mt-0.5">
+                              <span
+                                className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold"
+                                style={{ fontSize: '9.5px', padding: '2px 5px' }}
+                              >
+                                Pending: {ordRem.toFixed(1)} m
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Total Amount */}
-                      <td className="text-end fw-bold text-dark fs-13">
+                      <td className="text-end fw-bold text-dark fs-12" style={{ whiteSpace: 'nowrap' }}>
                         ₹{Number(po.total_estimated_cost || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                       </td>
 
@@ -251,44 +303,44 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
                       </td>
 
                       {/* Actions with stopPropagation */}
-                      <td className="text-end" onClick={(e) => e.stopPropagation()}>
-                        <div className="d-flex align-items-center justify-content-end gap-1.5">
+                      <td className="text-end" style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                        <div className="d-flex align-items-center justify-content-end gap-1">
                           {/* Show + Challan whenever PO is not Completed/Draft and either unlocked or has pending items */}
                           {po.status !== 'Draft' && po.status !== 'Completed' && (!isPoLocked(po) || getPendingItemsSummary(po).length > 0) && (
                             <button
                               type="button"
-                              className="btn btn-primary btn-sm px-2 py-1 rounded-2 d-flex align-items-center gap-1 shadow-xs"
+                              className="btn btn-primary btn-sm px-2 py-0.5 rounded-2 d-flex align-items-center gap-1 shadow-xs"
                               style={{
                                 background: '#4f46e5',
                                 borderColor: '#4f46e5',
-                                fontSize: '11.5px',
-                                height: '28px',
+                                fontSize: '11px',
+                                height: '26px',
                                 whiteSpace: 'nowrap'
                               }}
                               title="Dispatch fabric to vendor via Process Challan"
                               onClick={() => onCreateChallanFromPO && onCreateChallanFromPO(po)}
                             >
-                              <i className="ti ti-truck-delivery fs-13"></i>
+                              <i className="ti ti-truck-delivery fs-12"></i>
                               <span className="fw-semibold">+ Challan</span>
                             </button>
                           )}
                           <button
                             type="button"
                             className="btn btn-outline-secondary btn-sm p-1 rounded-2"
-                            style={{ width: '28px', height: '28px' }}
+                            style={{ width: '26px', height: '26px' }}
                             title="Print Paper Format"
                             onClick={() => onPrintPO(po)}
                           >
-                            <i className="ti ti-printer fs-14"></i>
+                            <i className="ti ti-printer fs-13"></i>
                           </button>
                           <button
                             type="button"
                             className="btn btn-outline-primary btn-sm p-1 rounded-2"
-                            style={{ width: '28px', height: '28px' }}
+                            style={{ width: '26px', height: '26px' }}
                             title={isPoLocked(po) ? "View Locked PO" : (po.status === 'Draft' ? "Edit Draft PO" : "View / Edit PO")}
                             onClick={() => onViewPO(po)}
                           >
-                            <i className={`ti ${isPoLocked(po) ? 'ti-lock-access' : (po.status === 'Draft' ? 'ti-pencil' : 'ti-eye')} fs-14`}></i>
+                            <i className={`ti ${isPoLocked(po) ? 'ti-lock-access' : (po.status === 'Draft' ? 'ti-pencil' : 'ti-eye')} fs-13`}></i>
                           </button>
                         </div>
                       </td>

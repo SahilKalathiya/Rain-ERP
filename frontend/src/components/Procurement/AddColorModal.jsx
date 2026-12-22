@@ -141,12 +141,12 @@ export default function AddColorModal({
     }
   }, [propIsEditMode]);
 
-  const initHex = initialColor?.hex || '#000000';
+  const initHex = (isExistingColor && initialColor?.hex) ? initialColor.hex : '#FFFFFF';
   const initHsv = hexToHsv(initHex);
 
   const [hue, setHue] = useState(initHsv.h);
   const [sat, setSat] = useState(initHsv.s);
-  const [val, setVal] = useState(initHsv.v);
+  const [val, setVal] = useState(isExistingColor ? initHsv.v : 100);
   const [hexInput, setHexInput] = useState(initHex);
 
   // Master colors lookup map
@@ -252,31 +252,39 @@ export default function AddColorModal({
     setCategory(detectCategory(swatchHex));
   };
 
-  // Saturation / Value drag handler
+  // Circular Color Wheel (Hue + Saturation) drag handler
   const updateSatValFromEvent = (e) => {
     if (!satValRef.current) return;
     const rect = satValRef.current.getBoundingClientRect();
     const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
     const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
 
-    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const dx = clientX - rect.left - cx;
+    const dy = clientY - rect.top - cy;
+    const radius = Math.min(cx, cy);
+    const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
 
-    const s = Math.round((x / rect.width) * 100);
-    const v = Math.round((1 - y / rect.height) * 100);
+    let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (angleDeg < 0) angleDeg += 360;
 
+    const h = Math.round(angleDeg) % 360;
+    const s = Math.round((dist / radius) * 100);
+
+    setHue(h);
     setSat(s);
-    setVal(v);
+    setVal(100);
   };
 
-  // Hue drag handler
+  // Brightness / Value slider drag handler
   const updateHueFromEvent = (e) => {
     if (!hueSliderRef.current) return;
     const rect = hueSliderRef.current.getBoundingClientRect();
     const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
     const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const h = Math.round((x / rect.width) * 360) % 360;
-    setHue(h);
+    const v = Math.round((x / rect.width) * 100);
+    setVal(v);
   };
 
   // Global mousemove/mouseup listeners for smooth dragging
@@ -481,21 +489,21 @@ export default function AddColorModal({
 
             {/* COLOR PICKER CONTAINER (Matching Image 2) */}
             <div className="d-flex gap-3 align-items-start mb-3">
-              {/* Left / Center: 2D Saturation/Value Palette + Hue Slider */}
-              <div className="flex-grow-1" style={{ minWidth: 0 }}>
-                {/* 2D Canvas Area */}
+              {/* Left / Center: Circular Color Wheel + Brightness Slider */}
+              <div className="flex-grow-1 d-flex flex-column align-items-center" style={{ minWidth: 0 }}>
+                {/* Circular Color Wheel (Excel-style) */}
                 <div
                   ref={satValRef}
                   style={{
                     position: 'relative',
-                    width: '100%',
-                    height: '150px',
-                    borderRadius: '10px',
-                    backgroundColor: `hsl(${hue}, 100%, 50%)`,
+                    width: '164px',
+                    height: '164px',
+                    borderRadius: '50%',
+                    background: 'conic-gradient(from 90deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg)',
                     cursor: 'crosshair',
                     userSelect: 'none',
                     overflow: 'hidden',
-                    boxShadow: 'inset 0 0 1px rgba(0,0,0,0.2)'
+                    boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.12), 0 2px 6px rgba(15,23,42,0.08)'
                   }}
                   onMouseDown={(e) => {
                     isDraggingSatVal.current = true;
@@ -506,26 +514,23 @@ export default function AddColorModal({
                     updateSatValFromEvent(e);
                   }}
                 >
-                  {/* White horizontal gradient overlay */}
+                  {/* Radial white center for saturation */}
                   <div
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      background: 'linear-gradient(to right, #ffffff, rgba(255,255,255,0))'
+                      inset: 0,
+                      borderRadius: '50%',
+                      background: 'radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0) 70%)'
                     }}
                   />
-                  {/* Black vertical gradient overlay */}
+                  {/* Brightness overlay */}
                   <div
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      background: 'linear-gradient(to top, #000000, rgba(0,0,0,0))'
+                      inset: 0,
+                      borderRadius: '50%',
+                      backgroundColor: `rgba(0, 0, 0, ${1 - val / 100})`,
+                      pointerEvents: 'none'
                     }}
                   />
 
@@ -533,57 +538,16 @@ export default function AddColorModal({
                   <div
                     style={{
                       position: 'absolute',
-                      left: `${sat}%`,
-                      top: `${100 - val}%`,
+                      left: `${50 + (sat / 100) * 50 * Math.cos((hue * Math.PI) / 180)}%`,
+                      top: `${50 + (sat / 100) * 50 * Math.sin((hue * Math.PI) / 180)}%`,
                       transform: 'translate(-50%, -50%)',
                       width: '18px',
                       height: '18px',
                       borderRadius: '50%',
-                      border: '2px solid #ffffff',
-                      boxShadow: '0 0 4px rgba(0,0,0,0.6)',
+                      border: '2.5px solid #ffffff',
+                      boxShadow: '0 0 4px rgba(0,0,0,0.65)',
                       pointerEvents: 'none',
                       backgroundColor: currentComputedHex
-                    }}
-                  />
-                </div>
-
-                {/* Hue rainbow slider */}
-                <div
-                  ref={hueSliderRef}
-                  className="mt-2"
-                  style={{
-                    position: 'relative',
-                    width: '100%',
-                    height: '16px',
-                    borderRadius: '8px',
-                    background:
-                      'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
-                    cursor: 'pointer',
-                    userSelect: 'none'
-                  }}
-                  onMouseDown={(e) => {
-                    isDraggingHue.current = true;
-                    updateHueFromEvent(e);
-                  }}
-                  onTouchStart={(e) => {
-                    isDraggingHue.current = true;
-                    updateHueFromEvent(e);
-                  }}
-                >
-                  {/* Hue handle circle */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: `${(hue / 360) * 100}%`,
-                      top: '50%',
-                      transform: 'translate(-50%, -50%)',
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: '2px solid #ffffff',
-                      backgroundColor: `hsl(${hue}, 100%, 50%)`,
-                      boxShadow: '0 1px 4px rgba(0,0,0,0.5)',
-                      pointerEvents: 'none'
                     }}
                   />
                 </div>

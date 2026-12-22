@@ -15,7 +15,9 @@ import CustomerMasterView from '../Masters/CustomerMasterView';
 import FabricMasterView from '../Procurement/FabricMasterView';
 import AddColorModal from '../Procurement/AddColorModal';
 import ManageableSelect from '../common/ManageableSelect';
+import SpellCheckInput from '../common/SpellCheckInput';
 import { STANDARD_VENDOR_TYPES } from '../../utils/vendorUtils';
+import { markDirty, clearDirty, clearAllDirty } from '../../utils/unsavedChanges';
 
 // Clean and normalize color palette, removing duplicates and ensuring seasonal metadata
 export const deduplicateColors = (list) => {
@@ -213,7 +215,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
         colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
       }));
     }
-    return [];
+    return [{ id: 'b-1', name: '', colours: [] }];
   });
 
   const [configs, setConfigs] = useState(() => {
@@ -279,7 +281,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
       return String(editingOrder.customerOrders.length);
     }
-    return '';
+    return '1';
   });
   const [colourCountInputs, setColourCountInputs] = useState({});
   const [customArticleInputs, setCustomArticleInputs] = useState({});
@@ -329,6 +331,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               id: f.id || `role-${idx}-${fi}-${Date.now()}`,
               role: f.role || f.pieceLabel || '',
               quality: f.fabricQuality || f.fabricName || f.quality || '',
+              orderColors: Array.isArray(f.orderColors) ? f.orderColors : [],
               colour: f.color || f.colorName || 'Self',
               process: f.process || '',
               isCustomQualityInput: false
@@ -337,6 +340,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               id: `role-${idx}-0-${Date.now()}`,
               role: '',
               quality: a.fabricQuality || '',
+              orderColors: [],
               colour: 'Self',
               process: '',
               isCustomQualityInput: false
@@ -349,8 +353,16 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [fabricModalTarget, setFabricModalTarget] = useState(null);
   const [openFabricColourDropdown, setOpenFabricColourDropdown] = useState(null);
   const [fabricColourSearch, setFabricColourSearch] = useState('');
+  const [openOrderColourDropdown, setOpenOrderColourDropdown] = useState(null);
   const [openBuyerDropdown, setOpenBuyerDropdown] = useState(null);
   const [buyerSearch, setBuyerSearch] = useState('');
+  const [mainArticles, setMainArticles] = useState(() => {
+    if (Array.isArray(editingOrder?.mainArticles)) return editingOrder.mainArticles;
+    if (editingOrder?.mainArticle) return [editingOrder.mainArticle];
+    return [];
+  });
+  const [isDirty, setIsDirty] = useState(false);
+  const [showBackConfirmModal, setShowBackConfirmModal] = useState(false);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -362,11 +374,49 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     const close = () => {
       setOpenColourSlotDropdown(null);
       setOpenFabricColourDropdown(null);
+      setOpenOrderColourDropdown(null);
       setOpenBuyerDropdown(null);
     };
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
   }, []);
+
+  // Mark form dirty when user edits order data, and warn on browser unload
+  const initialMountRef = React.useRef(true);
+  useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      return;
+    }
+    setIsDirty(true);
+  }, [orderInfo, buyers, configs, articleDetailsMap, mainArticles]);
+
+  useEffect(() => {
+    if (isDirty) {
+      markDirty('order-wizard');
+    } else {
+      clearDirty('order-wizard');
+    }
+    if (!isDirty) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isDirty]);
+
+  useEffect(() => () => clearDirty('order-wizard'), []);
+
+  const handleAttemptBack = () => {
+    if (isDirty) {
+      setShowBackConfirmModal(true);
+    } else if (onCancel) {
+      onCancel();
+    }
+  };
 
   const allArticlePool = useMemo(() => {
     const fromMaster = masterArticles.map(a => a.name).filter(Boolean);
@@ -823,9 +873,6 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     const articlesList = activeArticleNames.map((artName, idx) => {
       const mArt = masterArticles.find(a => a.name.toLowerCase() === artName.toLowerCase());
       const detail = articleDetailsMap[artName.trim().toLowerCase()];
-      const isMts = isMtsLengthArticle(mArt);
-      const rawLength = parseFloat(detail?.avgLengthIn) || 0;
-      const autoConsumption = rawLength > 0 ? Number((isMts ? rawLength : rawLength / 39.37).toFixed(2)) : '';
       const mappedFabrics = detail?.roles
         ? detail.roles.map(r => ({
           id: r.id,
@@ -833,10 +880,10 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
           pieceLabel: r.role || '',
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
+          orderColors: Array.isArray(r.orderColors) ? r.orderColors : [],
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
-          process: r.process || '',
-          ...(autoConsumption !== '' ? { consumption: autoConsumption } : {})
+          process: r.process || ''
         }))
         : [];
       return {
@@ -900,6 +947,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       status: finalStatus,
       stage: finalStage,
       hasProceededToNextStep: !isDraft,
+      mainArticles: mainArticles.length > 0 ? mainArticles : (activeArticleNames[0] ? [activeArticleNames[0]] : []),
+      mainArticle: mainArticles[0] || activeArticleNames[0] || '',
       totalGarments: grandTotalOrderPieces || 0,
       totalFabricGreige: 0,
       totalFabricDyed: 0,
@@ -916,6 +965,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     setStoredData('erp_sales_orders_v1', updated);
 
     if (onSaveOrder) {
+      clearAllDirty();
+      setIsDirty(false);
       onSaveOrder(payload, status);
     }
   };
@@ -942,7 +993,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     const key = (artName || '').trim().toLowerCase();
     return articleDetailsMap[key] || {
       avgLengthIn: '',
-      roles: [{ id: `role-${aIdx}-0-${key}`, role: '', quality: '', colour: 'Self', process: '', isCustomQualityInput: false }]
+      roles: [{ id: `role-${aIdx}-0-${key}`, role: '', quality: '', orderColors: [], colour: 'Self', process: '', isCustomQualityInput: false }]
     };
   };
 
@@ -951,7 +1002,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     setArticleDetailsMap(prev => {
       const cur = prev[key] || {
         avgLengthIn: '',
-        roles: [{ id: `role-${aIdx}-0-${key}`, role: '', quality: '', colour: 'Self', process: '', isCustomQualityInput: false }]
+        roles: [{ id: `role-${aIdx}-0-${key}`, role: '', quality: '', orderColors: [], colour: 'Self', process: '', isCustomQualityInput: false }]
       };
       const next = typeof updater === 'function' ? updater(cur) : { ...cur, ...updater };
       return { ...prev, [key]: next };
@@ -1060,7 +1111,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               type="button"
               className="btn btn-light btn-sm border rounded-circle d-flex align-items-center justify-content-center"
               style={{ width: '36px', height: '36px', borderColor: '#cbd5e1' }}
-              onClick={onCancel}
+              data-local-back-confirm="true"
+              onClick={handleAttemptBack}
               title="Back to Orders"
             >
               <i className="ti ti-arrow-left fs-16"></i>
@@ -1178,53 +1230,78 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                 return (
                   <div
                     key={b.id}
-                    className="d-flex flex-wrap align-items-center gap-2 px-2.5 py-2 rounded-3 bg-light border"
+                    className="d-flex flex-wrap align-items-center gap-2.5 px-3 py-2 rounded-3 bg-white border shadow-2xs w-100"
                     style={{ borderColor: '#e2e8f0' }}
                   >
-                    <span className="badge text-white fs-11 fw-bold" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
-                    {renderCustomerDropdown(b.id, b.name, `Buyer ${bIdx + 1}`, '145px', `top_${b.id}`)}
-                    <span className="text-secondary fs-11 fw-semibold">Colours ({displayLabel}):</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      placeholder="0"
-                      className="form-control form-control-sm text-center fw-bold bg-white fs-12"
-                      style={{ width: '56px', height: '30px', borderColor: '#cbd5e1', color: '#2e37a4' }}
-                      value={colourCountInputs[b.id] !== undefined ? colourCountInputs[b.id] : (b.colours.length > 0 ? b.colours.length : '')}
-                      onChange={(e) => handleBuyerColourCountChange(b.id, e.target.value)}
-                      onBlur={() => handleBuyerColourCountBlur(b.id, b.colours.length)}
-                    />
+                    {/* Buyer Section */}
+                    <div className="d-flex align-items-center gap-2 pe-2.5 border-end" style={{ borderColor: '#e2e8f0' }}>
+                      <span className="badge text-white fs-11 fw-bold px-2 py-1" style={{ backgroundColor: '#2e37a4' }}>B{bIdx + 1}</span>
+                      {renderCustomerDropdown(b.id, b.name, `Buyer ${bIdx + 1}`, '165px', `top_${b.id}`)}
+                    </div>
 
-                    {b.colours.map((col, sIdx) => {
-                      const slotKey = `${b.id}:${sIdx}`;
-                      const isOpen = openColourSlotDropdown === slotKey;
-                      return (
-                        <div key={slotKey} className="position-relative">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setColourSlotSearch('');
-                              setOpenColourSlotDropdown(isOpen ? null : slotKey);
-                            }}
-                            className="btn btn-sm bg-white border d-inline-flex align-items-center gap-1.5 fs-12 fw-bold"
-                            style={{ height: '30px', borderColor: '#cbd5e1', borderRadius: '8px' }}
-                          >
-                            {col && (
-                              <span
-                                className="rounded-circle d-inline-block"
-                                style={{
-                                  width: '10px',
-                                  height: '10px',
-                                  backgroundColor: getColourDot(col, masterColors),
-                                  border: '1px solid #cbd5e1'
-                                }}
-                              />
-                            )}
-                            <span className={col ? 'text-dark' : 'text-muted'}>{col || 'Select Colour'}</span>
-                            <i className="ti ti-chevron-down fs-11 text-muted"></i>
-                          </button>
+                    {/* Theme-highlighted Colours Section */}
+                    <div
+                      className="d-flex flex-wrap align-items-center gap-2 px-2.5 py-1.5 rounded-3 border flex-grow-1"
+                      style={{ backgroundColor: '#eef2ff', borderColor: '#c7d2fe' }}
+                    >
+                      <span className="fs-11 fw-bold d-inline-flex align-items-center gap-1" style={{ color: '#2e37a4' }}>
+                        <i className="ti ti-palette fs-13"></i>
+                        Colours ({displayLabel}):
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        placeholder="0"
+                        className="form-control form-control-sm text-center fw-bold bg-white fs-12"
+                        style={{ width: '54px', height: '30px', borderColor: '#a5b4fc', color: '#2e37a4' }}
+                        value={colourCountInputs[b.id] !== undefined ? colourCountInputs[b.id] : (b.colours.length > 0 ? b.colours.length : '')}
+                        onChange={(e) => handleBuyerColourCountChange(b.id, e.target.value)}
+                        onBlur={() => handleBuyerColourCountBlur(b.id, b.colours.length)}
+                      />
+
+                      {b.colours.map((col, sIdx) => {
+                        const slotKey = `${b.id}:${sIdx}`;
+                        const isOpen = openColourSlotDropdown === slotKey;
+                        return (
+                          <div key={slotKey} className="position-relative">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setColourSlotSearch('');
+                                setOpenColourSlotDropdown(isOpen ? null : slotKey);
+                              }}
+                              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fs-12 fw-bold"
+                              style={col ? {
+                                height: '30px',
+                                backgroundColor: '#ffffff',
+                                borderColor: '#2e37a4',
+                                borderWidth: '1.5px',
+                                color: '#2e37a4',
+                                borderRadius: '8px',
+                                boxShadow: '0 1px 2px rgba(46, 55, 164, 0.12)'
+                              } : {
+                                height: '30px',
+                                backgroundColor: '#ffffff',
+                                borderColor: '#c7d2fe',
+                                borderRadius: '8px'
+                              }}
+                            >
+                              {col && (
+                                <span
+                                  className="rounded-circle d-inline-block"
+                                  style={{
+                                    width: '10px',
+                                    height: '10px',
+                                    backgroundColor: getColourDot(col, masterColors),
+                                    border: '1px solid #cbd5e1'
+                                  }}
+                                />
+                              )}
+                              <span className={col ? '' : 'text-muted'}>{col || 'Select Colour'}</span>
+                              <i className="ti ti-chevron-down fs-11" style={{ color: col ? '#2e37a4' : '#64748b' }}></i>
+                            </button>
 
                           {isOpen && (
                             <div
@@ -1310,6 +1387,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 );
               })}
@@ -1777,9 +1855,12 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                 return (
                   <div key={col} className="col-12 col-lg-6">
                     <div className="rounded-3 border bg-light p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
-                      <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                      <div className="d-flex align-items-center justify-content-between gap-2 mb-2.5">
                         <div className="d-flex align-items-center gap-2">
-                          <span className="rounded-circle d-inline-block" style={{ width: '10px', height: '10px', backgroundColor: dotColor }} />
+                          <span
+                            className="rounded-circle d-inline-block flex-shrink-0"
+                            style={{ width: '14px', height: '14px', backgroundColor: dotColor, border: '1px solid #cbd5e1' }}
+                          />
                           <span className="fw-bold text-dark fs-14">{col}</span>
                           <span className="text-muted fs-11">
                             ({grp.buyerBreakdowns.length} {grp.buyerBreakdowns.length === 1 ? 'buyer' : 'buyers'})
@@ -1799,23 +1880,42 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                         <table className="table table-sm mb-0 fs-12">
                           <thead className="table-light">
                             <tr>
+                              <th style={{ width: '34px' }} className="text-center" title="Select Main Article for Summary">Main</th>
                               <th>Article</th>
                               {orderedSizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
                               <th className="text-end">Total</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {grp.articlesOrder.map(art => (
-                              <tr key={art}>
-                                <td className="fw-bold">{art}</td>
-                                {orderedSizes.map(sz => (
-                                  <td key={sz} className="text-center">
-                                    {grp.combinedRows[art]?.cells[sz] === undefined ? '—' : grp.combinedRows[art]?.cells[sz]}
+                            {grp.articlesOrder.map(art => {
+                              const isMain = mainArticles.includes(art);
+                              return (
+                                <tr key={art} style={isMain ? { backgroundColor: '#eef2ff' } : undefined}>
+                                  <td className="text-center align-middle">
+                                    <input
+                                      type="checkbox"
+                                      className="form-check-input m-0"
+                                      checked={isMain}
+                                      style={isMain ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : { borderColor: '#94a3b8' }}
+                                      title="Select as Main Article for Summary Totals (multiple allowed)"
+                                      onChange={() => setMainArticles(prev => prev.includes(art) ? prev.filter(a => a !== art) : [...prev, art])}
+                                    />
                                   </td>
-                                ))}
-                                <td className="text-end fw-bold text-primary">{grp.combinedRows[art]?.total || 0}</td>
-                              </tr>
-                            ))}
+                                  <td className="fw-bold">
+                                    {art}
+                                    {isMain && (
+                                      <span className="badge ms-1.5 fs-10 fw-bold text-white" style={{ backgroundColor: '#2e37a4' }}>Main</span>
+                                    )}
+                                  </td>
+                                  {orderedSizes.map(sz => (
+                                    <td key={sz} className="text-center">
+                                      {grp.combinedRows[art]?.cells[sz] === undefined ? '—' : grp.combinedRows[art]?.cells[sz]}
+                                    </td>
+                                  ))}
+                                  <td className="text-end fw-bold text-primary">{grp.combinedRows[art]?.total || 0}</td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1985,7 +2085,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       updateArticleDetail(artName, aIdx, cur => ({
                                         ...cur,
                                         roles: cur.roles.length <= 1
-                                          ? [{ id: `role-${aIdx}-0-${Date.now()}`, role: '', quality: '', colour: 'Self', process: '', isCustomQualityInput: false }]
+                                          ? [{ id: `role-${aIdx}-0-${Date.now()}`, role: '', quality: '', orderColors: [], colour: 'Self', process: '', isCustomQualityInput: false }]
                                           : cur.roles.filter((_, ri) => ri !== rIdx)
                                       }));
                                     }}
@@ -1997,11 +2097,11 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                 <div className="row g-2 mb-2">
                                   <div className="col-5">
                                     <label className="form-label fs-10 fw-bold text-secondary mb-1">role</label>
-                                    <input
-                                      type="text"
+                                    <SpellCheckInput
                                       className="form-control form-control-sm fs-12 bg-white"
                                       placeholder="manual entry"
                                       value={roleObj.role}
+                                      extraWords={allColourPool}
                                       onChange={(e) => {
                                         const val = e.target.value;
                                         updateArticleDetail(artName, aIdx, cur => ({
@@ -2041,6 +2141,90 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         return <option key={f.id || fIdx} value={qName}>{qName}</option>;
                                       })}
                                     </select>
+                                  </div>
+                                </div>
+
+                                <div className="row g-2 mb-2">
+                                  <div className="col-12 position-relative">
+                                    <label className="form-label fs-10 fw-bold text-dark mb-1">
+                                      order / article colour (multi-select)
+                                    </label>
+                                    <button
+                                      type="button"
+                                      className="form-select form-select-sm fs-12 bg-white text-start d-flex align-items-center flex-wrap gap-1"
+                                      style={{ borderColor: (roleObj.orderColors && roleObj.orderColors.length > 0) ? '#2e37a4' : '#cbd5e1', minHeight: '31px' }}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOpenOrderColourDropdown(prev => prev === fqKey ? null : fqKey);
+                                      }}
+                                    >
+                                      {Array.isArray(roleObj.orderColors) && roleObj.orderColors.length > 0 ? (
+                                        roleObj.orderColors.map(oc => (
+                                          <span
+                                            key={oc}
+                                            className="badge d-inline-flex align-items-center gap-1 fs-10 fw-bold"
+                                            style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1px solid #c7d2fe' }}
+                                          >
+                                            <span
+                                              className="rounded-circle d-inline-block"
+                                              style={{ width: '7px', height: '7px', backgroundColor: getColourDot(oc, masterColors) }}
+                                            />
+                                            {oc}
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span className="text-muted">Select order colour(s)...</span>
+                                      )}
+                                    </button>
+                                    {openOrderColourDropdown === fqKey && (
+                                      <div
+                                        className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
+                                        style={{ zIndex: 1056, minWidth: '220px', borderColor: '#cbd5e1' }}
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <div className="fs-10 fw-bold text-secondary mb-1.5 px-1">Order Colours Placed</div>
+                                        {allOrderColors.length === 0 ? (
+                                          <div className="text-muted fs-11 text-center py-2">No order colours selected above</div>
+                                        ) : (
+                                          <div className="d-flex flex-column gap-1" style={{ maxHeight: '160px', overflowY: 'auto' }}>
+                                            {allOrderColors.map(oc => {
+                                              const currentList = Array.isArray(roleObj.orderColors) ? roleObj.orderColors : [];
+                                              const isChecked = currentList.includes(oc);
+                                              return (
+                                                <button
+                                                  key={oc}
+                                                  type="button"
+                                                  className={`btn btn-sm w-100 text-start justify-content-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-2 text-dark ${isChecked ? 'fw-bold' : 'btn-light border-0'}`}
+                                                  style={isChecked ? { backgroundColor: '#eef2ff', color: '#0f172a' } : { color: '#0f172a' }}
+                                                  onClick={() => {
+                                                    const nextList = isChecked
+                                                      ? currentList.filter(c => c !== oc)
+                                                      : [...currentList, oc];
+                                                    updateArticleDetail(artName, aIdx, cur => ({
+                                                      ...cur,
+                                                      roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, orderColors: nextList } : r)
+                                                    }));
+                                                  }}
+                                                >
+                                                  <input
+                                                    type="checkbox"
+                                                    className="form-check-input m-0"
+                                                    checked={isChecked}
+                                                    readOnly
+                                                    style={isChecked ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : undefined}
+                                                  />
+                                                  <span
+                                                    className="rounded-circle flex-shrink-0 border"
+                                                    style={{ width: '9px', height: '9px', backgroundColor: getColourDot(oc, masterColors) }}
+                                                  />
+                                                  <span className="text-truncate">{oc}</span>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
 
@@ -2184,7 +2368,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                           onClick={() => {
                             updateArticleDetail(artName, aIdx, cur => ({
                               ...cur,
-                              roles: [...cur.roles, { id: `role-${aIdx}-${cur.roles.length}-${Date.now()}`, role: '', quality: '', colour: 'Self', process: '', isCustomQualityInput: false }]
+                              roles: [...cur.roles, { id: `role-${aIdx}-${cur.roles.length}-${Date.now()}`, role: '', quality: '', orderColors: [], colour: 'Self', process: '', isCustomQualityInput: false }]
                             }));
                           }}
                         >
@@ -2221,7 +2405,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
             <button
               type="button"
               className="btn btn-outline-secondary rounded-3 px-3 py-2 fw-medium"
-              onClick={onCancel}
+              data-local-back-confirm="true"
+              onClick={handleAttemptBack}
             >
               Cancel
             </button>
@@ -2357,6 +2542,49 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
           }}
           onCloseInline={() => setNewCustomerModal({ open: false, buyerId: null })}
         />
+      )}
+
+      {showBackConfirmModal && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 2100 }}
+        >
+          <div className="bg-white rounded-4 shadow-lg border p-4" style={{ maxWidth: '400px', width: '92%', borderColor: '#e2e8f0' }}>
+            <div className="d-flex align-items-center gap-2.5 mb-2">
+              <div
+                className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                style={{ width: '38px', height: '38px', backgroundColor: '#fef3c7', color: '#d97706' }}
+              >
+                <i className="ti ti-alert-triangle fs-20"></i>
+              </div>
+              <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
+            </div>
+            <p className="text-muted fs-13 mb-4">
+              You have unsaved changes on this page. Going back without saving will discard your entered data.
+            </p>
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-light border px-3 fw-semibold fs-13"
+                onClick={() => setShowBackConfirmModal(false)}
+              >
+                No
+              </button>
+              <button
+                type="button"
+                className="btn text-white px-3 fw-semibold fs-13"
+                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                onClick={() => {
+                  setShowBackConfirmModal(false);
+                  clearAllDirty();
+                  if (onCancel) onCancel();
+                }}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toastMsg && (

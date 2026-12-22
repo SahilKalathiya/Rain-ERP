@@ -6,7 +6,9 @@ import {
   initialAccessoryMasters,
   getStoredAccessoriesMaster,
   getStoredAccessoryCategories,
-  saveCustomAccessoryCategory
+  saveCustomAccessoryCategory,
+  getStoredThreadSizes,
+  getStoredThreadBrandColors
 } from '../../data/salesOrderData';
 import { initialVendors, initialPurchaseOrders, initialFabrics as procurementFabrics } from '../../data/procurementData';
 import {
@@ -15,6 +17,8 @@ import {
   ThreadPOModal
 } from './AccessoryPOModals';
 import AccessoriesMasterView from '../Masters/AccessoriesMasterView';
+import SpellCheckInput from '../common/SpellCheckInput';
+import { markDirty, clearDirty, clearAllDirty } from '../../utils/unsavedChanges';
 import {
   createEmptyChecklist,
   isChecklistComplete,
@@ -219,6 +223,7 @@ export default function OrderDetailView({
           id: f.id || `role-${idx}-${fi}-${Date.now()}`,
           role: f.role || f.pieceLabel || '',
           quality: f.fabricQuality || f.fabricName || f.quality || '',
+          orderColors: Array.isArray(f.orderColors) ? f.orderColors : undefined,
           colour: f.color || f.colorName || 'Self',
           process: f.process || '',
           isCustomQualityInput: false
@@ -227,6 +232,7 @@ export default function OrderDetailView({
           id: `role-${idx}-0-${Date.now()}`,
           role: '',
           quality: a.fabricQuality || '',
+          orderColors: [],
           colour: 'Self',
           process: '',
           isCustomQualityInput: false
@@ -525,7 +531,12 @@ export default function OrderDetailView({
         });
       if (allBtnCols.size > 0) return Array.from(allBtnCols);
     }
-    return [];
+    // Fallback to Color Master
+    const masterCols = getStoredColorsMaster() || [];
+    return masterCols
+      .filter(c => c && c.name && c.active !== false)
+      .map(c => c.name.trim())
+      .filter(Boolean);
   };
 
   // Helper to dynamically resolve available sizes from item and Accessories Master
@@ -715,6 +726,72 @@ export default function OrderDetailView({
     });
   }, [masterAccessories, customAccessoryCategories]);
 
+  const getAccessoryMasterMaxShrinkage = (item) => {
+    if (!item) return null;
+    const directRaw = item.maxShrinkage ?? item.defaultShrinkage;
+    if (directRaw !== undefined && directRaw !== null && directRaw !== '') {
+      const val = parseFloat(directRaw);
+      if (!isNaN(val) && val >= 0) return val;
+    }
+    const targetName = (item.varietyName || item.name || '').toLowerCase().trim();
+    const targetCat = (item.category || '').toLowerCase().trim();
+    const extractShrink = (m) => {
+      if (!m) return null;
+      const raw = m.defaultShrinkage ?? m.maxShrinkage ?? m.shrinkage ?? m.shrinkagePct;
+      if (raw !== undefined && raw !== null && raw !== '') {
+        const val = parseFloat(raw);
+        if (!isNaN(val) && val >= 0) return val;
+      }
+      return null;
+    };
+    if (targetName) {
+      const exact = (masterAccessories || []).find(m => (m.name || '').toLowerCase().trim() === targetName);
+      const exactVal = extractShrink(exact);
+      if (exactVal !== null) return exactVal;
+      const partial = (masterAccessories || []).find(m => {
+        const mName = (m.name || '').toLowerCase().trim();
+        return mName && (targetName.startsWith(mName) || targetName.includes(mName) || mName.includes(targetName));
+      });
+      const partialVal = extractShrink(partial);
+      if (partialVal !== null) return partialVal;
+    }
+    if (targetCat) {
+      const catMatch = (masterAccessories || []).find(m => matchesCategory(m.category, targetCat) && extractShrink(m) !== null);
+      const catVal = extractShrink(catMatch);
+      if (catVal !== null) return catVal;
+    }
+    return null;
+  };
+
+  const hasAccessoryValues = (acc) => {
+    if (!acc || typeof acc !== 'object') return false;
+    const hasField = (obj) => {
+      if (!obj) return false;
+      const req = String(obj.reqPerPc ?? obj.reqPerPiece ?? '').trim();
+      const extra = String(obj.extraPerPack ?? '').trim();
+      return Boolean(
+        (req && req !== '0') ||
+        (extra && extra !== '0') ||
+        String(obj.placement || '').trim() ||
+        String(obj.accessoryColor || '').trim() ||
+        String(obj.size || '').trim() ||
+        String(obj.brandName || '').trim() ||
+        String(obj.quality || '').trim() ||
+        String(obj.threadNo || '').trim() ||
+        String(obj.dyedRate || '').trim() ||
+        String(obj.shrinkPct || '').trim() ||
+        String(obj.lines || '').trim()
+      );
+    };
+    if (hasField(acc)) return true;
+    if (acc.articleRows && typeof acc.articleRows === 'object') {
+      return Object.values(acc.articleRows).some(
+        rows => Array.isArray(rows) && rows.some(r => hasField(r))
+      );
+    }
+    return false;
+  };
+
   const [addedAccessories, setAddedAccessories] = useState(() => {
     if (Array.isArray(order?.accessories) && order.accessories.length > 0) {
       const flattened = [];
@@ -773,6 +850,7 @@ export default function OrderDetailView({
         }
       });
       return flattened.map(item => {
+        let nextItem = item;
         if (item.articleRows && typeof item.articleRows === 'object') {
           const cleanRows = {};
           Object.entries(item.articleRows).forEach(([art, rList]) => {
@@ -788,10 +866,13 @@ export default function OrderDetailView({
               });
             }
           });
-          return { ...item, articleRows: cleanRows };
+          nextItem = { ...item, articleRows: cleanRows };
         }
-        return item;
-      });
+        return {
+          ...nextItem,
+          isSaved: nextItem.isSaved === true || (nextItem.isSaved !== false && hasAccessoryValues(nextItem))
+        };
+      }).filter(item => item.isSaved === true || hasAccessoryValues(item));
     }
     return [];
   });
@@ -841,9 +922,28 @@ export default function OrderDetailView({
 
   const [accessorySearchQuery, setAccessorySearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
-  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState(() => {
+    const cats = [];
+    (addedAccessories || []).forEach(a => {
+      if (!a?.isSaved) return;
+      const c = a?.category;
+      if (!c) return;
+      const matched = ACCESSORY_CATEGORIES.find(cat => matchesCategory(c, cat.id));
+      const catId = matched ? matched.id : c;
+      if (catId && !cats.includes(catId)) cats.push(catId);
+    });
+    return cats;
+  });
   const [selectedBomArticle, setSelectedBomArticle] = useState('');
-  const [editingAccessoryIds, setEditingAccessoryIds] = useState({});
+  const [editingAccessoryIds, setEditingAccessoryIds] = useState(() => {
+    const initial = {};
+    (addedAccessories || []).forEach(item => {
+      if (item?.id && !item.isSaved) {
+        initial[item.id] = true;
+      }
+    });
+    return initial;
+  });
 
   const formatDateWithTime = (dateStr) => {
     if (!dateStr) return '13 Oct 2026, 10:25 am';
@@ -934,7 +1034,29 @@ export default function OrderDetailView({
   }, [order]);
 
   const [popoverState, setPopoverState] = useState(null);
+  const popoverTimerRef = React.useRef(null);
   const [cardSelectedArticles, setCardSelectedArticles] = useState({});
+  const [hasDetailUnsavedChanges, setHasDetailUnsavedChanges] = useState(false);
+  const [showDetailBackConfirm, setShowDetailBackConfirm] = useState(false);
+  const detailInitialMountRef = React.useRef(true);
+
+  useEffect(() => {
+    if (hasDetailUnsavedChanges) {
+      markDirty('order-detail');
+    } else {
+      clearDirty('order-detail');
+    }
+  }, [hasDetailUnsavedChanges]);
+
+  useEffect(() => () => clearDirty('order-detail'), []);
+
+  const handleAttemptDetailBack = () => {
+    if (hasDetailUnsavedChanges) {
+      setShowDetailBackConfirm(true);
+    } else if (onBack) {
+      onBack();
+    }
+  };
 
   const getCardSelectedArticles = (item) => {
     let raw = [];
@@ -1302,6 +1424,7 @@ export default function OrderDetailView({
       orderArticles.forEach(art => {
         const colorOpts = getArticleColorOptions(art.name);
         const defaultBuffer = getAccessoryMasterBuffer({ category: catId, varietyName: resolvedVarName, ...varObj }, art.name);
+        const masterShrink = getAccessoryMasterMaxShrinkage({ category: catId, varietyName: resolvedVarName, ...varObj });
         initialArticleRows[art.name] = colorOpts.map((co, cIdx) => ({
           id: `row_${art.name}_${cIdx}`,
           articleColor: co.display,
@@ -1316,6 +1439,7 @@ export default function OrderDetailView({
           bufferPct: '',
           dyedRate: '',
           shrinkPct: '',
+          shrinkagePct: masterShrink !== null ? String(masterShrink) : '',
           lines: ''
         }));
       });
@@ -1340,7 +1464,8 @@ export default function OrderDetailView({
         reqPerPc: '',
         extraPerPack: '',
         bufferPct: '',
-        total: '0.0'
+        total: '0.0',
+        isSaved: false
       });
 
       newEditingIds[itemId] = true;
@@ -1405,12 +1530,18 @@ export default function OrderDetailView({
   };
 
   const handleSaveItem = (item) => {
+    setHasDetailUnsavedChanges(false);
     const currentScroll = typeof window !== 'undefined' ? window.scrollY : 0;
     setEditingAccessoryIds(prev => ({ ...prev, [item.id]: false }));
 
+    const nextAccessories = addedAccessories.map(a =>
+      a.id === item.id ? { ...a, isSaved: true } : a
+    );
+    setAddedAccessories(nextAccessories);
+
     const updatedOrder = {
       ...order,
-      accessories: addedAccessories
+      accessories: nextAccessories
     };
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
@@ -1437,6 +1568,7 @@ export default function OrderDetailView({
   };
 
   const handleSaveFullOrder = (status) => {
+    setHasDetailUnsavedChanges(false);
     const isDraft = status === 'Draft';
     const isAdvanced = ['In Production', 'Completed'].includes(order?.status);
     const newStatus = isDraft ? 'Draft' : (isAdvanced ? order.status : 'Confirmed');
@@ -1478,6 +1610,7 @@ export default function OrderDetailView({
           pieceLabel: r.role || '',
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
+          orderColors: Array.isArray(r.orderColors) ? r.orderColors : undefined,
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
           process: r.process || ''
@@ -1583,11 +1716,11 @@ export default function OrderDetailView({
   const renderCategoryCardTable = (cat, item, selectedArticles, isEditing = true) => {
     const inputStyle = {
       border: isEditing ? '1.5px solid #cbd5e1' : '1px solid #e2e8f0',
-      borderRadius: '7px',
-      height: '36px',
-      minHeight: '36px',
-      padding: '5px 10px',
-      fontSize: '12.5px',
+      borderRadius: '6px',
+      height: '34px',
+      minHeight: '34px',
+      padding: '4px 8px',
+      fontSize: '12px',
       lineHeight: '1.4',
       backgroundColor: isEditing ? '#ffffff' : '#f8fafc',
       color: '#0f172a',
@@ -1598,11 +1731,11 @@ export default function OrderDetailView({
     };
     const selectStyle = {
       border: isEditing ? '1.5px solid #cbd5e1' : '1px solid #e2e8f0',
-      borderRadius: '7px',
-      height: '36px',
-      minHeight: '36px',
-      padding: '5px 28px 5px 10px',
-      fontSize: '12.5px',
+      borderRadius: '6px',
+      height: '34px',
+      minHeight: '34px',
+      padding: '4px 26px 4px 8px',
+      fontSize: '12px',
       lineHeight: '1.4',
       backgroundColor: isEditing ? '#ffffff' : '#f8fafc',
       color: '#0f172a',
@@ -1627,29 +1760,134 @@ export default function OrderDetailView({
 
     const unitLabel = item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'MTR' : 'PCS');
     const isButtonCategory = matchesCategory('Buttons', item.category) || matchesCategory('Button', item.category);
+    const isTasselCategory = matchesCategory('Tassels', item.category) || matchesCategory('Tassel', item.category);
+    const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
+    const hasShrinkage = masterMaxShrink !== null;
+
+    const masterThreads = isTasselCategory ? (masterAccessories || []).filter(m => matchesCategory('Thread', m.category)) : [];
+    const storedThreadColors = isTasselCategory ? (getStoredThreadBrandColors() || []).filter(t => t && t.active !== false) : [];
+    const storedThreadSizes = isTasselCategory ? (getStoredThreadSizes() || []).filter(t => t && t.active !== false) : [];
+    const threadMasterBrands = isTasselCategory
+      ? getStoredData('raindrop_thread_brands_v1', [
+          {
+            id: 'TB-001',
+            brandName: 'Sapphire',
+            rates: [
+              { boxSizeId: 'TBS-001', totalMts: 6000, rate: '' },
+              { boxSizeId: 'TBS-004', totalMts: 8000, rate: '' },
+              { boxSizeId: 'TBS-002', totalMts: 5000, rate: '' }
+            ]
+          }
+        ])
+      : [];
+    const threadMasterQualities = isTasselCategory
+      ? getStoredData('raindrop_thread_qualities_v1', [
+          { id: 'TQ-001', name: '2 Ply Poly' },
+          { id: 'TQ-002', name: '3 Ply Poly' },
+          { id: 'TQ-003', name: '2 Ply Pure Cotton' },
+          { id: 'TQ-004', name: '3 Ply Pure Cotton' },
+          { id: 'TQ-005', name: 'Embroidery Viscose' },
+          { id: 'TQ-006', name: 'Embroidery Poly' }
+        ])
+      : [];
+    const threadMasterBoxSizes = isTasselCategory
+      ? getStoredData('raindrop_thread_box_sizes_v1', [
+          { id: 'TBS-001', sizeName: '1' },
+          { id: 'TBS-002', sizeName: '2' },
+          { id: 'TBS-003', sizeName: '3' },
+          { id: 'TBS-004', sizeName: '4' }
+        ])
+      : [];
+
+    const threadBrandOptions = isTasselCategory
+      ? Array.from(new Set([
+          ...threadMasterBrands.map(b => b.brandName || b.name),
+          ...storedThreadColors.map(t => t.brandName),
+          ...storedThreadSizes.map(t => t.brandName),
+          ...masterThreads.map(m => m.brandName || m.brand || m.name)
+        ].map(s => String(s || '').trim()).filter(Boolean)))
+      : [];
+
+    const getThreadQualityOptions = (brandName) => {
+      if (!isTasselCategory) return [];
+      const bClean = String(brandName || '').trim().toLowerCase();
+      const matchedBrand = bClean
+        ? threadMasterBrands.find(b => String(b.brandName || b.name || '').trim().toLowerCase() === bClean)
+        : null;
+      const brandQualities = matchedBrand && Array.isArray(matchedBrand.rates)
+        ? matchedBrand.rates
+            .map(r => r.qualityName || threadMasterQualities.find(q => q.id === r.qualityId)?.name)
+            .filter(Boolean)
+        : [];
+      return Array.from(new Set([
+        ...(brandQualities.length > 0 ? brandQualities : []),
+        ...threadMasterQualities.map(q => q.name),
+        ...masterThreads.map(m => m.quality || m.threadSize || m.name),
+        ...storedThreadSizes.map(t => t.packagingType)
+      ].map(s => String(s || '').trim()).filter(Boolean)));
+    };
+
+    const getThreadNoOptions = (brandName) => {
+      if (!isTasselCategory) return [];
+      const bClean = String(brandName || '').trim().toLowerCase();
+      const matchedBrand = bClean
+        ? threadMasterBrands.find(b => String(b.brandName || b.name || '').trim().toLowerCase() === bClean)
+        : null;
+      const brandBoxSizes = matchedBrand && Array.isArray(matchedBrand.rates)
+        ? matchedBrand.rates
+            .map(r => threadMasterBoxSizes.find(bs => bs.id === r.boxSizeId)?.sizeName)
+            .filter(Boolean)
+        : [];
+      const matchingColors = bClean
+        ? storedThreadColors.filter(t => String(t.brandName || '').trim().toLowerCase() === bClean)
+        : storedThreadColors;
+      const sourceColors = matchingColors.length > 0 ? matchingColors : storedThreadColors;
+      return Array.from(new Set([
+        ...sourceColors.map(t => t.colorNumber),
+        ...(brandBoxSizes.length > 0 ? brandBoxSizes : threadMasterBoxSizes.map(bs => bs.sizeName)),
+        ...masterThreads.map(m => m.threadNumber || m.colorNumber || m.threadNo)
+      ].map(s => String(s || '').trim()).filter(Boolean)));
+    };
 
     return (
       <div className="table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        <table className="table table-borderless align-middle mb-0" style={{ fontSize: '13px' }}>
+        <style>{`
+          .acc-card-table tbody tr.acc-article-divider > td {
+            border-bottom: 2.5px solid #334155 !important;
+          }
+          .acc-card-table tbody tr:not(.acc-article-divider) > td {
+            border-bottom: 1px solid #f1f5f9 !important;
+          }
+        `}</style>
+        <table className="table table-borderless align-middle mb-0 acc-card-table" style={{ fontSize: '11.5px', borderCollapse: 'collapse' }}>
           <thead>
-            <tr className="text-muted text-uppercase" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.04em', borderBottom: '1.5px solid #e2e8f0', whiteSpace: 'nowrap' }}>
-              <th style={{ padding: '8px 10px' }}>Article</th>
-              <th style={{ padding: '8px 10px' }}>Article Colour</th>
-              <th style={{ padding: '8px 10px', textAlign: 'center' }}>Garment Pcs</th>
-              <th style={{ padding: '8px 10px', textAlign: 'center' }}>Req / Pc</th>
+            <tr className="text-muted text-uppercase" style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.03em', borderBottom: '1.5px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+              <th style={{ padding: '6px 5px' }}>Article</th>
+              <th style={{ padding: '6px 5px' }}>Art. Colour</th>
+              <th style={{ padding: '6px 5px', textAlign: 'center' }}>Pcs</th>
+              <th style={{ padding: '6px 5px', textAlign: 'center' }}>Req/Pc</th>
               {isButtonCategory && (
-                <th style={{ padding: '8px 10px', textAlign: 'center' }}>Extra Pc / Pack</th>
+                <th style={{ padding: '6px 5px', textAlign: 'center' }}>Extra/Pack</th>
               )}
-              <th style={{ padding: '8px 10px' }}>Placement</th>
-              <th style={{ padding: '8px 10px' }}>Accessory Colour</th>
-              <th style={{ padding: '8px 10px' }}>Size</th>
-              <th style={{ padding: '8px 10px' }}>Source</th>
-              <th style={{ padding: '8px 10px', textAlign: 'center' }}>Buffer %</th>
-              <th style={{ padding: '8px 10px', textAlign: 'center' }}>Total Req Qty</th>
+              {isTasselCategory && (
+                <>
+                  <th style={{ padding: '6px 5px' }}>Brand Name</th>
+                  <th style={{ padding: '6px 5px' }}>Quality</th>
+                  <th style={{ padding: '6px 5px' }}>Thread No.</th>
+                </>
+              )}
+              <th style={{ padding: '6px 5px' }}>Placement</th>
+              <th style={{ padding: '6px 5px' }}>Acc. Colour</th>
+              <th style={{ padding: '6px 5px' }}>Size</th>
+              <th style={{ padding: '6px 5px' }}>Source</th>
+              {hasShrinkage && (
+                <th style={{ padding: '6px 5px', textAlign: 'center' }}>Shrink %</th>
+              )}
+              <th style={{ padding: '6px 5px', textAlign: 'center' }}>Total Req</th>
             </tr>
           </thead>
           <tbody>
-            {articlesToRender.map((currentArticle) => {
+            {articlesToRender.map((currentArticle, artIdx) => {
               const rows = getCardArticleRows(item, currentArticle);
               const colorOptions = getArticleColorOptions(currentArticle);
               const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(currentArticle || '');
@@ -1664,24 +1902,25 @@ export default function OrderDetailView({
                 const packInput = row.extraPerPack !== undefined && row.extraPerPack !== null ? String(row.extraPerPack).trim() : '';
                 const packNum = parseFloat(packInput);
                 const packVal = (!isNaN(packNum) && packNum >= 0) ? packNum : 0;
-                const defaultBuf = getAccessoryMasterBuffer(item, currentArticle);
-                const bufVal = (row.bufferPct !== undefined && row.bufferPct !== null && row.bufferPct !== '')
-                  ? (parseFloat(row.bufferPct) || 0)
-                  : 0;
+                const shrinkVal = hasShrinkage ? (parseFloat(row.shrinkagePct) || 0) : 0;
                 const artPcs = parseFloat(row.totalQty) || (isAllColours ? totalAllQty : 0);
                 const reqQty = artPcs * reqVal;
                 const packQty = artPcs * packVal;
                 const baseCalc = reqQty + packQty;
-                const bufQty = (baseCalc * bufVal) / 100;
-                const liveTotalNum = baseCalc + bufQty;
+                const shrinkQty = (baseCalc * shrinkVal) / 100;
+                const liveTotalNum = baseCalc + shrinkQty;
                 const liveTotal = liveTotalNum % 1 === 0 ? liveTotalNum.toFixed(0) : liveTotalNum.toFixed(1);
                 const isJobWork = /job/i.test(row.source || '');
+                const isArticleEndDivider = rIdx === rows.length - 1;
 
                 return (
-                  <tr key={`${currentArticle}_${row.id || rIdx}`} style={{ borderBottom: '1px solid #f8fafc' }}>
+                  <tr
+                    key={`${currentArticle}_${row.id || rIdx}`}
+                    className={isArticleEndDivider ? 'acc-article-divider' : ''}
+                  >
                     {/* 1. Article */}
-                    <td style={{ minWidth: '110px', verticalAlign: 'middle', padding: '6px 8px' }}>
-                      <div className="d-flex align-items-center gap-1.5 fw-semibold text-dark" style={{ fontSize: '13px', whiteSpace: 'nowrap' }}>
+                    <td style={{ minWidth: '82px', verticalAlign: 'middle', padding: '4px 5px' }}>
+                      <div className="d-flex align-items-center gap-1 fw-semibold text-dark" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
                         <span>{isBottom ? '👖' : '👘'}</span>
                         <span>{currentArticle}</span>
                         {isAllColours && (
@@ -1705,7 +1944,7 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 2. Article Colour */}
-                    <td style={{ minWidth: '150px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '128px', padding: '4px 5px' }}>
                       {isEditing ? (
                         <select
                           className="form-select form-select-sm"
@@ -1726,14 +1965,14 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 3. Garment Pcs */}
-                    <td style={{ textAlign: 'center', minWidth: '95px', padding: '6px 8px' }}>
-                      <span className="badge fw-semibold" style={{ backgroundColor: '#e0f2fe', color: '#0284c7', fontSize: '12px', padding: '6px 12px', borderRadius: '6px' }}>
+                    <td style={{ textAlign: 'center', minWidth: '64px', padding: '4px 5px' }}>
+                      <span className="badge fw-semibold" style={{ backgroundColor: '#e0f2fe', color: '#0284c7', fontSize: '11px', padding: '4px 7px', borderRadius: '5px' }}>
                         {isAllColours ? (row.totalQty && row.totalQty !== '—' ? row.totalQty : totalAllQty) : (row.totalQty || 0)} pcs
                       </span>
                     </td>
 
                     {/* 4. Req / Pc */}
-                    <td style={{ minWidth: '90px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '58px', padding: '4px 5px' }}>
                       {isEditing ? (
                         <input
                           type="number"
@@ -1754,7 +1993,7 @@ export default function OrderDetailView({
 
                     {/* 4b. Extra Piece Per Pack (Buttons) */}
                     {isButtonCategory && (
-                      <td style={{ minWidth: '105px', padding: '6px 8px' }}>
+                      <td style={{ width: '62px', minWidth: '58px', maxWidth: '66px', padding: '4px 4px' }}>
                         {isEditing ? (
                           <input
                             type="number"
@@ -1778,12 +2017,111 @@ export default function OrderDetailView({
                       </td>
                     )}
 
+                    {/* 4c. Tassels Columns: Brand Name, Quality, Thread Number (from Thread Master) */}
+                    {isTasselCategory && (
+                      <>
+                        <td style={{ minWidth: '120px', padding: '4px 5px' }}>
+                          {isEditing ? (
+                            threadBrandOptions.length > 0 ? (
+                              <select
+                                className="form-select form-select-sm"
+                                value={row.brandName ?? ''}
+                                onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'brandName', e.target.value)}
+                                style={selectStyle}
+                              >
+                                <option value="">Select Brand</option>
+                                {threadBrandOptions.map((bOpt, bIdx) => (
+                                  <option key={bIdx} value={bOpt}>{bOpt}</option>
+                                ))}
+                                {row.brandName && !threadBrandOptions.includes(row.brandName) && (
+                                  <option value={row.brandName}>{row.brandName}</option>
+                                )}
+                              </select>
+                            ) : (
+                              <SpellCheckInput
+                                value={row.brandName ?? ''}
+                                placeholder="Brand Name"
+                                onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'brandName', e.target.value)}
+                                style={inputStyle}
+                              />
+                            )
+                          ) : (
+                            <span className="text-dark" style={{ fontSize: '12px' }}>{row.brandName || '—'}</span>
+                          )}
+                        </td>
+                        <td style={{ minWidth: '110px', padding: '4px 5px' }}>
+                          {isEditing ? (
+                            (() => {
+                              const tQualOpts = getThreadQualityOptions(row.brandName);
+                              return tQualOpts.length > 0 ? (
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={row.quality ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'quality', e.target.value)}
+                                  style={selectStyle}
+                                >
+                                  <option value="">Select Quality</option>
+                                  {tQualOpts.map((qOpt, qIdx) => (
+                                    <option key={qIdx} value={qOpt}>{qOpt}</option>
+                                  ))}
+                                  {row.quality && !tQualOpts.includes(row.quality) && (
+                                    <option value={row.quality}>{row.quality}</option>
+                                  )}
+                                </select>
+                              ) : (
+                                <SpellCheckInput
+                                  value={row.quality ?? ''}
+                                  placeholder="Quality"
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'quality', e.target.value)}
+                                  style={inputStyle}
+                                />
+                              );
+                            })()
+                          ) : (
+                            <span className="text-dark" style={{ fontSize: '12px' }}>{row.quality || '—'}</span>
+                          )}
+                        </td>
+                        <td style={{ minWidth: '105px', padding: '4px 5px' }}>
+                          {isEditing ? (
+                            (() => {
+                              const tNoOpts = getThreadNoOptions(row.brandName);
+                              return tNoOpts.length > 0 ? (
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={row.threadNumber ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'threadNumber', e.target.value)}
+                                  style={selectStyle}
+                                >
+                                  <option value="">Select Thread No.</option>
+                                  {tNoOpts.map((tOpt, tIdx) => (
+                                    <option key={tIdx} value={tOpt}>{tOpt}</option>
+                                  ))}
+                                  {row.threadNumber && !tNoOpts.includes(row.threadNumber) && (
+                                    <option value={row.threadNumber}>{row.threadNumber}</option>
+                                  )}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Thread No."
+                                  value={row.threadNumber ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'threadNumber', e.target.value)}
+                                  style={inputStyle}
+                                />
+                              );
+                            })()
+                          ) : (
+                            <span className="text-dark" style={{ fontSize: '12px' }}>{row.threadNumber || '—'}</span>
+                          )}
+                        </td>
+                      </>
+                    )}
+
                     {/* 6. Placement */}
-                    <td style={{ minWidth: '130px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '118px', padding: '4px 5px' }}>
                       {isEditing ? (
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
+                        <SpellCheckInput
                           placeholder="e.g. Front Placket"
                           value={row.placement ?? ''}
                           onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'placement', e.target.value)}
@@ -1795,7 +2133,7 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 7. Accessory Colour */}
-                    <td style={{ minWidth: '135px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '120px', padding: '4px 5px' }}>
                       {isEditing ? (
                         getItemAvailableColors(item).length > 0 ? (
                           <select
@@ -1813,9 +2151,7 @@ export default function OrderDetailView({
                             )}
                           </select>
                         ) : (
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
+                          <SpellCheckInput
                             placeholder="e.g. Matching / White"
                             value={row.accessoryColor ?? ''}
                             onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'accessoryColor', e.target.value)}
@@ -1828,7 +2164,7 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 8. Size */}
-                    <td style={{ minWidth: '110px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '92px', padding: '4px 5px' }}>
                       {isEditing ? (
                         getItemAvailableSizes(item).length > 0 ? (
                           <select
@@ -1859,7 +2195,7 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 9. Source */}
-                    <td style={{ minWidth: '125px', padding: '6px 8px' }}>
+                    <td style={{ minWidth: '142px', padding: '4px 5px' }}>
                       {isEditing ? (
                         <select
                           className="form-select form-select-sm"
@@ -1896,41 +2232,58 @@ export default function OrderDetailView({
                       )}
                     </td>
 
-                    {/* 10. Buffer % */}
-                    <td style={{ minWidth: '80px', padding: '6px 8px' }}>
-                      {isEditing ? (
-                        <div className="d-flex flex-column align-items-center">
-                          <input
-                            type="number"
-                            min="0"
-                            max={defaultBuf ?? 100}
-                            step="0.5"
-                            className="form-control form-control-sm text-center"
-                            value={row.bufferPct !== undefined && row.bufferPct !== null ? row.bufferPct : ''}
-                            placeholder=""
-                            onKeyDown={(e) => {
-                              if (['-', '+', 'e', 'E'].includes(e.key)) {
-                                e.preventDefault();
-                              }
-                            }}
-                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'bufferPct', e.target.value)}
-                            style={inputStyle}
-                          />
-                          <div className="text-muted text-center mt-1" style={{ fontSize: '10px', color: '#64748b', whiteSpace: 'nowrap' }}>
-                            max {defaultBuf}%
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="d-flex flex-column align-items-center">
-                          <span className="d-block text-center text-dark" style={{ fontSize: '13px' }}>
-                            {bufVal > 0 ? `${bufVal}%` : '0%'}
-                          </span>
-                          <div className="text-muted text-center mt-0.5" style={{ fontSize: '10px', color: '#94a3b8', whiteSpace: 'nowrap' }}>
-                            max {defaultBuf}%
-                          </div>
-                        </div>
-                      )}
-                    </td>
+                    {/* 10. Shrinkage % (Retained for applicable accessories; Buffer removed) */}
+                    {hasShrinkage && (() => {
+                      const maxShrink = getAccessoryMasterMaxShrinkage(item);
+                      return (
+                        <td style={{ minWidth: '72px', padding: '4px 5px', verticalAlign: 'middle' }}>
+                          {isEditing ? (
+                            <div>
+                              <input
+                                type="number"
+                                min="0"
+                                max={maxShrink !== null ? maxShrink : 50}
+                                step="0.5"
+                                className="form-control form-control-sm text-center"
+                                value={
+                                  row.shrinkagePct !== undefined && row.shrinkagePct !== null
+                                    ? row.shrinkagePct
+                                    : (maxShrink !== null ? String(maxShrink) : '')
+                                }
+                                placeholder="0"
+                                onKeyDown={(e) => {
+                                  if (['-', '+', 'e', 'E'].includes(e.key)) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                onChange={(e) => {
+                                  let val = e.target.value;
+                                  if (val !== '') {
+                                    const num = parseFloat(val);
+                                    if (!isNaN(num)) {
+                                      if (num < 0) val = '0';
+                                      else if (maxShrink !== null && num > maxShrink) val = String(maxShrink);
+                                    }
+                                  }
+                                  handleUpdateCardRowField(item.id, currentArticle, rIdx, 'shrinkagePct', val);
+                                }}
+                                style={inputStyle}
+                                title={maxShrink !== null ? `Shrinkage % (Max: ${maxShrink}%)` : 'Shrinkage %'}
+                              />
+                              {maxShrink !== null && (
+                                <div className="text-muted text-center mt-1" style={{ fontSize: '10px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+                                  Max: {maxShrink}%
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="d-block text-center text-dark" style={{ fontSize: '12px' }}>
+                              {shrinkVal > 0 ? `${shrinkVal}%` : '0%'}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })()}
 
                     {/* Total Req Qty (Last Column) */}
                     <td style={{ textAlign: 'center', minWidth: '105px', padding: '6px 8px' }}>
@@ -2208,16 +2561,6 @@ export default function OrderDetailView({
           let rawDyed = '';
           if (fc._userEditedDyed) {
             rawDyed = fc.dyedRate;
-          } else if (fc.dyedRate !== undefined && fc.dyedRate !== null && fc.dyedRate !== '' &&
-            fc.dyedRate !== 1.5 && fc.dyedRate !== '1.5' &&
-            fc.dyedRate !== 2.5 && fc.dyedRate !== '2.5' &&
-            fc.dyedRate !== 2.0 && fc.dyedRate !== '2.0' &&
-            fc.dyedRate !== 3.0 && fc.dyedRate !== '3.0' &&
-            fc.dyedRate !== 2.25 && fc.dyedRate !== '2.25') {
-            rawDyed = fc.dyedRate;
-          } else if (artFab.consumption !== undefined && artFab.consumption !== null && artFab.consumption !== '' &&
-            artFab.consumption !== 1.5 && artFab.consumption !== '1.5') {
-            rawDyed = artFab.consumption;
           }
 
           return {
@@ -2264,14 +2607,17 @@ export default function OrderDetailView({
             if (!hasFabricRow && fabName) {
               const existingArtRows = existingRows.filter(r => (r.articleName || '').toLowerCase() === artName.toLowerCase());
               const buyerArtCols = colors.filter(c => getCustomerPcs(artName, c) > 0);
-              const colsToUse = existingArtRows.length > 0
-                ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
-                  const found = existingArtRows.find(r => r.colorName === cName);
-                  return { colorName: cName, colorHex: found?.colorHex || colorHexMap[cName] || '#94a3b8' };
-                })
-                : (buyerArtCols.length > 0
-                  ? buyerArtCols.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
-                  : [{ colorName: 'Standard', colorHex: '#94a3b8' }]);
+              const hasExplicitOrderColors = Array.isArray(artFab.orderColors);
+              const colsToUse = hasExplicitOrderColors
+                ? artFab.orderColors.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
+                : (existingArtRows.length > 0
+                  ? Array.from(new Set(existingArtRows.map(r => r.colorName))).map(cName => {
+                    const found = existingArtRows.find(r => r.colorName === cName);
+                    return { colorName: cName, colorHex: found?.colorHex || colorHexMap[cName] || '#94a3b8' };
+                  })
+                  : (buyerArtCols.length > 0
+                    ? buyerArtCols.map(cName => ({ colorName: cName, colorHex: colorHexMap[cName] || '#94a3b8' }))
+                    : [{ colorName: 'Standard', colorHex: '#94a3b8' }]));
 
               colsToUse.forEach((cObj, cIdx) => {
                 const custPcs = getCustomerPcs(artName, cObj.colorName);
@@ -2282,9 +2628,7 @@ export default function OrderDetailView({
                 if (pcsVal > 0) {
                   const masterShrink = getFabricMasterShrinkage(fabName);
                   const buf = parseFloat(artFab.maxBuffer || artFab.bufferPercent || artFab.bufferPct || 2);
-                  const defaultDyed = (artFab.consumption !== undefined && artFab.consumption !== null && artFab.consumption !== '' && artFab.consumption !== 1.5 && artFab.consumption !== '1.5')
-                    ? artFab.consumption
-                    : (art.consumption !== undefined && art.consumption !== null && art.consumption !== '' && art.consumption !== 1.5 && art.consumption !== '1.5' ? art.consumption : '');
+                  const defaultDyed = '';
 
                   existingRows.push({
                     key: `${artName}_${fabName}_${role}_${cObj.colorName}_${fIdx}_${cIdx}_synth`,
@@ -2356,13 +2700,14 @@ export default function OrderDetailView({
         const masterShrink = getFabricMasterShrinkage(fabName);
         const shrinkVal = masterShrink;
         const bufferVal = parseFloat(artFab.maxBuffer || artFab.bufferPercent || artFab.bufferPct || 2);
-        const defaultDyed = (artFab.consumption !== undefined && artFab.consumption !== null && artFab.consumption !== '' && artFab.consumption !== 1.5 && artFab.consumption !== '1.5')
-          ? artFab.consumption
-          : (art.consumption !== undefined && art.consumption !== null && art.consumption !== '' && art.consumption !== 1.5 && art.consumption !== '1.5' ? art.consumption : '');
+        const defaultDyed = '';
 
-        // Render using the buyer/order colours configured for this article
+        // Render using the selected order/article colours for this fabric; if orderColors is explicitly empty ([]), do not auto-show in next step
         const artColors = colors.filter(c => getCustomerPcs(artName, c) > 0);
-        const colorsForThisFab = artColors.length > 0 ? artColors : [colors[0] || 'Standard'];
+        const hasExplicitOrderColors = Array.isArray(artFab.orderColors);
+        const colorsForThisFab = hasExplicitOrderColors
+          ? artFab.orderColors.filter(oc => artColors.length === 0 || artColors.some(ac => ac.toLowerCase() === oc.toLowerCase()))
+          : (artColors.length > 0 ? artColors : [colors[0] || 'Standard']);
 
         const masterCols = getStoredColorsMaster() || [];
         const resolveColorHex = (cName) => {
@@ -2595,7 +2940,104 @@ export default function OrderDetailView({
   }, [order, consumptionRows]);
 
   const articlesCount = articlesList.length;
-  const totalQty = parseInt(order.totalGarments, 10) || 0;
+  const mainArticlesList = Array.isArray(order?.mainArticles) && order.mainArticles.length > 0
+    ? order.mainArticles
+    : (order?.mainArticle ? [order.mainArticle] : []);
+  const mainArticleName = mainArticlesList.join(', ');
+  const mainArticlesSum = mainArticlesList.length > 0
+    ? articlesList
+        .filter(a => mainArticlesList.some(ma => ma.toLowerCase() === (a.name || '').toLowerCase()))
+        .reduce((s, a) => s + (parseInt(a.totalPieces, 10) || 0), 0)
+    : 0;
+  const totalQty = mainArticlesSum > 0
+    ? mainArticlesSum
+    : (parseInt(order.totalGarments, 10) || 0);
+
+  const [expandedCarriedColours, setExpandedCarriedColours] = useState({});
+
+  const carriedForwardSummary = useMemo(() => {
+    const colourGroups = {};
+    const colourOrder = [];
+    const customers = Array.isArray(order?.customerOrders) ? order.customerOrders : [];
+    const artNameById = {};
+    (order?.articles || []).forEach(a => {
+      if (a.id) artNameById[a.id] = a.name;
+      if (a.name) artNameById[a.name] = a.name;
+    });
+
+    customers.forEach((cust, cIdx) => {
+      const bName = cust.customerName || `Buyer ${cIdx + 1}`;
+      const bId = cust.customerId || `b-${cIdx}`;
+      const cols = Array.isArray(cust.selectedColors) ? cust.selectedColors : [];
+      const sizeConfigs = cust.sizeConfigs || {};
+
+      cols.forEach(col => {
+        const cleanCol = (col || '').trim();
+        if (!cleanCol) return;
+
+        const buyerArticles = [];
+        const buyerSizesSet = new Set();
+        const buyerRows = {};
+
+        Object.entries(sizeConfigs).forEach(([scKey, scVal]) => {
+          if (!scKey.toLowerCase().endsWith(`_${cleanCol.toLowerCase()}`)) return;
+          const artPrefix = scKey.slice(0, scKey.length - cleanCol.length - 1);
+          const artName = artNameById[artPrefix] || artPrefix;
+          if (!buyerArticles.includes(artName)) buyerArticles.push(artName);
+          if (!buyerRows[artName]) buyerRows[artName] = { cells: {}, total: 0 };
+
+          const scList = Array.isArray(scVal?.seriesConfigs) ? scVal.seriesConfigs : [{ sizeQtys: scVal?.sizeQtys || {} }];
+          scList.forEach(sc => {
+            Object.entries(sc.sizeQtys || {}).forEach(([sz, q]) => {
+              const numQ = parseInt(q, 10) || 0;
+              buyerSizesSet.add(sz);
+              buyerRows[artName].cells[sz] = (buyerRows[artName].cells[sz] || 0) + numQ;
+              buyerRows[artName].total += numQ;
+            });
+          });
+        });
+
+        if (buyerArticles.length === 0) return;
+
+        if (!colourGroups[cleanCol]) {
+          colourGroups[cleanCol] = {
+            colour: cleanCol,
+            articlesOrder: [],
+            sizesSet: new Set(),
+            combinedRows: {},
+            buyerBreakdowns: []
+          };
+          colourOrder.push(cleanCol);
+        }
+
+        const grp = colourGroups[cleanCol];
+        const buyerSizes = Array.from(buyerSizesSet);
+        buyerSizes.forEach(sz => grp.sizesSet.add(sz));
+
+        buyerArticles.forEach(art => {
+          if (!grp.articlesOrder.includes(art)) grp.articlesOrder.push(art);
+          if (!grp.combinedRows[art]) grp.combinedRows[art] = { cells: {}, total: 0 };
+          buyerSizes.forEach(sz => {
+            const v = buyerRows[art]?.cells[sz];
+            if (v !== undefined) {
+              grp.combinedRows[art].cells[sz] = (grp.combinedRows[art].cells[sz] || 0) + v;
+              grp.combinedRows[art].total += v;
+            }
+          });
+        });
+
+        grp.buyerBreakdowns.push({
+          buyerId: bId,
+          buyerName: bName,
+          sizes: buyerSizes,
+          articles: buyerArticles,
+          rows: buyerRows
+        });
+      });
+    });
+
+    return { colourGroups, colourOrder };
+  }, [order]);
 
   const toggleArticleAccordion = (idx) => {
     setExpandedArticles((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -2623,6 +3065,7 @@ export default function OrderDetailView({
   };
 
   const handleSaveConsumption = () => {
+    setHasDetailUnsavedChanges(false);
     setShowAllConsumptionArticles(false);
     const currentScroll = typeof window !== 'undefined' ? window.scrollY : 0;
     const totalDyedCalculated = consumptionRows.reduce((sum, r) => {
@@ -2653,6 +3096,7 @@ export default function OrderDetailView({
           pieceLabel: r.role || '',
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
+          orderColors: Array.isArray(r.orderColors) ? r.orderColors : undefined,
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
           process: r.process || ''
@@ -2914,20 +3358,24 @@ export default function OrderDetailView({
 
   const getSelectedWidthsForGroup = (grp, options = []) => {
     const k = `${grp.articleName}___${grp.fabricQuality || ''}___${grp.role || ''}`;
-    const stored = groupSelectedWidths[k];
+    const stored = Array.isArray(groupSelectedWidths[k]) ? groupSelectedWidths[k].filter(w => w && w !== '—') : [];
+    const poVal = groupPoWidths[k];
+    const poList = Array.isArray(poVal)
+      ? poVal.filter(w => w && w !== '—')
+      : (typeof poVal === 'string' && poVal && poVal !== '—' ? [poVal] : []);
 
     // In Saved / View mode (!isConsumptionEditing):
-    // Once a width is selected for PO, hide other width boxes and ONLY show the designated PO width!
+    // Preserve and display all selected widths (alongside any designated PO widths).
     if (!isConsumptionEditing) {
-      const poValSaved = groupPoWidths[k];
-      if (Array.isArray(poValSaved) && poValSaved.length > 0) {
-        return poValSaved.filter(w => w && w !== '—');
+      if (stored.length > 0) {
+        const merged = [...stored];
+        poList.forEach(w => {
+          if (!merged.includes(w)) merged.push(w);
+        });
+        return merged;
       }
-      if (typeof poValSaved === 'string' && poValSaved && poValSaved !== '—') {
-        return [poValSaved];
-      }
-      if (Array.isArray(stored) && stored.length > 0) {
-        return [stored[0]];
+      if (poList.length > 0) {
+        return poList;
       }
       if (grp.width && grp.width !== '—') {
         return [grp.width];
@@ -2937,15 +3385,11 @@ export default function OrderDetailView({
 
     // In Edit mode (isConsumptionEditing === true):
     // Return all selected widths so user can edit rates, add/remove widths, or switch PO width!
-    if (Array.isArray(stored) && stored.length > 0) {
+    if (stored.length > 0) {
       return stored;
     }
-    const poVal = groupPoWidths[k];
-    if (Array.isArray(poVal) && poVal.length > 0) {
-      return poVal.filter(Boolean);
-    }
-    if (typeof poVal === 'string' && poVal && poVal !== '—') {
-      return [poVal];
+    if (poList.length > 0) {
+      return poList;
     }
     if (grp.width && grp.width !== '—' && (options.length === 0 || options.includes(grp.width))) {
       return [grp.width];
@@ -3281,6 +3725,24 @@ export default function OrderDetailView({
   const [customMarketRates, setCustomMarketRates] = useState(() => (
     order?.customMarketRates && typeof order.customMarketRates === 'object' ? { ...order.customMarketRates } : {}
   ));
+
+  useEffect(() => {
+    if (detailInitialMountRef.current) {
+      detailInitialMountRef.current = false;
+      return;
+    }
+    setHasDetailUnsavedChanges(true);
+  }, [consumptionRows, addedAccessories, widthDyedRates, customMarketRates, groupSelectedWidths, groupPoWidths]);
+
+  useEffect(() => {
+    if (!hasDetailUnsavedChanges) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasDetailUnsavedChanges]);
 
   // Group consumption rows hierarchically by Article -> Fabric Quality/Role -> Color rows
   const articleSections = useMemo(() => {
@@ -4057,7 +4519,8 @@ export default function OrderDetailView({
           <button
             type="button"
             className="btn btn-white border rounded-3 d-flex align-items-center justify-content-center shadow-xs text-secondary mt-1"
-            onClick={onBack}
+            data-local-back-confirm="true"
+            onClick={handleAttemptDetailBack}
             title="Back to Orders List"
             style={{ width: '40px', height: '40px', backgroundColor: '#ffffff', borderColor: '#e2e8f0' }}
           >
@@ -4081,7 +4544,7 @@ export default function OrderDetailView({
                 {confirmed ? 'Confirmed' : (order.status || 'Pending Confirmation')}
               </span>
             </div>
-            <div className="d-flex align-items-center gap-3 text-muted small mt-1">
+            <div className="d-flex align-items-center gap-3 text-muted small mt-1 flex-wrap">
               <span className="d-flex align-items-center gap-1.5 font-monospace">
                 <i className="ti ti-hash" style={{ fontSize: '14px', lineHeight: 1 }}></i> {order.id || 'RD-2610-0002'}
               </span>
@@ -4089,6 +4552,74 @@ export default function OrderDetailView({
                 <i className="ti ti-calendar" style={{ fontSize: '14px', lineHeight: 1 }}></i> {formatDate(order.orderDate)}
               </span>
             </div>
+            {carriedForwardSummary.colourOrder.length > 0 && (() => {
+              const allArtsMap = new Map();
+              carriedForwardSummary.colourOrder.forEach(col => {
+                const grp = carriedForwardSummary.colourGroups[col];
+                grp.articlesOrder.forEach(art => {
+                  const row = grp.combinedRows[art];
+                  if (!row) return;
+                  if (!allArtsMap.has(art)) {
+                    allArtsMap.set(art, { name: art, total: 0, colors: [], sizes: {} });
+                  }
+                  const entry = allArtsMap.get(art);
+                  entry.total += row.total || 0;
+                  if ((row.total || 0) > 0) {
+                    entry.colors.push({ col, pcs: row.total });
+                  }
+                  Object.entries(row.cells || {}).forEach(([sz, q]) => {
+                    entry.sizes[sz] = (entry.sizes[sz] || 0) + (parseInt(q, 10) || 0);
+                  });
+                });
+              });
+
+              const allArts = Array.from(allArtsMap.values()).filter(a => a.total > 0);
+              if (allArts.length === 0) return null;
+
+              return (
+                <div
+                  className="d-flex align-items-center gap-2 mt-1.5 flex-wrap text-muted"
+                  style={{ fontSize: '12px' }}
+                >
+                  {allArts.map((artObj, aIdx) => {
+                    const sizeText = Object.entries(artObj.sizes).map(([sz, q]) => `${sz}: ${q}`).join(' • ');
+                    return (
+                      <React.Fragment key={artObj.name}>
+                        {aIdx > 0 && <span className="text-muted">|</span>}
+                        <span className="d-inline-flex align-items-center gap-1 flex-wrap">
+                          <span className="fw-semibold text-dark">{artObj.name}:</span>
+                          <span className="font-monospace fw-semibold text-dark">{artObj.total.toLocaleString()} pcs</span>
+                          {artObj.colors.length > 0 && (
+                            <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '11.5px' }}>
+                              ({artObj.colors.map((c, ci) => (
+                                <span key={c.col} className="d-inline-flex align-items-center gap-1">
+                                  <span
+                                    className="rounded-circle d-inline-block"
+                                    style={{
+                                      width: '8px',
+                                      height: '8px',
+                                      backgroundColor: resolveFabricColorHex(c.col) || '#64748b',
+                                      border: '1px solid #cbd5e1'
+                                    }}
+                                  />
+                                  <span>{c.col}: {c.pcs}</span>
+                                  {ci < artObj.colors.length - 1 ? ',' : ''}
+                                </span>
+                              ))})
+                            </span>
+                          )}
+                          {sizeText && (
+                            <span className="font-monospace" style={{ fontSize: '11px' }}>
+                              [{sizeText}]
+                            </span>
+                          )}
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -4439,14 +4970,14 @@ export default function OrderDetailView({
                   <i className="ti ti-box" style={{ fontSize: '22px', lineHeight: 1 }}></i>
                 </div>
                 <div>
-                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>Total Qty</div>
+                  <div className="text-muted small fw-medium" style={{ fontSize: '13px' }}>
+                    {mainArticleName ? `Total Qty (${mainArticleName})` : 'Total Qty'}
+                  </div>
                   <div className="fs-3 fw-bold text-dark lh-1 mt-1">{totalQty}</div>
                 </div>
               </div>
             </div>
           </div>
-
-
 
           {/* =========================================================================
        * 5. ORDER INFORMATION CARD
@@ -4927,8 +5458,119 @@ export default function OrderDetailView({
             </div>
           )}
 
-          {/* Customer-Wise Summary */}
-          {renderCustomerWiseSummaryCard('mb-4')}
+          {/* Carried-Forward Consolidated Colour-Wise Order Summary Card (replaces Customer-Wise Summary) */}
+          {carriedForwardSummary.colourOrder.length > 0 && (
+            <div className="bg-white rounded-4 border shadow-2xs p-3 p-md-4 mb-4" style={{ borderColor: '#e2e8f0' }}>
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                  <h5 className="mb-0 fw-bold text-dark fs-15">Consolidated Colour-Wise Order Summary</h5>
+                  <p className="mb-0 text-muted fs-11">
+                    Combined quantities across all buyers by colour
+                    {mainArticleName ? ` • Main Article: ${mainArticleName}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="row g-3">
+                {carriedForwardSummary.colourOrder.map(col => {
+                  const grp = carriedForwardSummary.colourGroups[col];
+                  const orderedSizes = Array.from(grp.sizesSet);
+                  const isExpanded = Boolean(expandedCarriedColours[col]);
+                  const dotColor = resolveFabricColorHex(col) || '#64748b';
+
+                  return (
+                    <div key={col} className="col-12 col-lg-6">
+                      <div className="rounded-3 border bg-light p-3 h-100" style={{ borderColor: '#e2e8f0' }}>
+                        <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                          <div className="d-flex align-items-center gap-2">
+                            <span className="rounded-circle d-inline-block flex-shrink-0" style={{ width: '14px', height: '14px', backgroundColor: dotColor, border: '1px solid #cbd5e1' }} />
+                            <span className="fw-bold text-dark fs-14">{col}</span>
+                            <span className="text-muted fs-11">
+                              ({grp.buyerBreakdowns.length} {grp.buyerBreakdowns.length === 1 ? 'buyer' : 'buyers'})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedCarriedColours(prev => ({ ...prev, [col]: !isExpanded }))}
+                            className="btn btn-link btn-sm p-0 text-primary text-decoration-none fw-bold fs-11 d-inline-flex align-items-center gap-1"
+                          >
+                            <span>{isExpanded ? 'Hide Buyer Details' : 'Buyer Details'}</span>
+                            <i className={`ti ${isExpanded ? 'ti-chevron-up' : 'ti-chevron-down'} fs-13`}></i>
+                          </button>
+                        </div>
+
+                        <div className="table-responsive bg-white rounded-3 border mb-2">
+                          <table className="table table-sm mb-0 fs-12">
+                            <thead className="table-light">
+                              <tr>
+                                <th>Article</th>
+                                {orderedSizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
+                                <th className="text-end">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {grp.articlesOrder.map(art => {
+                                const isMain = mainArticlesList.some(ma => ma.toLowerCase() === art.toLowerCase());
+                                return (
+                                  <tr key={art} style={isMain ? { backgroundColor: '#eef2ff' } : undefined}>
+                                    <td className="fw-bold">
+                                      {art}
+                                      {isMain && (
+                                        <span className="badge ms-1.5 fs-10 fw-bold text-white" style={{ backgroundColor: '#2e37a4' }}>Main</span>
+                                      )}
+                                    </td>
+                                    {orderedSizes.map(sz => (
+                                      <td key={sz} className="text-center">
+                                        {grp.combinedRows[art]?.cells[sz] === undefined ? '—' : grp.combinedRows[art]?.cells[sz]}
+                                      </td>
+                                    ))}
+                                    <td className="text-end fw-bold text-primary">{grp.combinedRows[art]?.total || 0}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="d-flex flex-column gap-2">
+                            {grp.buyerBreakdowns.map(bd => (
+                              <div key={bd.buyerId} className="bg-white rounded-3 border p-2">
+                                <div className="d-flex align-items-center justify-content-between mb-1">
+                                  <span className="fw-bold text-dark fs-12">{bd.buyerName}</span>
+                                </div>
+                                <table className="table table-sm mb-0 fs-11">
+                                  <thead>
+                                    <tr className="text-muted">
+                                      <th>Article</th>
+                                      {bd.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
+                                      <th className="text-end">Total</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {bd.articles.map(art => (
+                                      <tr key={art}>
+                                        <td className="fw-semibold">{art}</td>
+                                        {bd.sizes.map(sz => {
+                                          const v = bd.rows[art]?.cells[sz];
+                                          return <td key={sz} className="text-center">{v === undefined ? '—' : v}</td>;
+                                        })}
+                                        <td className="text-end fw-bold text-primary">{bd.rows[art]?.total || 0}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* =========================================================================
        * 6. FABRIC COLOUR & CONSUMPTION CARD (Matching Image 3 & Image 4 Specifications)
@@ -5066,7 +5708,7 @@ export default function OrderDetailView({
                 </thead>
                 <tbody>
                   {((!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2)
-                    ? articleSections.slice(0, 2)
+                    ? articleSections.slice(0, 3)
                     : articleSections
                   ).map((section, sIdx) => {
                     let isFirstRowOfArticle = true;
@@ -5553,7 +6195,7 @@ export default function OrderDetailView({
                               </td>
                             )}
 
-                            {/* 6. SHRINK % (Rendered per selected width) */}
+                            {/* 6. SHRINK % (Single box per fabric group) */}
                             {showShrinkColumn && isFirstRow && (
                               <td
                                 rowSpan={group.rows.length}
@@ -5564,40 +6206,36 @@ export default function OrderDetailView({
                                   backgroundColor: '#ffffff'
                                 }}
                               >
-                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                  {widthsToRender.map((w, wIdx) => (
-                                    <div key={w || `shrink_${wIdx}`} className="d-flex justify-content-center">
-                                      {isDyedSourced ? (
-                                        <div style={{ height: '26px', display: 'flex', alignItems: 'center' }}>
-                                          <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
-                                        </div>
-                                      ) : (
-                                        <div
-                                          className="d-inline-flex align-items-center justify-content-center font-monospace fw-semibold"
-                                          style={{
-                                            minWidth: '46px',
-                                            height: '25px',
-                                            padding: '0 4px',
-                                            borderRadius: '2px',
-                                            backgroundColor: '#f8fafc',
-                                            color: '#334155',
-                                            border: '1px solid #cbd5e1',
-                                            fontSize: '11.5px'
-                                          }}
-                                        >
-                                          {group.shrinkPct ? `${group.shrinkPct}%` : '0%'}
-                                        </div>
-                                      )}
+                                <div className="d-flex justify-content-center align-items-center">
+                                  {isDyedSourced ? (
+                                    <span className="text-muted font-monospace" style={{ fontSize: '13px' }}>—</span>
+                                  ) : (
+                                    <div
+                                      className="d-inline-flex align-items-center justify-content-center font-monospace fw-semibold"
+                                      style={{
+                                        minWidth: '46px',
+                                        height: '25px',
+                                        padding: '0 4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: '#f8fafc',
+                                        color: '#334155',
+                                        border: '1px solid #cbd5e1',
+                                        fontSize: '11.5px'
+                                      }}
+                                    >
+                                      {group.shrinkPct ? `${group.shrinkPct}%` : '0%'}
                                     </div>
-                                  ))}
+                                  )}
                                 </div>
                               </td>
                             )}
 
-                            {/* 7. GREIGE (M/PC) */}
-                            {showShrinkColumn && (
+                            {/* 7. GREIGE (M/PC) — single column entry per width */}
+                            {showShrinkColumn && isFirstRow && (
                               <td
+                                rowSpan={group.rows.length}
                                 style={{
+                                  verticalAlign: 'middle',
                                   padding: '4px 3px',
                                   textAlign: 'center',
                                   backgroundColor: '#ffffff'
@@ -5657,28 +6295,24 @@ export default function OrderDetailView({
                                 }}
                               >
                                 {(showRowPcs || pcsMeta.rowSpan > 1) ? (
-                                  <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                    {widthsToRender.map((w, wIdx) => (
-                                      <div key={w || `pcs_${wIdx}`} className="d-flex justify-content-center align-items-center">
-                                        <div
-                                          className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                                          style={{
-                                            minWidth: '44px',
-                                            height: '25px',
-                                            padding: '0 4px',
-                                            borderRadius: '2px',
-                                            backgroundColor: '#ffffff',
-                                            color: pcs > 0 ? '#0f172a' : '#94a3b8',
-                                            border: '1px solid #cbd5e1',
-                                            fontSize: '11.5px',
-                                            userSelect: 'none'
-                                          }}
-                                          title="Ordered pieces"
-                                        >
-                                          {pcs > 0 ? pcs : '0'}
-                                        </div>
-                                      </div>
-                                    ))}
+                                  <div className="d-flex justify-content-center align-items-center">
+                                    <div
+                                      className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
+                                      style={{
+                                        minWidth: '44px',
+                                        height: '25px',
+                                        padding: '0 4px',
+                                        borderRadius: '2px',
+                                        backgroundColor: '#ffffff',
+                                        color: pcs > 0 ? '#0f172a' : '#94a3b8',
+                                        border: '1px solid #cbd5e1',
+                                        fontSize: '11.5px',
+                                        userSelect: 'none'
+                                      }}
+                                      title="Ordered pieces"
+                                    >
+                                      {pcs > 0 ? pcs : '0'}
+                                    </div>
                                   </div>
                                 ) : (
                                   <span className="text-muted small">—</span>
@@ -5852,56 +6486,60 @@ export default function OrderDetailView({
                               </td>
                             )}
 
-                            {/* 10c. AMOUNT (₹) = Rate × Dyed Average */}
-                            <td
-                              style={{
-                                padding: '4px 3px',
-                                textAlign: 'center',
-                                backgroundColor: '#ffffff'
-                              }}
-                            >
-                              <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
-                                {widthsToRender.map((w, wIdx) => {
-                                  const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
-                                  const storedRate = widthDyedRates[rateKey];
-                                  const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                    ? parseFloat(storedRate)
-                                    : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
-                                  const wDyedVal = isNaN(wVal) ? 0 : wVal;
+                            {/* 10c. AMOUNT (₹) = Rate × Dyed Average — single box per fabric group */}
+                            {isFirstRow && (
+                              <td
+                                rowSpan={group.rows.length}
+                                style={{
+                                  verticalAlign: 'middle',
+                                  padding: '4px 3px',
+                                  textAlign: 'center',
+                                  backgroundColor: '#ffffff'
+                                }}
+                              >
+                                <div className="d-flex justify-content-center align-items-center">
+                                  {(() => {
+                                    const targetW = getPOWidthForGroup(group) || widthsToRender[0] || '';
+                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${targetW}`;
+                                    const storedRate = widthDyedRates[rateKey];
+                                    const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                                      ? parseFloat(storedRate)
+                                      : ((group.width === targetW && group.dyedRate) ? parseFloat(group.dyedRate) : (targetW === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                    const wDyedVal = isNaN(wVal) ? 0 : wVal;
 
-                                  const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
-                                  const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
-                                  const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
-                                  const parsedRate = parseFloat(rawRateVal);
-                                  const amountCost = (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0)
-                                    ? (parsedRate * wDyedVal)
-                                    : 0;
+                                    const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${targetW}`;
+                                    const fallbackMRateKey = `${group.fabricQuality || ''}_${targetW}`;
+                                    const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
+                                    const parsedRate = parseFloat(rawRateVal);
+                                    const amountCost = (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0)
+                                      ? (parsedRate * wDyedVal)
+                                      : 0;
 
-                                  return (
-                                    <div
-                                      key={w || `totcost_${wIdx}`}
-                                      className="d-inline-flex align-items-center justify-content-center font-monospace"
-                                      style={{
-                                        minWidth: '66px',
-                                        height: '25px',
-                                        padding: '0 4px',
-                                        borderRadius: '2px',
-                                        backgroundColor: amountCost > 0 ? '#f0fdf4' : '#ffffff',
-                                        color: amountCost > 0 ? '#166534' : '#64748b',
-                                        border: amountCost > 0 ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                                        fontSize: '11.5px',
-                                        fontWeight: 700
-                                      }}
-                                      title={w ? `Amount (Rate × Dyed Avg) for ${w} width` : 'Amount (Rate × Dyed Avg)'}
-                                    >
-                                      {amountCost > 0
-                                        ? `₹${amountCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                        : '₹0.00'}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </td>
+                                    return (
+                                      <div
+                                        className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                        style={{
+                                          minWidth: '66px',
+                                          height: '25px',
+                                          padding: '0 4px',
+                                          borderRadius: '2px',
+                                          backgroundColor: amountCost > 0 ? '#f0fdf4' : '#ffffff',
+                                          color: amountCost > 0 ? '#166534' : '#64748b',
+                                          border: amountCost > 0 ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                                          fontSize: '11.5px',
+                                          fontWeight: 700
+                                        }}
+                                        title={targetW ? `Amount (Rate × Dyed Avg) for ${targetW} width` : 'Amount (Rate × Dyed Avg)'}
+                                      >
+                                        {amountCost > 0
+                                          ? `₹${amountCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                          : '₹0.00'}
+                                      </div>
+                                    );
+                                  })()}
+                                </div>
+                              </td>
+                            )}
 
                             {/* 10. AMOUNT (₹) */}
                           </tr>
@@ -5910,291 +6548,195 @@ export default function OrderDetailView({
                     });
                   })}
 
-                  {/* GRAND TOTAL ROW (Excel Style Summary) */}
-                  {consumptionRows.length > 0 && (
-                    <tr
-                      style={{
-                        borderTop: '2px solid #64748b',
-                        borderBottom: '2px solid #64748b',
-                        backgroundColor: '#f8fafc',
-                        fontWeight: 700
-                      }}
-                    >
-                      <td
-                        colSpan={2}
-                        className="text-uppercase text-dark ps-3 py-2 fw-bold"
-                        style={{ fontSize: '12px', letterSpacing: '0.04em' }}
-                      >
-                        <span>Total Garment Pieces</span>
-                      </td>
-                      <td className="text-center text-muted small py-2">—</td>
-                      <td className="text-center text-muted small py-2">—</td>
-                      <td className="text-center text-muted small py-2">—</td>
-                      {showShrinkColumn && (
-                        <td className="text-center text-muted small py-2">—</td>
-                      )}
-                      {showShrinkColumn && (
-                        <td className="text-center text-muted small py-2">—</td>
-                      )}
-                      <td className="text-center py-2">
-                        <div className="d-flex justify-content-center">
-                          <div
-                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                            style={{
-                              minWidth: '72px',
-                              height: '26px',
-                              padding: '0 8px',
-                              whiteSpace: 'nowrap',
-                              borderRadius: '2px',
-                              backgroundColor: '#ffffff',
-                              color: '#0f172a',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '12.5px'
-                            }}
-                          >
-                            {(() => {
-                              if (order?.totalGarments && order.totalGarments > 0) return order.totalGarments;
-                              if (order?.totalPcs && order.totalPcs > 0) return order.totalPcs;
-                              if (order?.orderQuantity && order.orderQuantity > 0) return order.orderQuantity;
-                              const artColorMap = new Map();
-                              consumptionRows.forEach(r => {
-                                const key = `${r.articleName}___${r.colorName}`;
-                                const pcs = parseInt(r.pcs, 10) || 0;
-                                if (!artColorMap.has(key) || r.isMainFabric) {
-                                  artColorMap.set(key, pcs);
-                                }
-                              });
-                              let sum = 0;
-                              artColorMap.forEach(p => { sum += p; });
-                              return sum;
-                            })()} pcs
-                          </div>
-                        </div>
-                      </td>
-                      <td className="text-center py-2">
-                        <div className="d-flex justify-content-center">
-                          <div
-                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                            style={{
-                              minWidth: '75px',
-                              height: '26px',
-                              padding: '0 6px',
-                              borderRadius: '2px',
-                              backgroundColor: '#ffffff',
-                              color: '#0f172a',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '12px'
-                            }}
-                          >
-                            {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0) > 0
-                              ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalDyed || 0) : 0), 0).toFixed(2)}m`
-                              : '0.00m'}
-                          </div>
-                        </div>
-                      </td>
-                      {showShrinkColumn && (
-                        <td className="text-center py-2">
-                          <div className="d-flex justify-content-center">
-                            <div
-                              className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                              style={{
-                                minWidth: '75px',
-                                height: '26px',
-                                padding: '0 6px',
-                                borderRadius: '2px',
-                                backgroundColor: '#ffffff',
-                                color: '#0f172a',
-                                border: '1px solid #cbd5e1',
-                                fontSize: '12px'
-                              }}
-                            >
-                              {fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0) > 0
-                                ? `${fabricSummaryRows.reduce((sum, fs) => sum + (fs.hasValues ? (fs.totalGreige || 0) : 0), 0).toFixed(2)}m`
-                                : '0.00m'}
-                            </div>
-                          </div>
-                        </td>
-                      )}
-                      <td className="text-center text-muted small py-2">—</td>
-                      <td className="text-center py-2">
-                        <div className="d-flex justify-content-center">
-                          <div
-                            className="d-inline-flex align-items-center justify-content-center font-monospace fw-bold"
-                            style={{
-                              minWidth: '84px',
-                              height: '26px',
-                              padding: '0 6px',
-                              borderRadius: '2px',
-                              backgroundColor: '#f0fdf4',
-                              color: '#166534',
-                              border: '1.5px solid #16a34a',
-                              fontSize: '12px'
-                            }}
-                          >
-                            {(() => {
-                              let amountSum = 0;
-                              articleSections.forEach((sec) => {
-                                (sec.fabricGroups || []).forEach((grp) => {
-                                  const wOptions = getFabricMasterWidths(grp.fabricQuality, grp.width);
-                                  const gWidths = getSelectedWidthsForGroup(grp, wOptions);
-                                  const poW = getPOWidthForGroup(grp, gWidths);
-                                  const targetW = poW || (gWidths.length > 0 ? gWidths[0] : (grp.width || ''));
-                                  const rateKey = `${grp.articleName}___${grp.fabricQuality || ''}___${grp.role || ''}___${targetW}`;
-                                  const storedRate = widthDyedRates[rateKey];
-                                  const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
-                                    ? parseFloat(storedRate)
-                                    : ((grp.width === targetW && grp.dyedRate) ? parseFloat(grp.dyedRate) : (targetW === '' && grp.dyedRate ? parseFloat(grp.dyedRate) : 0));
-                                  const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                                  const mRateKey = `${grp.articleName}_${grp.fabricQuality || ''}_${targetW}`;
-                                  const fallbackMRateKey = `${grp.fabricQuality || ''}_${targetW}`;
-                                  const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
-                                  const parsedRate = parseFloat(rawRateVal);
-                                  if (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0) {
-                                    amountSum += (parsedRate * wDyedVal) * ((grp.rows || []).length || 1);
-                                  }
-                                });
-                              });
-                              return amountSum > 0
-                                ? `₹${amountSum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                : '₹0.00';
-                            })()}
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
 
-            {/* Bottom Actions Bar */}
+            {/* Visual half-cut cue & Show More + Edit button row */}
+            {!isConsumptionEditing && (
+              <div
+                className="position-relative d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-2 bg-white"
+                style={{
+                  marginTop: (!showAllConsumptionArticles && articleSections.length > 2) ? '-22px' : '0',
+                  background: (!showAllConsumptionArticles && articleSections.length > 2)
+                    ? 'linear-gradient(to bottom, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0.96) 55%, #ffffff 100%)'
+                    : '#ffffff',
+                  borderTop: (showAllConsumptionArticles || articleSections.length <= 2) ? '1px solid #e2e8f0' : 'none',
+                  zIndex: 5
+                }}
+              >
+                <div>
+                  {articleSections.length > 2 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm px-3.5 py-1 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
+                      style={{
+                        color: '#2e37a4',
+                        borderColor: '#c7d2fe',
+                        backgroundColor: '#eef2ff',
+                        borderWidth: '1px',
+                        borderStyle: 'solid',
+                        borderRadius: '20px',
+                        fontSize: '12px'
+                      }}
+                      onClick={() => setShowAllConsumptionArticles((prev) => !prev)}
+                    >
+                      <i className={`ti ti-chevron-${showAllConsumptionArticles ? 'up' : 'down'} fs-14`}></i>
+                      <span>
+                        {showAllConsumptionArticles
+                          ? 'Show Less'
+                          : `Show More (${articleSections.length - 2} more)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                  style={{
+                    color: '#2563eb',
+                    borderColor: '#bfdbfe',
+                    backgroundColor: '#ffffff',
+                    borderWidth: '1px',
+                    borderStyle: 'solid',
+                    borderRadius: '4px',
+                    fontSize: '13px'
+                  }}
+                  onClick={() => setIsConsumptionEditing(true)}
+                  title="Edit Fabric Colour & Consumption"
+                >
+                  <i className="ti ti-edit fs-5"></i>
+                  <span>Edit</span>
+                </button>
+              </div>
+            )}
+
+            {/* Single-line Summary & Edit Mode Actions Bar */}
             <div
-              className="d-flex flex-wrap align-items-center justify-content-between gap-2.5 p-3 px-4 bg-white"
+              className="d-flex flex-wrap align-items-center justify-content-between gap-2.5 p-2.5 px-4 bg-light"
               style={{ borderTop: '1px solid #cbd5e1' }}
             >
-              <div>
-                {!isConsumptionEditing && articleSections.length > 2 && (
+              <div className="d-flex flex-wrap align-items-center gap-3 fs-12 text-secondary">
+                <span className="fw-bold text-dark">
+                  <i className="ti ti-list-check me-1 text-primary"></i>
+                  {articleSections.length} Article{articleSections.length === 1 ? '' : 's'}
+                </span>
+                <span>&bull;</span>
+                <span>
+                  Total Dyed:{' '}
+                  <strong className="text-primary font-monospace">
+                    {(consumptionRows || []).reduce((s, r) => s + ((parseFloat(r.dyedRate) || 0) * (parseInt(r.pcs, 10) || 0)), 0).toFixed(2)} m
+                  </strong>
+                </span>
+                {showShrinkColumn && (
+                  <>
+                    <span>&bull;</span>
+                    <span>
+                      Total Greige:{' '}
+                      <strong className="text-dark font-monospace">
+                        {(consumptionRows || []).reduce((s, r) => {
+                          const gk = `${r.articleName}___${r.fabricQuality}___${r.role}`;
+                          const sk = `${r.articleName}_${r.fabricQuality}`;
+                          const src = (articleSourcing[gk] || articleSourcing[sk] || r.source || 'Greige').toLowerCase();
+                          if (src.includes('dyed')) return s;
+                          const sh = getFabricMasterShrinkage(r.fabricQuality);
+                          const dr = parseFloat(r.dyedRate) || 0;
+                          const pcs = parseInt(r.pcs, 10) || 0;
+                          return s + (dr * (1 + sh / 100) * pcs);
+                        }, 0).toFixed(2)} m
+                      </strong>
+                    </span>
+                  </>
+                )}
+              </div>
+              {isConsumptionEditing && (
+                <div className="d-flex align-items-center gap-2.5">
                   <button
                     type="button"
-                    className="btn btn-sm px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                    className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
+                    style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
+                    onClick={() => {
+                      handleCancelConsumption();
+                      setIsConsumptionEditing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
                     style={{
-                      color: '#2e37a4',
-                      borderColor: '#c7d2fe',
-                      backgroundColor: '#eef2ff',
+                      backgroundColor: '#2563eb',
+                      borderColor: '#2563eb',
                       borderWidth: '1px',
                       borderStyle: 'solid',
-                      borderRadius: '6px',
-                      fontSize: '12.5px'
+                      borderRadius: '4px',
+                      fontSize: '13px'
                     }}
-                    onClick={() => setShowAllConsumptionArticles((prev) => !prev)}
+                    onClick={handleSaveConsumption}
                   >
-                    <i className={`ti ti-chevron-${showAllConsumptionArticles ? 'up' : 'down'} fs-14`}></i>
-                    <span>
-                      {showAllConsumptionArticles
-                        ? 'Show Less'
-                        : `See More (${articleSections.length - 2} more)`}
-                    </span>
+                    <i className="ti ti-device-floppy fs-5"></i>
+                    <span>Save</span>
                   </button>
-                )}
-              </div>
-              <div className="d-flex align-items-center gap-2.5">
-                {isConsumptionEditing ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary px-3.5 py-1.5 fw-semibold bg-white"
-                      style={{ borderColor: '#cbd5e1', color: '#475569', fontSize: '13px', borderRadius: '4px' }}
-                      onClick={() => {
-                        handleCancelConsumption();
-                        setIsConsumptionEditing(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn px-4 py-1.5 fw-semibold text-white d-flex align-items-center gap-2"
-                      style={{
-                        backgroundColor: '#2563eb',
-                        borderColor: '#2563eb',
-                        borderWidth: '1px',
-                        borderStyle: 'solid',
-                        borderRadius: '4px',
-                        fontSize: '13px'
-                      }}
-                      onClick={handleSaveConsumption}
-                    >
-                      <i className="ti ti-device-floppy fs-5"></i>
-                      <span>Save</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
-                      style={{
-                        color: '#2563eb',
-                        borderColor: '#bfdbfe',
-                        backgroundColor: '#ffffff',
-                        borderWidth: '1px',
-                        borderStyle: 'solid',
-                        borderRadius: '4px',
-                        fontSize: '13px'
-                      }}
-                      onClick={() => setIsConsumptionEditing(true)}
-                      title="Edit Fabric Colour & Consumption"
-                    >
-                      <i className="ti ti-edit fs-5"></i>
-                      <span>Edit</span>
-                    </button>
-                  </>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
-            {/* Total Fabric Required Summary (Details-wise: Fabric Quality, Article, Process, Colour, Greige & Dyed) */}
+            {/* Total Fabric Required Summary Card (Strictly Fabric & Width alongside Total Dyed & Total Greige) */}
             {(() => {
-              const detailRows = [];
+              const summaryMap = new Map();
               (consumptionRows || []).forEach(r => {
                 const qName = (r.fabricQuality || '').trim();
                 const pcs = parseInt(r.pcs, 10) || 0;
                 if (!qName || pcs <= 0) return;
-                const dyedRate = parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0;
+
                 const groupKey = `${r.articleName}___${r.fabricQuality}___${r.role}`;
+                const poWidths = groupPoWidths[groupKey];
+                const selWidths = groupSelectedWidths[groupKey];
+                const poList = Array.isArray(poWidths)
+                  ? poWidths.filter(w => w && w !== '—')
+                  : (typeof poWidths === 'string' && poWidths && poWidths !== '—' ? [poWidths] : []);
+                const selList = Array.isArray(selWidths)
+                  ? selWidths.filter(w => w && w !== '—')
+                  : [];
+                const activeWidths = poList.length > 0
+                  ? poList
+                  : (selList.length > 0 ? selList : (r.width && r.width !== '—' ? [r.width] : []));
+                if (activeWidths.length === 0) return;
+
                 const sourcingKey = `${r.articleName}_${r.fabricQuality}`;
                 const artSourcing = (articleSourcing[groupKey] || articleSourcing[sourcingKey] || r.source || 'Greige').toLowerCase();
                 const isDyed = artSourcing.includes('dyed');
                 const shrink = isDyed ? 0 : getFabricMasterShrinkage(qName);
-                const greigeRate = isDyed ? 0 : (dyedRate * (1 + shrink / 100));
-                const totalDyed = dyedRate * pcs;
-                const totalGreige = isDyed ? 0 : (greigeRate * pcs);
 
-                const artMatch = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (r.articleName || '').trim().toLowerCase());
-                const fabMatch = (artMatch?.fabrics || []).find(f =>
-                  ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === qName.toLowerCase()) &&
-                  (!r.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (r.role || '').trim().toLowerCase())
-                ) || (artMatch?.fabrics || [])[0];
-                const resolvedProcess = r.process || fabMatch?.process || '';
-                const fabCol = (fabMatch?.color || fabMatch?.colorName || r.fabricColor || '').trim();
-                const resolvedColorName = (fabCol && fabCol.toLowerCase() !== 'self') ? fabCol : (r.colorName || '—');
-                const resolvedColorHex = (fabCol && fabCol.toLowerCase() !== 'self')
-                  ? (fabMatch?.colorHex || resolveFabricColorHex(fabCol))
-                  : r.colorHex;
+                activeWidths.forEach(resolvedWidth => {
+                  const rateKey = `${groupKey}___${resolvedWidth === '—' ? '' : resolvedWidth}`;
+                  const storedRate = widthDyedRates[rateKey];
+                  const dyedRate = (storedRate !== undefined && storedRate !== null && storedRate !== '')
+                    ? (parseFloat(storedRate) || 0)
+                    : (parseFloat(r.dyedRate) || parseFloat(r.dyedPerPiece) || 0);
 
-                detailRows.push({
-                  quality: qName,
-                  articleName: r.articleName || '—',
-                  role: r.role || '',
-                  process: resolvedProcess,
-                  colorName: resolvedColorName,
-                  colorHex: resolvedColorHex,
-                  pcs,
-                  totalGreige,
-                  totalDyed
+                  const greigeRate = isDyed ? 0 : (dyedRate * (1 + shrink / 100));
+                  const totalDyed = dyedRate * pcs;
+                  const totalGreige = isDyed ? 0 : (greigeRate * pcs);
+
+                  const normWidth = String(resolvedWidth || '').replace(/"/g, '').trim().toLowerCase();
+                  const mapKey = `${qName.toLowerCase()}___${normWidth}`;
+                  if (!summaryMap.has(mapKey)) {
+                    summaryMap.set(mapKey, {
+                      quality: qName,
+                      width: resolvedWidth,
+                      totalDyed: 0,
+                      totalGreige: 0
+                    });
+                  }
+                  const entry = summaryMap.get(mapKey);
+                  entry.totalDyed += totalDyed;
+                  entry.totalGreige += totalGreige;
                 });
               });
+              const detailRows = Array.from(summaryMap.values());
               if (detailRows.length === 0) return null;
               const grandGreige = detailRows.reduce((s, x) => s + x.totalGreige, 0);
               const grandDyed = detailRows.reduce((s, x) => s + x.totalDyed, 0);
@@ -6202,68 +6744,30 @@ export default function OrderDetailView({
                 <div className="p-3 px-4 border-top bg-light" style={{ borderColor: '#e2e8f0' }}>
                   <div className="mb-2">
                     <h6 className="fw-bold text-dark mb-0 fs-14">Total Fabric Required</h6>
-                    <small className="text-muted fs-11">Detailed Greige &amp; Dyed meters by fabric quality, article, process &amp; colour</small>
+                    <small className="text-muted fs-11">Total Dyed &amp; Total Greige quantities by Fabric &amp; Width</small>
                   </div>
                   <div className="table-responsive rounded-3 border bg-white">
                     <table className="table table-sm align-middle mb-0 fs-12">
                       <thead className="table-light">
                         <tr>
-                          <th className="py-2 px-3">Fabric Quality</th>
-                          <th className="py-2 px-3">Article</th>
-                          <th className="py-2 px-3">Process</th>
-                          <th className="py-2 px-3">Colour</th>
-                          <th className="py-2 px-3 text-end">Greige (mts)</th>
-                          <th className="py-2 px-3 text-end">Dyed (mts)</th>
+                          <th className="py-2 px-3">Fabric</th>
+                          <th className="py-2 px-3 text-center">Width</th>
+                          <th className="py-2 px-3 text-end">Total Dyed (mts)</th>
+                          <th className="py-2 px-3 text-end">Total Greige (mts)</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {detailRows.map((sr, sIdx) => {
-                          const bgHex = resolveFabricColorHex(sr.colorName, sr.colorHex);
-                          const isLight = isLightHexColor(bgHex);
-                          return (
-                            <tr key={sIdx}>
-                              <td className="px-3 fw-bold text-dark">
-                                {sr.quality}
-                                {sr.role && (
-                                  <span className="ms-1.5 badge bg-light text-secondary border" style={{ fontSize: '10px' }}>
-                                    {autoCapitalizeWords(sr.role)}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-3 fw-semibold text-dark">{sr.articleName}</td>
-                              <td className="px-3">
-                                {sr.process ? (
-                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle">{sr.process}</span>
-                                ) : '—'}
-                              </td>
-                              <td className="px-3">
-                                <span
-                                  className="d-inline-flex align-items-center justify-content-center fw-semibold px-2 py-0.5 rounded-2"
-                                  style={{
-                                    backgroundColor: bgHex,
-                                    color: isLight ? '#0f172a' : '#ffffff',
-                                    border: isLight ? '1px solid #cbd5e1' : '1px solid transparent',
-                                    fontSize: '11.5px',
-                                    whiteSpace: 'nowrap',
-                                    minWidth: '64px'
-                                  }}
-                                >
-                                  {sr.colorName}
-                                </span>
-                              </td>
-                              <td className="px-3 text-end font-monospace fw-bold">{sr.totalGreige > 0 ? `${sr.totalGreige.toFixed(2)} mts` : '—'}</td>
-                              <td className="px-3 text-end font-monospace fw-bold text-primary">{sr.totalDyed.toFixed(2)} mts</td>
-                            </tr>
-                          );
-                        })}
+                        {detailRows.map((sr, sIdx) => (
+                          <tr key={sIdx}>
+                            <td className="px-3 fw-bold text-dark">{sr.quality}</td>
+                            <td className="px-3 text-center font-monospace fw-semibold">
+                              {sr.width && sr.width !== '—' ? (String(sr.width).includes('"') ? sr.width : `${sr.width}"`) : '—'}
+                            </td>
+                            <td className="px-3 text-end font-monospace fw-bold text-primary">{sr.totalDyed.toFixed(2)} mts</td>
+                            <td className="px-3 text-end font-monospace fw-bold">{sr.totalGreige > 0 ? `${sr.totalGreige.toFixed(2)} mts` : '—'}</td>
+                          </tr>
+                        ))}
                       </tbody>
-                      <tfoot className="table-light fw-bold">
-                        <tr>
-                          <td colSpan={4} className="px-3 py-2 text-dark">TOTAL FABRIC REQUIRED</td>
-                          <td className="px-3 py-2 text-end font-monospace">{grandGreige > 0 ? `${grandGreige.toFixed(2)} mts` : '—'}</td>
-                          <td className="px-3 py-2 text-end font-monospace text-primary">{grandDyed.toFixed(2)} mts</td>
-                        </tr>
-                      </tfoot>
                     </table>
                   </div>
                 </div>
@@ -6641,10 +7145,14 @@ export default function OrderDetailView({
                             onClick={(e) => {
                               const rect = e.currentTarget.getBoundingClientRect();
                               const containerRect = e.currentTarget.closest('.position-relative')?.parentElement?.getBoundingClientRect() || e.currentTarget.parentElement.getBoundingClientRect();
+                              const existingCount = addedAccessories.filter(
+                                a => matchesCategory(a.category, catObj.id) && (a.varietyName || '').toLowerCase() === v.name.toLowerCase()
+                              ).length;
                               setPopoverState({
                                 catId: catObj.id,
                                 varName: v.name,
-                                count: '1',
+                                count: existingCount > 0 ? String(existingCount) : '',
+                                existingCount,
                                 x: rect.left - containerRect.left,
                                 y: rect.bottom - containerRect.top + 6
                               });
@@ -6684,16 +7192,38 @@ export default function OrderDetailView({
                         autoFocus
                         className="form-control form-control-sm text-center fw-bold"
                         style={{ fontSize: '13px', borderRadius: '6px' }}
-                        placeholder="Type qty & press Enter"
-                        value={popoverState.count ?? '1'}
-                        onChange={(e) => setPopoverState(prev => ({ ...prev, count: e.target.value }))}
+                        placeholder="0"
+                        value={popoverState.count ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const { catId, varName, existingCount = 0 } = popoverState;
+                          setPopoverState(prev => (prev ? { ...prev, count: val } : null));
+                          if (popoverTimerRef.current) clearTimeout(popoverTimerRef.current);
+                          const qty = parseInt(val, 10);
+                          if (qty >= 1 && qty <= 100) {
+                            const toAdd = existingCount > 0 ? Math.max(0, qty - existingCount) : qty;
+                            popoverTimerRef.current = setTimeout(() => {
+                              if (toAdd > 0) {
+                                handleAddMultipleAccessories(catId, varName, toAdd);
+                              }
+                              setPopoverState(null);
+                            }, 450);
+                          }
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            const qty = Math.max(1, parseInt(popoverState.count, 10) || 1);
-                            handleAddMultipleAccessories(popoverState.catId, popoverState.varName, qty);
+                            if (popoverTimerRef.current) clearTimeout(popoverTimerRef.current);
+                            const qty = parseInt(popoverState.count, 10);
+                            if (!qty || qty < 1) return;
+                            const existingCount = popoverState.existingCount || 0;
+                            const toAdd = existingCount > 0 ? Math.max(0, qty - existingCount) : qty;
+                            if (toAdd > 0) {
+                              handleAddMultipleAccessories(popoverState.catId, popoverState.varName, toAdd);
+                            }
                             setPopoverState(null);
                           } else if (e.key === 'Escape') {
+                            if (popoverTimerRef.current) clearTimeout(popoverTimerRef.current);
                             setPopoverState(null);
                           }
                         }}
@@ -6704,7 +7234,10 @@ export default function OrderDetailView({
                         type="button"
                         className="btn btn-sm btn-link text-muted p-0 text-decoration-none"
                         style={{ fontSize: '12px' }}
-                        onClick={() => setPopoverState(null)}
+                        onClick={() => {
+                          if (popoverTimerRef.current) clearTimeout(popoverTimerRef.current);
+                          setPopoverState(null);
+                        }}
                       >
                         Cancel
                       </button>
@@ -6720,14 +7253,10 @@ export default function OrderDetailView({
             )}
 
             {/* 4. Configured Accessories List or Empty State */}
-            {(() => {
-              let categoryItems = [...addedAccessories];
-
-              if (selectedCategories.length > 0) {
-                categoryItems = categoryItems.filter(item =>
-                  selectedCategories.some(cid => matchesCategory(item.category, cid))
-                );
-              }
+            {selectedCategories.length > 0 && (() => {
+              let categoryItems = addedAccessories.filter(item =>
+                selectedCategories.some(cid => matchesCategory(item.category, cid))
+              );
 
               if (accessorySearchQuery && accessorySearchQuery.trim()) {
                 const q = accessorySearchQuery.toLowerCase().trim();
@@ -7480,6 +8009,50 @@ export default function OrderDetailView({
             );
           })()}
         </>
+      )}
+
+      {showDetailBackConfirm && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 2100 }}
+        >
+          <div className="bg-white rounded-4 shadow-lg border p-4" style={{ maxWidth: '400px', width: '92%', borderColor: '#e2e8f0' }}>
+            <div className="d-flex align-items-center gap-2.5 mb-2">
+              <div
+                className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                style={{ width: '38px', height: '38px', backgroundColor: '#fef3c7', color: '#d97706' }}
+              >
+                <i className="ti ti-alert-triangle fs-20"></i>
+              </div>
+              <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
+            </div>
+            <p className="text-muted fs-13 mb-4">
+              You have unsaved changes on this page. Going back without saving will discard your entered data.
+            </p>
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-light border px-3 fw-semibold fs-13"
+                onClick={() => setShowDetailBackConfirm(false)}
+              >
+                No
+              </button>
+              <button
+                type="button"
+                className="btn text-white px-3 fw-semibold fs-13"
+                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                onClick={() => {
+                  setShowDetailBackConfirm(false);
+                  setHasDetailUnsavedChanges(false);
+                  clearAllDirty();
+                  if (onBack) onBack();
+                }}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

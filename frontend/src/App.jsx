@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar/Sidebar';
 import Header from './components/Header/Header';
 import OrdersModule from './components/Orders/OrdersModule';
@@ -21,6 +21,14 @@ import UsersAccessControlView from './components/Admin/UsersAccessControlView';
 import AdminApprovalsView from './components/Admin/AdminApprovalsView';
 import { isUserAdmin } from './data/rbacData';
 import { initGlobalTranslator } from './utils/i18nTranslator';
+import {
+  markDirty,
+  clearAllDirty,
+  hasUnsavedChanges,
+  registerConfirmHandler,
+  requestNavigation,
+  isTrackableFormControl
+} from './utils/unsavedChanges';
 
 /**
  * Error Boundary to catch render errors and prevent white blank screen
@@ -117,6 +125,11 @@ export default function App() {
     return '/orders';
   });
   const [sidebarClickCount, setSidebarClickCount] = useState(0);
+  const [unsavedConfirmCallback, setUnsavedConfirmCallback] = useState(null);
+  const currentRouteRef = useRef(currentRoute);
+  useEffect(() => {
+    currentRouteRef.current = currentRoute;
+  }, [currentRoute]);
   const [routeExtraData, setRouteExtraData] = useState(() => {
     try {
       const s = sessionStorage.getItem('erp_route_extra_data');
@@ -142,12 +155,44 @@ export default function App() {
     } catch (e) { }
   }, []);
 
+  // Register global unsaved changes confirmation handler and browser unload guard
+  useEffect(() => {
+    const unregister = registerConfirmHandler((onProceed) => {
+      setUnsavedConfirmCallback(() => onProceed);
+    });
+    const handleBeforeUnload = (e) => {
+      if (hasUnsavedChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      unregister();
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
+
   // Sync route with browser navigation (Back / Forward)
   useEffect(() => {
     const handlePopState = () => {
       if (typeof window !== 'undefined' && window.location.pathname) {
         const p = window.location.pathname.replace(/^\/react/, '') || '/dashboard';
-        setCurrentRoute((p === '/' || p === '') ? '/dashboard' : p);
+        const target = (p === '/' || p === '') ? '/dashboard' : p;
+        if (hasUnsavedChanges()) {
+          if (window.history?.pushState) {
+            window.history.pushState(null, '', `/react${currentRouteRef.current}`);
+          }
+          requestNavigation(() => {
+            clearAllDirty();
+            setCurrentRoute(target);
+            if (window.history?.pushState) {
+              window.history.pushState(null, '', `/react${target}`);
+            }
+          });
+          return;
+        }
+        setCurrentRoute(target);
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -156,33 +201,39 @@ export default function App() {
 
   // When user clicks explicitly in the Sidebar menu
   const handleSidebarNavigate = (route) => {
-    setCurrentRoute(route);
-    setRouteExtraData(null);
-    try {
-      sessionStorage.setItem('erp_active_route', route);
-      sessionStorage.removeItem('erp_route_extra_data');
-    } catch (e) { }
-    setSidebarClickCount((prev) => prev + 1);
-    if (typeof window !== 'undefined' && window.history?.pushState) {
-      window.history.pushState(null, '', `/react${route}`);
-    }
+    requestNavigation(() => {
+      clearAllDirty();
+      setCurrentRoute(route);
+      setRouteExtraData(null);
+      try {
+        sessionStorage.setItem('erp_active_route', route);
+        sessionStorage.removeItem('erp_route_extra_data');
+      } catch (e) { }
+      setSidebarClickCount((prev) => prev + 1);
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState(null, '', `/react${route}`);
+      }
+    });
   };
 
   // When internal submodules synchronize route (e.g. +GRN from PO, Run QC from GRN, Proceed to PO from Order)
   const handleRouteNavigate = (route, extraData) => {
-    setCurrentRoute(route);
-    setRouteExtraData(extraData || null);
-    try {
-      sessionStorage.setItem('erp_active_route', route);
-      if (extraData) {
-        sessionStorage.setItem('erp_route_extra_data', JSON.stringify(extraData));
-      } else {
-        sessionStorage.removeItem('erp_route_extra_data');
+    requestNavigation(() => {
+      clearAllDirty();
+      setCurrentRoute(route);
+      setRouteExtraData(extraData || null);
+      try {
+        sessionStorage.setItem('erp_active_route', route);
+        if (extraData) {
+          sessionStorage.setItem('erp_route_extra_data', JSON.stringify(extraData));
+        } else {
+          sessionStorage.removeItem('erp_route_extra_data');
+        }
+      } catch (e) { }
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState(null, '', `/react${route}`);
       }
-    } catch (e) { }
-    if (typeof window !== 'undefined' && window.history?.pushState) {
-      window.history.pushState(null, '', `/react${route}`);
-    }
+    });
   };
 
   const renderContent = () => {
@@ -350,6 +401,53 @@ export default function App() {
     );
   }
 
+  const handleMainInputCapture = (e) => {
+    if (isTrackableFormControl(e.target)) {
+      markDirty('form');
+    }
+  };
+
+  const handleMainSubmitCapture = () => {
+    clearAllDirty();
+  };
+
+  const handleMainClickCapture = (e) => {
+    const btn = e.target?.closest?.('button, a');
+    if (!btn || btn.disabled) return;
+    if (btn.getAttribute('data-bypass-unsaved') === 'true') return;
+    if (btn.getAttribute('data-local-back-confirm') === 'true') return;
+
+    const text = (btn.textContent || '').trim();
+    const title = (btn.getAttribute('title') || '').trim();
+
+    // Clear dirty state when user clicks a Save / Submit / Update / Confirm action
+    if (
+      btn.getAttribute('type') === 'submit' ||
+      /^(save|save as draft|save order|save &|submit|update|confirm|create|apply)/i.test(text)
+    ) {
+      clearAllDirty();
+      return;
+    }
+
+    // Intercept Back navigation buttons inside pages/sections when there are unsaved changes
+    const hasBackIcon = Boolean(btn.querySelector('.ti-arrow-left'));
+    const isBackAction =
+      hasBackIcon ||
+      /^(back|go back|back to\b)/i.test(text) ||
+      /^back\b/i.test(title);
+
+    if (isBackAction && hasUnsavedChanges()) {
+      e.preventDefault();
+      e.stopPropagation();
+      requestNavigation(() => {
+        clearAllDirty();
+        btn.setAttribute('data-bypass-unsaved', 'true');
+        btn.click();
+        btn.removeAttribute('data-bypass-unsaved');
+      });
+    }
+  };
+
   return (
     <div className="d-flex" style={{ minHeight: '100vh', background: '#f8f9fa' }}>
       {/* Sidebar */}
@@ -368,12 +466,63 @@ export default function App() {
           onOpenAuth={() => setIsAuthenticated(false)}
           onLogout={handleLogout}
         />
-        <main className="flex-grow-1 overflow-auto">
+        <main
+          className="flex-grow-1 overflow-auto"
+          onInputCapture={handleMainInputCapture}
+          onChangeCapture={handleMainInputCapture}
+          onSubmitCapture={handleMainSubmitCapture}
+          onClickCapture={handleMainClickCapture}
+        >
           <ErrorBoundary onReset={() => setCurrentRoute('/dashboard')}>
             {renderContent()}
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Global Unsaved Changes Confirmation Popup */}
+      {unsavedConfirmCallback && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.5)', zIndex: 2100 }}
+        >
+          <div className="bg-white rounded-4 shadow-lg border p-4" style={{ maxWidth: '400px', width: '92%', borderColor: '#e2e8f0' }}>
+            <div className="d-flex align-items-center gap-2.5 mb-2">
+              <div
+                className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                style={{ width: '38px', height: '38px', backgroundColor: '#fef3c7', color: '#d97706' }}
+              >
+                <i className="ti ti-alert-triangle fs-20"></i>
+              </div>
+              <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
+            </div>
+            <p className="text-muted fs-13 mb-4">
+              You have unsaved changes on this page. Going back without saving will discard your entered data.
+            </p>
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-light border px-3 fw-semibold fs-13"
+                onClick={() => setUnsavedConfirmCallback(null)}
+              >
+                No
+              </button>
+              <button
+                type="button"
+                className="btn text-white px-3 fw-semibold fs-13"
+                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                onClick={() => {
+                  const cb = unsavedConfirmCallback;
+                  setUnsavedConfirmCallback(null);
+                  clearAllDirty();
+                  if (cb) cb();
+                }}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
