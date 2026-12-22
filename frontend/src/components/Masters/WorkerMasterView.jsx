@@ -147,7 +147,7 @@ export default function WorkerMasterView() {
   });
 
   return (
-    <div className="container-fluid p-0">
+    <div className="container-fluid p-4">
       {toast && (
         <div
           className="position-fixed bottom-0 end-0 m-4 px-4 py-2.5 rounded-3 shadow-lg text-white fw-semibold fs-13 d-flex align-items-center gap-2"

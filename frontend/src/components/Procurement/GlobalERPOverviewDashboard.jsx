@@ -1205,9 +1205,15 @@ export default function GlobalERPOverviewDashboard({
             </div>
 
             {/* Live Reactive Table */}
-            <div className="table-responsive bg-white rounded-3 border overflow-hidden" style={{ borderColor: '#e2e8f0' }}>
-              <table className="table table-hover align-middle mb-0 fs-13">
-                <thead className="table-light text-secondary">
+            <div className="table-responsive bg-white rounded-3 border" style={{ borderColor: '#e2e8f0' }}>
+              <style>{`
+                .live-orders-pipeline-table th, .live-orders-pipeline-table td {
+                  padding: 8px 6px !important;
+                  vertical-align: middle;
+                }
+              `}</style>
+              <table className="table table-sm table-hover align-middle mb-0 fs-12 w-100 live-orders-pipeline-table">
+                <thead className="table-light text-secondary" style={{ fontSize: '11px' }}>
                   <tr>
                     <th style={{ fontWeight: 600 }}>Order #</th>
                     <th style={{ fontWeight: 600 }}>Style / Articles</th>
@@ -1253,13 +1259,13 @@ export default function GlobalERPOverviewDashboard({
                           <td className="fw-bold font-monospace" style={{ color: '#2e37a4' }}>
                             {so.id}
                           </td>
-                          <td>
-                            <div className="fw-semibold text-dark text-capitalize">
+                          <td style={{ maxWidth: '210px' }}>
+                            <div className="fw-semibold text-dark text-capitalize text-truncate" title={so.styleName || 'Kurta'}>
                               {so.styleName || 'Kurta'}
                             </div>
-                            <div className="d-flex align-items-center gap-1 mt-0.5">
+                            <div className="d-flex align-items-center flex-wrap gap-1 mt-0.5">
                               {(so.articles || [{ name: 'Kurta' }]).map((art, aIdx) => (
-                                <span key={aIdx} className="badge bg-light text-secondary border fs-11 py-0.5 px-1.5 rounded-2">
+                                <span key={aIdx} className="badge bg-light text-secondary border fs-10 py-0.5 px-1.5 rounded-2">
                                   {art.name === 'Pant' ? '👖' : '👕'} {art.name}
                                 </span>
                               ))}

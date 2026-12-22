@@ -512,8 +512,8 @@ export default function Header({
                 <div className="d-flex flex-column gap-1">
                   <button
                     type="button"
-                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
-                    style={{ width: '100%', textAlign: 'left', transition: 'background-color 0.15s ease' }}
+                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center justify-content-start gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
+                    style={{ width: '100%', textAlign: 'left', justifyContent: 'flex-start', transition: 'background-color 0.15s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     onClick={() => {
@@ -549,8 +549,8 @@ export default function Header({
 
                   <button
                     type="button"
-                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
-                    style={{ width: '100%', textAlign: 'left', transition: 'background-color 0.15s ease' }}
+                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center justify-content-start gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
+                    style={{ width: '100%', textAlign: 'left', justifyContent: 'flex-start', transition: 'background-color 0.15s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     onClick={() => {
@@ -564,8 +564,8 @@ export default function Header({
 
                   <button
                     type="button"
-                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
-                    style={{ width: '100%', textAlign: 'left', transition: 'background-color 0.15s ease' }}
+                    className="btn btn-link text-decoration-none text-dark d-flex align-items-center justify-content-start gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
+                    style={{ width: '100%', textAlign: 'left', justifyContent: 'flex-start', transition: 'background-color 0.15s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     onClick={() => {
@@ -578,8 +578,8 @@ export default function Header({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-link text-decoration-none text-warning-emphasis d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
-                    style={{ width: '100%', textAlign: 'left', transition: 'background-color 0.15s ease' }}
+                    className="btn btn-link text-decoration-none text-warning-emphasis d-flex align-items-center justify-content-start gap-2.5 px-3 py-2 rounded-3 fs-13 text-start transition-all"
+                    style={{ width: '100%', textAlign: 'left', justifyContent: 'flex-start', transition: 'background-color 0.15s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fffbeb')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     onClick={() => {
@@ -600,8 +600,8 @@ export default function Header({
                 <div className="pt-2 mt-2 border-top">
                   <button
                     type="button"
-                    className="btn btn-link text-decoration-none text-danger d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 fs-13 w-100 text-start transition-all"
-                    style={{ textAlign: 'left', transition: 'background-color 0.15s ease' }}
+                    className="btn btn-link text-decoration-none text-danger d-flex align-items-center justify-content-start gap-2.5 px-3 py-2 rounded-3 fs-13 w-100 text-start transition-all"
+                    style={{ textAlign: 'left', justifyContent: 'flex-start', transition: 'background-color 0.15s ease' }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fef2f2')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     onClick={() => {
