@@ -6,7 +6,7 @@ import React, { useState } from 'react';
  * Screen-fitted responsive table with ZERO horizontal overflow (No left-right scroll)
  * Fully clickable table rows to view/edit record directly
  */
-export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, onIssuePO, onCreateChallanFromPO, challans = [] }) {
+export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, onIssuePO, onDeletePO, onCreateChallanFromPO, challans = [] }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [vendorFilter, setVendorFilter] = useState('ALL');
@@ -390,6 +390,17 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
                           >
                             <i className={`ti ${isPoLocked(po) ? 'ti-lock-access' : (po.status === 'Draft' ? 'ti-pencil' : 'ti-eye')} fs-13`}></i>
                           </button>
+                          {onDeletePO && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-danger btn-sm p-1 rounded-2"
+                              style={{ width: '26px', height: '26px' }}
+                              title="Delete PO"
+                              onClick={() => onDeletePO(po)}
+                            >
+                              <i className="ti ti-trash fs-13"></i>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

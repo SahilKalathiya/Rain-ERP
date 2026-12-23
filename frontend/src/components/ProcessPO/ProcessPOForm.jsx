@@ -202,17 +202,43 @@ export default function ProcessPOForm({
         }
       }
       const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4.0);
-      const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || (
-        o.widthDyedRates && typeof o.widthDyedRates === 'object'
-          ? parseFloat(
-              o.widthDyedRates[`${artName}___${fabName}___${roleName}___${cleanWidthStr}`] ??
-              o.widthDyedRates[`${artName}___${fabName}______${cleanWidthStr}`] ??
-              0
-            ) || 0
-          : 0
-      );
-      const directGreigeCons = parseFloat(fc.greigeRate || fc.greigeLengthPerPiece || fc.greigePerPiece || 0);
       const isDyedSrc = String(fc.source || '').toLowerCase().includes('dyed');
+      const resolveDyedForWidth = (wRaw) => {
+        if (!o.widthDyedRates || typeof o.widthDyedRates !== 'object') return 0;
+        const wClean = String(wRaw || '').replace(/"/g, '').trim();
+        if (!wClean) return 0;
+        const candidates = [
+          `${artName}___${fabName}___${roleName}___${wClean}`,
+          `${artName}___${fabName}___${roleName}___${wClean}"`,
+          `${artName}___${fabName}______${wClean}`,
+          `${artName}___${fabName}______${wClean}"`
+        ];
+        for (const k of candidates) {
+          if (o.widthDyedRates[k] !== undefined && o.widthDyedRates[k] !== '') {
+            return parseFloat(o.widthDyedRates[k]) || 0;
+          }
+        }
+        const fuzzyKey = Object.keys(o.widthDyedRates).find(k => {
+          const parts = k.split('___');
+          const kArt = (parts[0] || '').trim().toLowerCase();
+          const kFab = (parts[1] || '').trim().toLowerCase();
+          const kW = (parts[3] || '').replace(/"/g, '').trim().toLowerCase();
+          return kArt === artName.toLowerCase() && (!fabName || kFab === fabName.toLowerCase()) && kW === wClean.toLowerCase();
+        });
+        return fuzzyKey ? (parseFloat(o.widthDyedRates[fuzzyKey]) || 0) : 0;
+      };
+      const widthConsMapForRow = {};
+      const widthListForRow = cleanWidthStr
+        ? cleanWidthStr.split(',').map(s => s.replace(/"/g, '').trim()).filter(Boolean)
+        : [];
+      widthListForRow.forEach(wItem => {
+        const dW = resolveDyedForWidth(wItem);
+        if (dW > 0) {
+          widthConsMapForRow[wItem] = isDyedSrc ? Number(dW.toFixed(2)) : Number((dW * (1 + currentShrink / 100)).toFixed(2));
+        }
+      });
+      const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || resolveDyedForWidth(widthListForRow[0] || cleanWidthStr);
+      const directGreigeCons = parseFloat(fc.greigeRate || fc.greigeLengthPerPiece || fc.greigePerPiece || 0);
       const currentGreigeCons = directGreigeCons > 0
         ? directGreigeCons
         : (rawDyedForCons > 0
@@ -283,6 +309,7 @@ export default function ProcessPOForm({
           process: resolvedProcess,
           articles: artName ? [artName] : [],
           width: cleanWidthStr,
+          widthConsMap: { ...widthConsMapForRow },
           rate: itemRate,
           requiredMeters: req,
           alreadyReceivedMeters: rec,
@@ -302,6 +329,9 @@ export default function ProcessPOForm({
         }
         if (artName && !grp.articles.includes(artName)) {
           grp.articles.push(artName);
+        }
+        if (Object.keys(widthConsMapForRow).length > 0) {
+          grp.widthConsMap = { ...(grp.widthConsMap || {}), ...widthConsMapForRow };
         }
         // Sum pieces across combined articles
         grp.pcs += currentPcs;
@@ -343,10 +373,16 @@ export default function ProcessPOForm({
               const itWidth = String(it.width || '').replace(/"/g, '').trim();
               const grpWidth = String(entry.width || '').replace(/"/g, '').trim();
               const itArt = String(it.article_name || it.article || '').toLowerCase().trim();
+              const grpWidths = grpWidth ? grpWidth.split(',').map(w => w.replace(/"/g, '').trim()).filter(Boolean) : [];
+              const itWidths = itWidth ? itWidth.split(',').map(w => w.replace(/"/g, '').trim()).filter(Boolean) : [];
 
               const fabMatch = !itFab || !grpFab || itFab === grpFab;
               const colMatch = !itCol || !grpCol || itCol === grpCol;
-              const widthMatch = !itWidth || !grpWidth || itWidth === grpWidth;
+              const widthMatch =
+                itWidths.length === 0 ||
+                grpWidths.length === 0 ||
+                itWidth === grpWidth ||
+                itWidths.some(iw => grpWidths.includes(iw));
 
               const artMatch = !itArt ||
                 itArt === joinedArticles.toLowerCase() ||
@@ -384,6 +420,7 @@ export default function ProcessPOForm({
         article: joinedArticles,
         articlesList: entry.articles,
         width: entry.width,
+        widthConsMap: entry.widthConsMap || {},
         rate: entry.rate || 0,
         requiredMeters: req,
         alreadyReceivedMeters: rec,
@@ -447,9 +484,11 @@ export default function ProcessPOForm({
     const handleOrdersSync = () => setAvailableSalesOrders(loadDynamicSalesOrders());
     window.addEventListener('storage', handleOrdersSync);
     window.addEventListener('erp_orders_updated', handleOrdersSync);
+    window.addEventListener('erp_sales_order_updated', handleOrdersSync);
     return () => {
       window.removeEventListener('storage', handleOrdersSync);
       window.removeEventListener('erp_orders_updated', handleOrdersSync);
+      window.removeEventListener('erp_sales_order_updated', handleOrdersSync);
     };
   }, []);
 
@@ -1119,15 +1158,48 @@ export default function ProcessPOForm({
     return editingSection === section || editingSection === 'all';
   };
 
-  // Get available widths for a specific item row from Fabric Master
+  const getWidthConsMapForItem = (item) => {
+    const map = { ...(item?.width_cons_map || {}) };
+    if (item?.order_item_id) {
+      for (const ord of availableSalesOrders) {
+        const matchIt = (ord.items || []).find(it => it.id === item.order_item_id) ||
+          (ord.separateItems || []).find(it => it.id === item.order_item_id);
+        if (matchIt?.widthConsMap) {
+          Object.assign(map, matchIt.widthConsMap);
+          break;
+        }
+      }
+    }
+    return map;
+  };
+
+  const getOrderWidthsForItem = (item) => {
+    const poWidths = Array.isArray(item?.po_widths) ? item.po_widths : [];
+    const mapWidths = Object.keys(getWidthConsMapForItem(item));
+    const itemSplitWidths = String(item?.width || '').includes(',')
+      ? String(item.width).split(',').map(w => w.replace(/"/g, '').trim()).filter(Boolean)
+      : [];
+    return Array.from(new Set([...poWidths, ...mapWidths, ...itemSplitWidths]));
+  };
+
+  // Get available widths for a specific item row (only Order PO widths for order-linked rows; Fabric Master widths for manual rows)
   const getAvailableWidthsForItem = (item) => {
+    const orderWidths = getOrderWidthsForItem(item);
+    if (item?.order_item_id && orderWidths.length > 0) {
+      return orderWidths;
+    }
+
     const matched =
       (item.fabric_id && fabricList.find(f => f.id === item.fabric_id)) ||
       (item.fabric_name && fabricList.find(f => (f.name || '').trim().toLowerCase() === item.fabric_name.trim().toLowerCase()));
-    if (matched && Array.isArray(matched.widths) && matched.widths.length > 0) {
-      return matched.widths;
+    const fabWidths = (matched && Array.isArray(matched.widths) && matched.widths.length > 0)
+      ? matched.widths.map(w => String(w).replace(/"/g, '').trim()).filter(Boolean)
+      : ['44', '48', '50', '54', '58', '60'];
+
+    if (orderWidths.length > 0) {
+      return Array.from(new Set([...orderWidths, ...fabWidths]));
     }
-    return ['44', '48', '50', '54', '58', '60'];
+    return fabWidths;
   };
 
   // =========================================================================
@@ -1422,6 +1494,17 @@ export default function ProcessPOForm({
       orderItem.fabric && f.name && (f.name.toLowerCase().includes(orderItem.fabric.toLowerCase()) || orderItem.fabric.toLowerCase().includes(f.name.toLowerCase()))
     );
 
+    const rawWidthStr = String(orderItem.width || '48');
+    const parsedPoWidths = rawWidthStr
+      .split(',')
+      .map(w => w.replace(/"/g, '').trim())
+      .filter(Boolean);
+    const defaultWidth = parsedPoWidths[0] || '48';
+    const wConsMap = orderItem.widthConsMap || {};
+    const resolvedCons = (wConsMap[defaultWidth] && parseFloat(wConsMap[defaultWidth]) > 0)
+      ? Number(parseFloat(wConsMap[defaultWidth]).toFixed(2))
+      : cons;
+
     const newRow = {
       id: Date.now() + Math.random(),
       order_item_id: orderItem.id,
@@ -1434,11 +1517,13 @@ export default function ProcessPOForm({
       color_name: orderItem.color || 'Beige',
       color_hex: orderItem.colorHex || '#F5F5DC',
       article_name: orderItem.article || 'Kurta',
-      width: String(orderItem.width || '48').replace(/"/g, ''),
+      width: defaultWidth,
+      po_widths: parsedPoWidths,
+      width_cons_map: wConsMap,
       quantity_meters: '',
       quantity_pieces: '',
       required_meters: parseFloat(orderItem.requiredMeters || orderItem.pendingMeters || 0) || '',
-      consumption_per_piece: cons,
+      consumption_per_piece: resolvedCons,
       shrinkage_percent: shrink,
       raw_fabric_meters: '',
       fabric_rate: itemRate !== '' ? itemRate : '',
@@ -2392,9 +2477,9 @@ export default function ProcessPOForm({
                     </div>
                   </th>
                   <th className="text-nowrap" style={{ minWidth: '105px' }}>ARTICLE</th>
-                  <th className="text-nowrap" style={{ minWidth: '76px' }}>WIDTH</th>
-                  <th className="text-center text-nowrap" style={{ minWidth: '78px' }} title="Average fabric required per garment piece in metres (e.g. 2.60)">
-                    AVG/PC<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(M)</span>
+                  <th className="text-nowrap" style={{ minWidth: '116px' }}>WIDTH</th>
+                  <th className="text-center text-nowrap" style={{ minWidth: '74px' }} title="Average fabric required per garment piece in metres (e.g. 2.60)">
+                    CONSUMP-<br />TION <span style={{ fontSize: '9.5px', fontWeight: 600 }}>(M)</span>
                   </th>
                   <th className="text-end text-dark text-nowrap" style={{ minWidth: '96px' }}>METRES *</th>
                   <th className="text-end text-dark text-nowrap" style={{ minWidth: '74px' }}>PIECES *</th>
@@ -2566,24 +2651,52 @@ export default function ProcessPOForm({
                           </select>
                         </td>
 
-                        {/* Width from Fabric Master */}
+                        {/* Width (Order PO widths only for linked rows; editable only when >= 2 PO widths) */}
                         <td>
-                          <select
-                            className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
-                            style={{ borderColor: '#cbd5e1', height: '36px' }}
-                            value={item.width || ''}
-                            disabled={!canEditRowDetails}
-                            onChange={(e) => updateItem(idx, { width: e.target.value })}
-                          >
-                            <option value="">Width</option>
-                            {item.width && !rowWidthOptions.some(w => String(w).replace(/"/g, '') === String(item.width).replace(/"/g, '')) && (
-                              <option value={String(item.width).replace(/"/g, '')}>{String(item.width).replace(/"/g, '')}"</option>
-                            )}
-                            {rowWidthOptions.map(w => {
-                              const cleanW = String(w).replace(/"/g, '');
-                              return <option key={cleanW} value={cleanW}>{cleanW}"</option>;
-                            })}
-                          </select>
+                          {(() => {
+                            const wConsMap = getWidthConsMapForItem(item);
+                            const orderWidthsForItem = getOrderWidthsForItem(item);
+                            const isWidthEditable = item.order_item_id
+                              ? (isSectionEditable('items') && orderWidthsForItem.length >= 2)
+                              : canEditRowDetails;
+                            const cleanCurW = String(item.width || '').includes(',')
+                              ? String(item.width).split(',')[0].replace(/"/g, '').trim()
+                              : String(item.width || '').replace(/"/g, '').trim();
+                            return (
+                              <select
+                                className="form-select form-select-sm bg-white fs-13 w-100 form-select-clean"
+                                style={{ borderColor: '#cbd5e1', height: '36px' }}
+                                value={cleanCurW}
+                                disabled={!isWidthEditable}
+                                onChange={(e) => {
+                                  const nextW = e.target.value;
+                                  const nextCons = wConsMap[nextW];
+                                  if (nextCons && parseFloat(nextCons) > 0) {
+                                    updateItem(idx, {
+                                      width: nextW,
+                                      consumption_per_piece: Number(parseFloat(nextCons).toFixed(2))
+                                    });
+                                  } else {
+                                    updateItem(idx, { width: nextW });
+                                  }
+                                }}
+                              >
+                                <option value="">Width</option>
+                                {cleanCurW && !rowWidthOptions.some(w => String(w).replace(/"/g, '') === cleanCurW) && (
+                                  <option value={cleanCurW}>{cleanCurW}"</option>
+                                )}
+                                {rowWidthOptions.map(w => {
+                                  const cleanW = String(w).replace(/"/g, '');
+                                  const wCons = wConsMap[cleanW];
+                                  return (
+                                    <option key={cleanW} value={cleanW}>
+                                      {cleanW}"{wCons ? ` (${wCons}m)` : ''}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            );
+                          })()}
                         </td>
 
                         {/* Dynamic Consumption Formula Input (PDF Section 3.2) */}

@@ -25289,8 +25289,10 @@
       const saved = getStoredData("erp_sales_orders_v1", []);
       const updated = [updatedOrder, ...saved.filter((o) => o.id !== updatedOrder.id)];
       setStoredData("erp_sales_orders_v1", updated);
+      syncLinkedProcessPOsWithOrder(updatedOrder);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("erp_orders_updated"));
         window.dispatchEvent(new CustomEvent("erp_sales_order_updated", { detail: updatedOrder }));
       }
       if (onUpdateOrder) {
@@ -25320,8 +25322,10 @@
       const saved = getStoredData("erp_sales_orders_v1", []);
       const updated = [updatedOrder, ...saved.filter((o) => o.id !== updatedOrder.id)];
       setStoredData("erp_sales_orders_v1", updated);
+      syncLinkedProcessPOsWithOrder(updatedOrder);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("erp_orders_updated"));
         window.dispatchEvent(new CustomEvent("erp_sales_order_updated", { detail: updatedOrder }));
       }
       if (onUpdateOrder) {
@@ -25334,6 +25338,86 @@
         requestAnimationFrame(() => {
           window.scrollTo({ top: currentScroll, behavior: "instant" });
         });
+      }
+    };
+    const syncLinkedProcessPOsWithOrder = (updatedOrder) => {
+      if (!updatedOrder?.id) return;
+      try {
+        const rawKey = localStorage.getItem("erp_process_pos_v1") ? "erp_process_pos_v1" : localStorage.getItem("erp_process_pos") ? "erp_process_pos" : "erp_process_pos_v1";
+        const storedPOs = JSON.parse(localStorage.getItem(rawKey) || "[]");
+        if (!Array.isArray(storedPOs) || storedPOs.length === 0) return;
+        const consList = Array.isArray(updatedOrder.fabricConsumptions) ? updatedOrder.fabricConsumptions : [];
+        const wRates = updatedOrder.widthDyedRates && typeof updatedOrder.widthDyedRates === "object" ? updatedOrder.widthDyedRates : {};
+        const gPoW = updatedOrder.groupPoWidths && typeof updatedOrder.groupPoWidths === "object" ? updatedOrder.groupPoWidths : {};
+        const artSrc = updatedOrder.articleSourcing && typeof updatedOrder.articleSourcing === "object" ? updatedOrder.articleSourcing : {};
+        let anyPoChanged = false;
+        const nextPOs = storedPOs.map((po) => {
+          const isLinked = po.linked_sales_order_id === updatedOrder.id || Array.isArray(po.linked_sales_order_ids) && po.linked_sales_order_ids.includes(updatedOrder.id);
+          if (!isLinked || po.status === "Cancelled" || !Array.isArray(po.items)) return po;
+          let poChanged = false;
+          const nextItems = po.items.map((it) => {
+            const itArt = String(it.article_name || "").trim().toLowerCase();
+            const itFab = String(it.fabric_name || "").trim().toLowerCase();
+            const itCol = String(it.color_name || "").trim().toLowerCase();
+            const matchedFc = consList.find((fc) => {
+              const fcArt = String(fc.articleName || fc.article || "").trim().toLowerCase();
+              const fcFab = String(fc.fabricQuality || fc.fabric || "").trim().toLowerCase();
+              const fcCol = String(fc.colorName || fc.color || "").trim().toLowerCase();
+              return (!itArt || fcArt === itArt) && (!itFab || fcFab === itFab) && (!itCol || fcCol === itCol);
+            });
+            if (!matchedFc) return it;
+            const artName = matchedFc.articleName || matchedFc.article || it.article_name || "";
+            const fabName = matchedFc.fabricQuality || matchedFc.fabric || it.fabric_name || "";
+            const roleName = matchedFc.role || "";
+            const shrink = parseFloat(matchedFc.shrinkPct || matchedFc.shrinkage || it.shrinkage_percent || 4) || 0;
+            const isDyedSrc = String(artSrc[artName] || matchedFc.source || "").toLowerCase().includes("dyed");
+            const poKeyExact = `${artName}___${fabName}___${roleName}`;
+            const poKeyFuzzy = Object.keys(gPoW).find((k) => k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`));
+            const rawPoWs = gPoW[poKeyExact] || (poKeyFuzzy ? gPoW[poKeyFuzzy] : null);
+            const poWidths = Array.isArray(rawPoWs) ? rawPoWs.map((w) => String(w).replace(/"/g, "").trim()).filter((w) => w && w !== "\u2014" && w !== "-") : rawPoWs && rawPoWs !== "\u2014" && rawPoWs !== "-" ? [String(rawPoWs).replace(/"/g, "").trim()] : Array.isArray(it.po_widths) ? it.po_widths : [];
+            const nextWidthConsMap = {};
+            poWidths.forEach((wClean) => {
+              const rateKey = Object.keys(wRates).find((rk) => {
+                const parts = rk.split("___");
+                const rArt = (parts[0] || "").trim().toLowerCase();
+                const rFab = (parts[1] || "").trim().toLowerCase();
+                const rW = (parts[3] || "").replace(/"/g, "").trim().toLowerCase();
+                return rArt === artName.toLowerCase() && (!fabName || rFab === fabName.toLowerCase()) && rW === wClean.toLowerCase();
+              });
+              const dyedVal = rateKey ? parseFloat(wRates[rateKey]) || 0 : 0;
+              if (dyedVal > 0) {
+                nextWidthConsMap[wClean] = isDyedSrc ? Number(dyedVal.toFixed(2)) : Number((dyedVal * (1 + shrink / 100)).toFixed(2));
+              }
+            });
+            const curW = String(it.width || "").split(",")[0].replace(/"/g, "").trim();
+            const targetW = poWidths.length > 0 && !poWidths.includes(curW) ? poWidths[0] : curW;
+            const nextCons = nextWidthConsMap[targetW] || it.consumption_per_piece;
+            const qMeters = parseFloat(it.quantity_meters) || 0;
+            const nextPcs = qMeters > 0 && nextCons > 0 ? Math.floor(qMeters / nextCons) : it.quantity_pieces;
+            poChanged = true;
+            return {
+              ...it,
+              width: targetW || it.width,
+              po_widths: poWidths.length > 0 ? poWidths : it.po_widths,
+              width_cons_map: Object.keys(nextWidthConsMap).length > 0 ? nextWidthConsMap : it.width_cons_map,
+              consumption_per_piece: nextCons,
+              shrinkage_percent: shrink,
+              quantity_pieces: nextPcs
+            };
+          });
+          if (!poChanged) return po;
+          anyPoChanged = true;
+          const totPcs = nextItems.reduce((s, x) => s + (parseInt(x.quantity_pieces, 10) || 0), 0);
+          return { ...po, items: nextItems, total_pieces: totPcs };
+        });
+        if (anyPoChanged) {
+          localStorage.setItem(rawKey, JSON.stringify(nextPOs));
+          if (rawKey === "erp_process_pos_v1") {
+            localStorage.setItem("erp_process_pos", JSON.stringify(nextPOs));
+          }
+          window.dispatchEvent(new Event("erp_process_pos_updated"));
+        }
+      } catch (e) {
       }
     };
     const handleSaveFullOrder = (status, skipRedirect = false) => {
@@ -25413,8 +25497,10 @@
       const saved = getStoredData("erp_sales_orders_v1", []);
       const updated = [updatedOrder, ...saved.filter((o) => o.id !== updatedOrder.id)];
       setStoredData("erp_sales_orders_v1", updated);
+      syncLinkedProcessPOsWithOrder(updatedOrder);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("erp_orders_updated"));
         window.dispatchEvent(new CustomEvent("erp_sales_order_updated", { detail: updatedOrder }));
       }
       if (onUpdateOrder) {
@@ -25447,8 +25533,10 @@
       const saved = getStoredData("erp_sales_orders_v1", []);
       const updated = [updatedOrder, ...saved.filter((o) => o.id !== updatedOrder.id)];
       setStoredData("erp_sales_orders_v1", updated);
+      syncLinkedProcessPOsWithOrder(updatedOrder);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("erp_orders_updated"));
         window.dispatchEvent(new CustomEvent("erp_sales_order_updated", { detail: updatedOrder }));
       }
       if (onUpdateOrder) {
@@ -26695,8 +26783,10 @@
       const saved = getStoredData("erp_sales_orders_v1", []);
       const updated = [updatedOrder, ...saved.filter((o) => o.id !== updatedOrder.id)];
       setStoredData("erp_sales_orders_v1", updated);
+      syncLinkedProcessPOsWithOrder(updatedOrder);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("storage"));
+        window.dispatchEvent(new Event("erp_orders_updated"));
         window.dispatchEvent(new CustomEvent("erp_sales_order_updated", { detail: updatedOrder }));
       }
       if (onUpdateOrder) {
@@ -53931,7 +54021,7 @@
 
   // frontend/src/components/ProcessPO/ProcessPOList.jsx
   var import_react40 = __toESM(require_react());
-  function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, onIssuePO, onCreateChallanFromPO, challans = [] }) {
+  function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, onIssuePO, onDeletePO, onCreateChallanFromPO, challans = [] }) {
     const [searchTerm, setSearchTerm] = (0, import_react40.useState)("");
     const [statusFilter, setStatusFilter] = (0, import_react40.useState)("ALL");
     const [vendorFilter, setVendorFilter] = (0, import_react40.useState)("ALL");
@@ -54162,6 +54252,16 @@
             onClick: () => onViewPO(po)
           },
           /* @__PURE__ */ import_react40.default.createElement("i", { className: `ti ${isPoLocked(po) ? "ti-lock-access" : po.status === "Draft" ? "ti-pencil" : "ti-eye"} fs-13` })
+        ), onDeletePO && /* @__PURE__ */ import_react40.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-outline-danger btn-sm p-1 rounded-2",
+            style: { width: "26px", height: "26px" },
+            title: "Delete PO",
+            onClick: () => onDeletePO(po)
+          },
+          /* @__PURE__ */ import_react40.default.createElement("i", { className: "ti ti-trash fs-13" })
         )))
       );
     })))), /* @__PURE__ */ import_react40.default.createElement("div", { className: "card-footer bg-white border-top py-2.5 px-4 d-flex justify-content-between align-items-center text-muted fs-12" }, /* @__PURE__ */ import_react40.default.createElement("span", null, "Showing ", /* @__PURE__ */ import_react40.default.createElement("strong", null, filtered.length), " of ", /* @__PURE__ */ import_react40.default.createElement("strong", null, pos.length), " records"), /* @__PURE__ */ import_react40.default.createElement("span", { className: "d-flex align-items-center gap-1" }, /* @__PURE__ */ import_react40.default.createElement("i", { className: "ti ti-pointer text-primary" }), " Click any row to view & edit full PO details"))));
@@ -54301,11 +54401,41 @@
           }
         }
         const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4);
-        const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || (o.widthDyedRates && typeof o.widthDyedRates === "object" ? parseFloat(
-          o.widthDyedRates[`${artName}___${fabName}___${roleName}___${cleanWidthStr}`] ?? o.widthDyedRates[`${artName}___${fabName}______${cleanWidthStr}`] ?? 0
-        ) || 0 : 0);
-        const directGreigeCons = parseFloat(fc.greigeRate || fc.greigeLengthPerPiece || fc.greigePerPiece || 0);
         const isDyedSrc = String(fc.source || "").toLowerCase().includes("dyed");
+        const resolveDyedForWidth = (wRaw) => {
+          if (!o.widthDyedRates || typeof o.widthDyedRates !== "object") return 0;
+          const wClean = String(wRaw || "").replace(/"/g, "").trim();
+          if (!wClean) return 0;
+          const candidates = [
+            `${artName}___${fabName}___${roleName}___${wClean}`,
+            `${artName}___${fabName}___${roleName}___${wClean}"`,
+            `${artName}___${fabName}______${wClean}`,
+            `${artName}___${fabName}______${wClean}"`
+          ];
+          for (const k of candidates) {
+            if (o.widthDyedRates[k] !== void 0 && o.widthDyedRates[k] !== "") {
+              return parseFloat(o.widthDyedRates[k]) || 0;
+            }
+          }
+          const fuzzyKey = Object.keys(o.widthDyedRates).find((k) => {
+            const parts = k.split("___");
+            const kArt = (parts[0] || "").trim().toLowerCase();
+            const kFab = (parts[1] || "").trim().toLowerCase();
+            const kW = (parts[3] || "").replace(/"/g, "").trim().toLowerCase();
+            return kArt === artName.toLowerCase() && (!fabName || kFab === fabName.toLowerCase()) && kW === wClean.toLowerCase();
+          });
+          return fuzzyKey ? parseFloat(o.widthDyedRates[fuzzyKey]) || 0 : 0;
+        };
+        const widthConsMapForRow = {};
+        const widthListForRow = cleanWidthStr ? cleanWidthStr.split(",").map((s) => s.replace(/"/g, "").trim()).filter(Boolean) : [];
+        widthListForRow.forEach((wItem) => {
+          const dW = resolveDyedForWidth(wItem);
+          if (dW > 0) {
+            widthConsMapForRow[wItem] = isDyedSrc ? Number(dW.toFixed(2)) : Number((dW * (1 + currentShrink / 100)).toFixed(2));
+          }
+        });
+        const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || resolveDyedForWidth(widthListForRow[0] || cleanWidthStr);
+        const directGreigeCons = parseFloat(fc.greigeRate || fc.greigeLengthPerPiece || fc.greigePerPiece || 0);
         const currentGreigeCons = directGreigeCons > 0 ? directGreigeCons : rawDyedForCons > 0 ? Number((isDyedSrc ? rawDyedForCons : rawDyedForCons * (1 + currentShrink / 100)).toFixed(2)) : 0;
         const currentCons = currentGreigeCons || parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
         let itemRate = 0;
@@ -54364,6 +54494,7 @@
             process: resolvedProcess,
             articles: artName ? [artName] : [],
             width: cleanWidthStr,
+            widthConsMap: { ...widthConsMapForRow },
             rate: itemRate,
             requiredMeters: req,
             alreadyReceivedMeters: rec,
@@ -54383,6 +54514,9 @@
           }
           if (artName && !grp.articles.includes(artName)) {
             grp.articles.push(artName);
+          }
+          if (Object.keys(widthConsMapForRow).length > 0) {
+            grp.widthConsMap = { ...grp.widthConsMap || {}, ...widthConsMapForRow };
           }
           grp.pcs += currentPcs;
           grp.totalCons += currentCons;
@@ -54417,9 +54551,11 @@
                 const itWidth = String(it.width || "").replace(/"/g, "").trim();
                 const grpWidth = String(entry.width || "").replace(/"/g, "").trim();
                 const itArt = String(it.article_name || it.article || "").toLowerCase().trim();
+                const grpWidths = grpWidth ? grpWidth.split(",").map((w) => w.replace(/"/g, "").trim()).filter(Boolean) : [];
+                const itWidths = itWidth ? itWidth.split(",").map((w) => w.replace(/"/g, "").trim()).filter(Boolean) : [];
                 const fabMatch = !itFab || !grpFab || itFab === grpFab;
                 const colMatch = !itCol || !grpCol || itCol === grpCol;
-                const widthMatch = !itWidth || !grpWidth || itWidth === grpWidth;
+                const widthMatch = itWidths.length === 0 || grpWidths.length === 0 || itWidth === grpWidth || itWidths.some((iw) => grpWidths.includes(iw));
                 const artMatch = !itArt || itArt === joinedArticles.toLowerCase() || entry.articles.some((a) => a.toLowerCase().trim() === itArt) || joinedArticles.toLowerCase().includes(itArt);
                 if (fabMatch && colMatch && widthMatch && artMatch) {
                   ord += parseFloat(it.quantity_meters) || 0;
@@ -54444,6 +54580,7 @@
           article: joinedArticles,
           articlesList: entry.articles,
           width: entry.width,
+          widthConsMap: entry.widthConsMap || {},
           rate: entry.rate || 0,
           requiredMeters: req,
           alreadyReceivedMeters: rec,
@@ -54496,9 +54633,11 @@
       const handleOrdersSync = () => setAvailableSalesOrders(loadDynamicSalesOrders());
       window.addEventListener("storage", handleOrdersSync);
       window.addEventListener("erp_orders_updated", handleOrdersSync);
+      window.addEventListener("erp_sales_order_updated", handleOrdersSync);
       return () => {
         window.removeEventListener("storage", handleOrdersSync);
         window.removeEventListener("erp_orders_updated", handleOrdersSync);
+        window.removeEventListener("erp_sales_order_updated", handleOrdersSync);
       };
     }, []);
     const loadFabricsFromMaster = () => {
@@ -55049,12 +55188,36 @@
       if (!isReadOnly) return true;
       return editingSection === section || editingSection === "all";
     };
-    const getAvailableWidthsForItem = (item) => {
-      const matched = item.fabric_id && fabricList.find((f) => f.id === item.fabric_id) || item.fabric_name && fabricList.find((f) => (f.name || "").trim().toLowerCase() === item.fabric_name.trim().toLowerCase());
-      if (matched && Array.isArray(matched.widths) && matched.widths.length > 0) {
-        return matched.widths;
+    const getWidthConsMapForItem = (item) => {
+      const map = { ...item?.width_cons_map || {} };
+      if (item?.order_item_id) {
+        for (const ord of availableSalesOrders) {
+          const matchIt = (ord.items || []).find((it) => it.id === item.order_item_id) || (ord.separateItems || []).find((it) => it.id === item.order_item_id);
+          if (matchIt?.widthConsMap) {
+            Object.assign(map, matchIt.widthConsMap);
+            break;
+          }
+        }
       }
-      return ["44", "48", "50", "54", "58", "60"];
+      return map;
+    };
+    const getOrderWidthsForItem = (item) => {
+      const poWidths = Array.isArray(item?.po_widths) ? item.po_widths : [];
+      const mapWidths = Object.keys(getWidthConsMapForItem(item));
+      const itemSplitWidths = String(item?.width || "").includes(",") ? String(item.width).split(",").map((w) => w.replace(/"/g, "").trim()).filter(Boolean) : [];
+      return Array.from(/* @__PURE__ */ new Set([...poWidths, ...mapWidths, ...itemSplitWidths]));
+    };
+    const getAvailableWidthsForItem = (item) => {
+      const orderWidths = getOrderWidthsForItem(item);
+      if (item?.order_item_id && orderWidths.length > 0) {
+        return orderWidths;
+      }
+      const matched = item.fabric_id && fabricList.find((f) => f.id === item.fabric_id) || item.fabric_name && fabricList.find((f) => (f.name || "").trim().toLowerCase() === item.fabric_name.trim().toLowerCase());
+      const fabWidths = matched && Array.isArray(matched.widths) && matched.widths.length > 0 ? matched.widths.map((w) => String(w).replace(/"/g, "").trim()).filter(Boolean) : ["44", "48", "50", "54", "58", "60"];
+      if (orderWidths.length > 0) {
+        return Array.from(/* @__PURE__ */ new Set([...orderWidths, ...fabWidths]));
+      }
+      return fabWidths;
     };
     const getFilteredFabrics = (item) => {
       if (!item?.order_item_id) return fabricList;
@@ -55298,6 +55461,11 @@
       ) || fabricList.find(
         (f) => orderItem.fabric && f.name && (f.name.toLowerCase().includes(orderItem.fabric.toLowerCase()) || orderItem.fabric.toLowerCase().includes(f.name.toLowerCase()))
       );
+      const rawWidthStr = String(orderItem.width || "48");
+      const parsedPoWidths = rawWidthStr.split(",").map((w) => w.replace(/"/g, "").trim()).filter(Boolean);
+      const defaultWidth = parsedPoWidths[0] || "48";
+      const wConsMap = orderItem.widthConsMap || {};
+      const resolvedCons = wConsMap[defaultWidth] && parseFloat(wConsMap[defaultWidth]) > 0 ? Number(parseFloat(wConsMap[defaultWidth]).toFixed(2)) : cons;
       const newRow = {
         id: Date.now() + Math.random(),
         order_item_id: orderItem.id,
@@ -55310,11 +55478,13 @@
         color_name: orderItem.color || "Beige",
         color_hex: orderItem.colorHex || "#F5F5DC",
         article_name: orderItem.article || "Kurta",
-        width: String(orderItem.width || "48").replace(/"/g, ""),
+        width: defaultWidth,
+        po_widths: parsedPoWidths,
+        width_cons_map: wConsMap,
         quantity_meters: "",
         quantity_pieces: "",
         required_meters: parseFloat(orderItem.requiredMeters || orderItem.pendingMeters || 0) || "",
-        consumption_per_piece: cons,
+        consumption_per_piece: resolvedCons,
         shrinkage_percent: shrink,
         raw_fabric_meters: "",
         fabric_rate: itemRate !== "" ? itemRate : "",
@@ -55888,7 +56058,7 @@
           }
         },
         "+ New"
-      ))), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-nowrap", style: { minWidth: "105px" } }, "ARTICLE"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-nowrap", style: { minWidth: "76px" } }, "WIDTH"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { minWidth: "78px" }, title: "Average fabric required per garment piece in metres (e.g. 2.60)" }, "AVG/PC", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(M)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-dark text-nowrap", style: { minWidth: "96px" } }, "METRES *"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-dark text-nowrap", style: { minWidth: "74px" } }, "PIECES *"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "76px" } }, "FAB RATE", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "76px" } }, "DYE RATE", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "88px" } }, "TOTAL/M", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-success text-nowrap", style: { minWidth: "100px" } }, "TOTAL AMT", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { width: "72px" } }, "SWATCH"), !isLocked && isSectionEditable("items") && /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { width: "54px" } }, "ACTION"))),
+      ))), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-nowrap", style: { minWidth: "105px" } }, "ARTICLE"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-nowrap", style: { minWidth: "116px" } }, "WIDTH"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { minWidth: "74px" }, title: "Average fabric required per garment piece in metres (e.g. 2.60)" }, "CONSUMP-", /* @__PURE__ */ import_react41.default.createElement("br", null), "TION ", /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(M)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-dark text-nowrap", style: { minWidth: "96px" } }, "METRES *"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-dark text-nowrap", style: { minWidth: "74px" } }, "PIECES *"), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "76px" } }, "FAB RATE", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "76px" } }, "DYE RATE", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-nowrap", style: { minWidth: "88px" } }, "TOTAL/M", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-end text-success text-nowrap", style: { minWidth: "100px" } }, "TOTAL AMT", /* @__PURE__ */ import_react41.default.createElement("br", null), /* @__PURE__ */ import_react41.default.createElement("span", { style: { fontSize: "9.5px", fontWeight: 600 } }, "(\u20B9)")), /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { width: "72px" } }, "SWATCH"), !isLocked && isSectionEditable("items") && /* @__PURE__ */ import_react41.default.createElement("th", { className: "text-center text-nowrap", style: { width: "54px" } }, "ACTION"))),
       /* @__PURE__ */ import_react41.default.createElement("tbody", null, items.length === 0 ? /* @__PURE__ */ import_react41.default.createElement("tr", null, /* @__PURE__ */ import_react41.default.createElement("td", { colSpan: !isLocked && isSectionEditable("items") ? 14 : 13, className: "text-center py-5 bg-white" }, /* @__PURE__ */ import_react41.default.createElement("div", { className: "py-4" }, /* @__PURE__ */ import_react41.default.createElement("div", { className: "rounded-circle bg-light d-inline-flex align-items-center justify-content-center p-3 mb-2 text-muted", style: { width: "54px", height: "54px" } }, /* @__PURE__ */ import_react41.default.createElement("i", { className: "ti ti-layers-linked fs-24" })), /* @__PURE__ */ import_react41.default.createElement("h6", { className: "fw-semibold text-dark fs-14 mb-1" }, "No Line Items Added Yet"), /* @__PURE__ */ import_react41.default.createElement("p", { className: "text-muted fs-12 mb-3" }, 'Click "+ Add Manual Line Item" or select requirements from a linked Sales Order above.'), !isLocked && /* @__PURE__ */ import_react41.default.createElement(
         "button",
         {
@@ -55972,22 +56142,40 @@
           /* @__PURE__ */ import_react41.default.createElement("option", { value: "" }, "Select Article"),
           item.article_name && !filteredArticles.some((a) => (a.name || a) === item.article_name) && /* @__PURE__ */ import_react41.default.createElement("option", { value: item.article_name }, item.article_name),
           filteredArticles.map((a) => /* @__PURE__ */ import_react41.default.createElement("option", { key: a.id || a.name, value: a.name }, a.name))
-        )), /* @__PURE__ */ import_react41.default.createElement("td", null, /* @__PURE__ */ import_react41.default.createElement(
-          "select",
-          {
-            className: "form-select form-select-sm bg-white fs-13 w-100 form-select-clean",
-            style: { borderColor: "#cbd5e1", height: "36px" },
-            value: item.width || "",
-            disabled: !canEditRowDetails,
-            onChange: (e) => updateItem(idx, { width: e.target.value })
-          },
-          /* @__PURE__ */ import_react41.default.createElement("option", { value: "" }, "Width"),
-          item.width && !rowWidthOptions.some((w) => String(w).replace(/"/g, "") === String(item.width).replace(/"/g, "")) && /* @__PURE__ */ import_react41.default.createElement("option", { value: String(item.width).replace(/"/g, "") }, String(item.width).replace(/"/g, ""), '"'),
-          rowWidthOptions.map((w) => {
-            const cleanW = String(w).replace(/"/g, "");
-            return /* @__PURE__ */ import_react41.default.createElement("option", { key: cleanW, value: cleanW }, cleanW, '"');
-          })
-        )), /* @__PURE__ */ import_react41.default.createElement("td", null, /* @__PURE__ */ import_react41.default.createElement(
+        )), /* @__PURE__ */ import_react41.default.createElement("td", null, (() => {
+          const wConsMap = getWidthConsMapForItem(item);
+          const orderWidthsForItem = getOrderWidthsForItem(item);
+          const isWidthEditable = item.order_item_id ? isSectionEditable("items") && orderWidthsForItem.length >= 2 : canEditRowDetails;
+          const cleanCurW = String(item.width || "").includes(",") ? String(item.width).split(",")[0].replace(/"/g, "").trim() : String(item.width || "").replace(/"/g, "").trim();
+          return /* @__PURE__ */ import_react41.default.createElement(
+            "select",
+            {
+              className: "form-select form-select-sm bg-white fs-13 w-100 form-select-clean",
+              style: { borderColor: "#cbd5e1", height: "36px" },
+              value: cleanCurW,
+              disabled: !isWidthEditable,
+              onChange: (e) => {
+                const nextW = e.target.value;
+                const nextCons = wConsMap[nextW];
+                if (nextCons && parseFloat(nextCons) > 0) {
+                  updateItem(idx, {
+                    width: nextW,
+                    consumption_per_piece: Number(parseFloat(nextCons).toFixed(2))
+                  });
+                } else {
+                  updateItem(idx, { width: nextW });
+                }
+              }
+            },
+            /* @__PURE__ */ import_react41.default.createElement("option", { value: "" }, "Width"),
+            cleanCurW && !rowWidthOptions.some((w) => String(w).replace(/"/g, "") === cleanCurW) && /* @__PURE__ */ import_react41.default.createElement("option", { value: cleanCurW }, cleanCurW, '"'),
+            rowWidthOptions.map((w) => {
+              const cleanW = String(w).replace(/"/g, "");
+              const wCons = wConsMap[cleanW];
+              return /* @__PURE__ */ import_react41.default.createElement("option", { key: cleanW, value: cleanW }, cleanW, '"', wCons ? ` (${wCons}m)` : "");
+            })
+          );
+        })()), /* @__PURE__ */ import_react41.default.createElement("td", null, /* @__PURE__ */ import_react41.default.createElement(
           "input",
           {
             type: "number",
@@ -61891,6 +62079,13 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
       setPos(updated);
       saveStoredProcessPOs(updated);
     };
+    const handleDeletePO = (po) => {
+      const label = po.po_number || po.id || "this PO";
+      if (!window.confirm(`Are you sure you want to delete Process PO #${label}?`)) return;
+      const updated = pos.filter((p) => !(p.id === po.id && p.po_number === po.po_number));
+      setPos(updated);
+      saveStoredProcessPOs(updated);
+    };
     const handlePrintPO = (po) => {
       setPrintModalConfig({ type: "PO", data: po });
     };
@@ -62173,6 +62368,7 @@ Please match the recorded pieces and metres with the vendor's stated summary.`
         onViewPO: handleViewPO,
         onPrintPO: handlePrintPO,
         onIssuePO: handleIssuePO,
+        onDeletePO: handleDeletePO,
         onCreateChallanFromPO: handleCreateChallanFromPO,
         challans
       }

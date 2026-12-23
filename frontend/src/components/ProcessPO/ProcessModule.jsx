@@ -99,6 +99,14 @@ export default function ProcessModule({ initialTab = 'pos', currentRoute = '/pro
     saveStoredProcessPOs(updated);
   };
 
+  const handleDeletePO = (po) => {
+    const label = po.po_number || po.id || 'this PO';
+    if (!window.confirm(`Are you sure you want to delete Process PO #${label}?`)) return;
+    const updated = pos.filter(p => !(p.id === po.id && p.po_number === po.po_number));
+    setPos(updated);
+    saveStoredProcessPOs(updated);
+  };
+
   const handlePrintPO = (po) => {
     setPrintModalConfig({ type: 'PO', data: po });
   };
@@ -453,6 +461,7 @@ export default function ProcessModule({ initialTab = 'pos', currentRoute = '/pro
             onViewPO={handleViewPO}
             onPrintPO={handlePrintPO}
             onIssuePO={handleIssuePO}
+            onDeletePO={handleDeletePO}
             onCreateChallanFromPO={handleCreateChallanFromPO}
             challans={challans}
           />

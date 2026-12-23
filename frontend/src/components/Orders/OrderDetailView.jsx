@@ -1529,9 +1529,11 @@ export default function OrderDetailView({
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
     setStoredData('erp_sales_orders_v1', updated);
+    syncLinkedProcessPOsWithOrder(updatedOrder);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new Event('erp_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrder }));
     }
 
@@ -1567,9 +1569,11 @@ export default function OrderDetailView({
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
     setStoredData('erp_sales_orders_v1', updated);
+    syncLinkedProcessPOsWithOrder(updatedOrder);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new Event('erp_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrder }));
     }
 
@@ -1586,6 +1590,100 @@ export default function OrderDetailView({
         window.scrollTo({ top: currentScroll, behavior: 'instant' });
       });
     }
+  };
+
+  const syncLinkedProcessPOsWithOrder = (updatedOrder) => {
+    if (!updatedOrder?.id) return;
+    try {
+      const rawKey = localStorage.getItem('erp_process_pos_v1') ? 'erp_process_pos_v1' : (localStorage.getItem('erp_process_pos') ? 'erp_process_pos' : 'erp_process_pos_v1');
+      const storedPOs = JSON.parse(localStorage.getItem(rawKey) || '[]');
+      if (!Array.isArray(storedPOs) || storedPOs.length === 0) return;
+
+      const consList = Array.isArray(updatedOrder.fabricConsumptions) ? updatedOrder.fabricConsumptions : [];
+      const wRates = (updatedOrder.widthDyedRates && typeof updatedOrder.widthDyedRates === 'object') ? updatedOrder.widthDyedRates : {};
+      const gPoW = (updatedOrder.groupPoWidths && typeof updatedOrder.groupPoWidths === 'object') ? updatedOrder.groupPoWidths : {};
+      const artSrc = (updatedOrder.articleSourcing && typeof updatedOrder.articleSourcing === 'object') ? updatedOrder.articleSourcing : {};
+
+      let anyPoChanged = false;
+      const nextPOs = storedPOs.map((po) => {
+        const isLinked = po.linked_sales_order_id === updatedOrder.id ||
+          (Array.isArray(po.linked_sales_order_ids) && po.linked_sales_order_ids.includes(updatedOrder.id));
+        if (!isLinked || po.status === 'Cancelled' || !Array.isArray(po.items)) return po;
+
+        let poChanged = false;
+        const nextItems = po.items.map((it) => {
+          const itArt = String(it.article_name || '').trim().toLowerCase();
+          const itFab = String(it.fabric_name || '').trim().toLowerCase();
+          const itCol = String(it.color_name || '').trim().toLowerCase();
+
+          const matchedFc = consList.find((fc) => {
+            const fcArt = String(fc.articleName || fc.article || '').trim().toLowerCase();
+            const fcFab = String(fc.fabricQuality || fc.fabric || '').trim().toLowerCase();
+            const fcCol = String(fc.colorName || fc.color || '').trim().toLowerCase();
+            return (!itArt || fcArt === itArt) && (!itFab || fcFab === itFab) && (!itCol || fcCol === itCol);
+          });
+          if (!matchedFc) return it;
+
+          const artName = matchedFc.articleName || matchedFc.article || it.article_name || '';
+          const fabName = matchedFc.fabricQuality || matchedFc.fabric || it.fabric_name || '';
+          const roleName = matchedFc.role || '';
+          const shrink = parseFloat(matchedFc.shrinkPct || matchedFc.shrinkage || it.shrinkage_percent || 4.0) || 0;
+          const isDyedSrc = String(artSrc[artName] || matchedFc.source || '').toLowerCase().includes('dyed');
+
+          const poKeyExact = `${artName}___${fabName}___${roleName}`;
+          const poKeyFuzzy = Object.keys(gPoW).find(k => k.toLowerCase().startsWith(`${artName.toLowerCase()}___${fabName.toLowerCase()}`));
+          const rawPoWs = gPoW[poKeyExact] || (poKeyFuzzy ? gPoW[poKeyFuzzy] : null);
+          const poWidths = Array.isArray(rawPoWs)
+            ? rawPoWs.map(w => String(w).replace(/"/g, '').trim()).filter(w => w && w !== '—' && w !== '-')
+            : (rawPoWs && rawPoWs !== '—' && rawPoWs !== '-' ? [String(rawPoWs).replace(/"/g, '').trim()] : (Array.isArray(it.po_widths) ? it.po_widths : []));
+
+          const nextWidthConsMap = {};
+          poWidths.forEach((wClean) => {
+            const rateKey = Object.keys(wRates).find((rk) => {
+              const parts = rk.split('___');
+              const rArt = (parts[0] || '').trim().toLowerCase();
+              const rFab = (parts[1] || '').trim().toLowerCase();
+              const rW = (parts[3] || '').replace(/"/g, '').trim().toLowerCase();
+              return rArt === artName.toLowerCase() && (!fabName || rFab === fabName.toLowerCase()) && rW === wClean.toLowerCase();
+            });
+            const dyedVal = rateKey ? (parseFloat(wRates[rateKey]) || 0) : 0;
+            if (dyedVal > 0) {
+              nextWidthConsMap[wClean] = isDyedSrc ? Number(dyedVal.toFixed(2)) : Number((dyedVal * (1 + shrink / 100)).toFixed(2));
+            }
+          });
+
+          const curW = String(it.width || '').split(',')[0].replace(/"/g, '').trim();
+          const targetW = (poWidths.length > 0 && !poWidths.includes(curW)) ? poWidths[0] : curW;
+          const nextCons = nextWidthConsMap[targetW] || it.consumption_per_piece;
+          const qMeters = parseFloat(it.quantity_meters) || 0;
+          const nextPcs = (qMeters > 0 && nextCons > 0) ? Math.floor(qMeters / nextCons) : it.quantity_pieces;
+
+          poChanged = true;
+          return {
+            ...it,
+            width: targetW || it.width,
+            po_widths: poWidths.length > 0 ? poWidths : it.po_widths,
+            width_cons_map: Object.keys(nextWidthConsMap).length > 0 ? nextWidthConsMap : it.width_cons_map,
+            consumption_per_piece: nextCons,
+            shrinkage_percent: shrink,
+            quantity_pieces: nextPcs
+          };
+        });
+
+        if (!poChanged) return po;
+        anyPoChanged = true;
+        const totPcs = nextItems.reduce((s, x) => s + (parseInt(x.quantity_pieces, 10) || 0), 0);
+        return { ...po, items: nextItems, total_pieces: totPcs };
+      });
+
+      if (anyPoChanged) {
+        localStorage.setItem(rawKey, JSON.stringify(nextPOs));
+        if (rawKey === 'erp_process_pos_v1') {
+          localStorage.setItem('erp_process_pos', JSON.stringify(nextPOs));
+        }
+        window.dispatchEvent(new Event('erp_process_pos_updated'));
+      }
+    } catch (e) { }
   };
 
   const handleSaveFullOrder = (status, skipRedirect = false) => {
@@ -1676,9 +1774,11 @@ export default function OrderDetailView({
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
     setStoredData('erp_sales_orders_v1', updated);
+    syncLinkedProcessPOsWithOrder(updatedOrder);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new Event('erp_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrder }));
     }
 
@@ -1714,9 +1814,11 @@ export default function OrderDetailView({
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
     setStoredData('erp_sales_orders_v1', updated);
+    syncLinkedProcessPOsWithOrder(updatedOrder);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new Event('erp_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrder }));
     }
 
@@ -3343,9 +3445,11 @@ export default function OrderDetailView({
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
     setStoredData('erp_sales_orders_v1', updated);
+    syncLinkedProcessPOsWithOrder(updatedOrder);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new Event('erp_orders_updated'));
       window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrder }));
     }
 
