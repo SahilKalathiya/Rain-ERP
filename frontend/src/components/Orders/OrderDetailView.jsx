@@ -534,7 +534,7 @@ export default function OrderDetailView({
             : (m.buttonColors ? m.buttonColors.split(',').map(s => s.trim()).filter(Boolean) : (m.colors?.length ? m.colors : (m.color ? [m.color] : [])));
           cols.forEach(c => allBtnCols.add(c));
         });
-      if (allBtnCols.size > 0) return Array.from(allBtnCols);
+      return Array.from(allBtnCols);
     }
     // Fallback to Color Master
     const masterCols = getStoredColorsMaster() || [];
@@ -1883,7 +1883,12 @@ export default function OrderDetailView({
       }
     }
 
-    const unitLabel = item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'MTR' : 'PCS');
+    const matchedMasterAccForUnit = (masterAccessories || []).find(m => {
+      const mName = (m.name || '').toLowerCase().trim();
+      const targetName = (item.varietyName || item.name || '').toLowerCase().trim();
+      return mName && targetName && (mName === targetName || targetName.startsWith(mName) || targetName.includes(mName));
+    });
+    const unitLabel = matchedMasterAccForUnit?.unit || item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'MTR' : 'PCS');
     const isButtonCategory = matchesCategory('Buttons', item.category) || matchesCategory('Button', item.category);
     const isTasselCategory = matchesCategory('Tassels', item.category) || matchesCategory('Tassel', item.category);
     const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
@@ -1894,7 +1899,12 @@ export default function OrderDetailView({
       }
       return 'Greige';
     };
-    const allArticlesDyed = articlesToRender.length > 0 && articlesToRender.every(a => getAccArticleSourcing(a) === 'Dyed');
+    const allArticlesDyed = articlesToRender.length > 0 && articlesToRender.every(a => {
+      const rws = getCardArticleRows(item, a);
+      return rws.length > 0
+        ? rws.every(r => (r.sourcing || getAccArticleSourcing(a)) === 'Dyed')
+        : getAccArticleSourcing(a) === 'Dyed';
+    });
     const hasShrinkage = hasShrinkageBase && !allArticlesDyed;
 
     const masterThreads = isTasselCategory ? (masterAccessories || []).filter(m => matchesCategory('Thread', m.category)) : [];
@@ -1902,43 +1912,43 @@ export default function OrderDetailView({
     const storedThreadSizes = isTasselCategory ? (getStoredThreadSizes() || []).filter(t => t && t.active !== false) : [];
     const threadMasterBrands = isTasselCategory
       ? getStoredData('raindrop_thread_brands_v1', [
-          {
-            id: 'TB-001',
-            brandName: 'Sapphire',
-            rates: [
-              { boxSizeId: 'TBS-001', totalMts: 6000, rate: '' },
-              { boxSizeId: 'TBS-004', totalMts: 8000, rate: '' },
-              { boxSizeId: 'TBS-002', totalMts: 5000, rate: '' }
-            ]
-          }
-        ])
+        {
+          id: 'TB-001',
+          brandName: 'Sapphire',
+          rates: [
+            { boxSizeId: 'TBS-001', totalMts: 6000, rate: '' },
+            { boxSizeId: 'TBS-004', totalMts: 8000, rate: '' },
+            { boxSizeId: 'TBS-002', totalMts: 5000, rate: '' }
+          ]
+        }
+      ])
       : [];
     const threadMasterQualities = isTasselCategory
       ? getStoredData('raindrop_thread_qualities_v1', [
-          { id: 'TQ-001', name: '2 Ply Poly' },
-          { id: 'TQ-002', name: '3 Ply Poly' },
-          { id: 'TQ-003', name: '2 Ply Pure Cotton' },
-          { id: 'TQ-004', name: '3 Ply Pure Cotton' },
-          { id: 'TQ-005', name: 'Embroidery Viscose' },
-          { id: 'TQ-006', name: 'Embroidery Poly' }
-        ])
+        { id: 'TQ-001', name: '2 Ply Poly' },
+        { id: 'TQ-002', name: '3 Ply Poly' },
+        { id: 'TQ-003', name: '2 Ply Pure Cotton' },
+        { id: 'TQ-004', name: '3 Ply Pure Cotton' },
+        { id: 'TQ-005', name: 'Embroidery Viscose' },
+        { id: 'TQ-006', name: 'Embroidery Poly' }
+      ])
       : [];
     const threadMasterBoxSizes = isTasselCategory
       ? getStoredData('raindrop_thread_box_sizes_v1', [
-          { id: 'TBS-001', sizeName: '1' },
-          { id: 'TBS-002', sizeName: '2' },
-          { id: 'TBS-003', sizeName: '3' },
-          { id: 'TBS-004', sizeName: '4' }
-        ])
+        { id: 'TBS-001', sizeName: '1' },
+        { id: 'TBS-002', sizeName: '2' },
+        { id: 'TBS-003', sizeName: '3' },
+        { id: 'TBS-004', sizeName: '4' }
+      ])
       : [];
 
     const threadBrandOptions = isTasselCategory
       ? Array.from(new Set([
-          ...threadMasterBrands.map(b => b.brandName || b.name),
-          ...storedThreadColors.map(t => t.brandName),
-          ...storedThreadSizes.map(t => t.brandName),
-          ...masterThreads.map(m => m.brandName || m.brand || m.name)
-        ].map(s => String(s || '').trim()).filter(Boolean)))
+        ...threadMasterBrands.map(b => b.brandName || b.name),
+        ...storedThreadColors.map(t => t.brandName),
+        ...storedThreadSizes.map(t => t.brandName),
+        ...masterThreads.map(m => m.brandName || m.brand || m.name)
+      ].map(s => String(s || '').trim()).filter(Boolean)))
       : [];
 
     const getThreadQualityOptions = (brandName) => {
@@ -1949,8 +1959,8 @@ export default function OrderDetailView({
         : null;
       const brandQualities = matchedBrand && Array.isArray(matchedBrand.rates)
         ? matchedBrand.rates
-            .map(r => r.qualityName || threadMasterQualities.find(q => q.id === r.qualityId)?.name)
-            .filter(Boolean)
+          .map(r => r.qualityName || threadMasterQualities.find(q => q.id === r.qualityId)?.name)
+          .filter(Boolean)
         : [];
       return Array.from(new Set([
         ...(brandQualities.length > 0 ? brandQualities : []),
@@ -1968,8 +1978,8 @@ export default function OrderDetailView({
         : null;
       const brandBoxSizes = matchedBrand && Array.isArray(matchedBrand.rates)
         ? matchedBrand.rates
-            .map(r => threadMasterBoxSizes.find(bs => bs.id === r.boxSizeId)?.sizeName)
-            .filter(Boolean)
+          .map(r => threadMasterBoxSizes.find(bs => bs.id === r.boxSizeId)?.sizeName)
+          .filter(Boolean)
         : [];
       const matchingColors = bClean
         ? storedThreadColors.filter(t => String(t.brandName || '').trim().toLowerCase() === bClean)
@@ -1999,7 +2009,7 @@ export default function OrderDetailView({
               <th style={{ padding: '6px 5px' }}>Art. Colour</th>
               <th style={{ padding: '6px 5px', textAlign: 'center' }}>Pcs</th>
               <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
-                Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>(Meters)</span>
+                Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel})</span>
               </th>
               {isButtonCategory && (
                 <th style={{ padding: '6px 5px', textAlign: 'center' }}>Extra/Pack</th>
@@ -2031,8 +2041,8 @@ export default function OrderDetailView({
               const totalArtQty = (artObj?.totalPieces !== undefined && artObj?.totalPieces !== null) ? Number(artObj.totalPieces) : (Number(order?.totalGarments) || 0);
               const totalAllQty = colorOptions.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
 
-              const isArticleDyed = getAccArticleSourcing(currentArticle) === 'Dyed';
               return rows.map((row, rIdx) => {
+                const isArticleDyed = (row.sourcing || getAccArticleSourcing(currentArticle)) === 'Dyed';
                 const isAllColours = row.articleColor === 'All colours';
                 const reqVal = parseFloat(row.reqPerPc) || 0;
                 const packInput = row.extraPerPack !== undefined && row.extraPerPack !== null ? String(row.extraPerPack).trim() : '';
@@ -2077,7 +2087,7 @@ export default function OrderDetailView({
                           </span>
                         )}
                       </div>
-                      {rIdx === 0 && (
+                      {hasShrinkageBase && (
                         <div className="mt-1">
                           {isEditing ? (
                             <div
@@ -2100,10 +2110,7 @@ export default function OrderDetailView({
                                   color: !isArticleDyed ? '#ffffff' : '#64748b',
                                   cursor: 'pointer'
                                 }}
-                                onClick={() => handleUpdateItemField(item.id, 'articleSourcing', {
-                                  ...(item.articleSourcing || {}),
-                                  [currentArticle]: 'Greige'
-                                })}
+                                onClick={() => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'sourcing', 'Greige')}
                               >
                                 Greige
                               </button>
@@ -2119,10 +2126,7 @@ export default function OrderDetailView({
                                   color: isArticleDyed ? '#ffffff' : '#64748b',
                                   cursor: 'pointer'
                                 }}
-                                onClick={() => handleUpdateItemField(item.id, 'articleSourcing', {
-                                  ...(item.articleSourcing || {}),
-                                  [currentArticle]: 'Dyed'
-                                })}
+                                onClick={() => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'sourcing', 'Dyed')}
                               >
                                 Dyed
                               </button>
@@ -2318,8 +2322,11 @@ export default function OrderDetailView({
                     {/* 7. Accessory Colour */}
                     <td style={{ minWidth: '132px', padding: '4px 5px' }}>
                       {isEditing ? (() => {
+                        const isButtonAcc = (item.category || '').toLowerCase().includes('button');
                         const availColors = getItemAvailableColors(item);
-                        const masterNames = (masterColorsList || []).filter(c => c && c.active !== false).map(c => c.name).filter(Boolean);
+                        const masterNames = isButtonAcc
+                          ? []
+                          : (masterColorsList || []).filter(c => c && c.active !== false).map(c => c.name).filter(Boolean);
                         const colorChoices = Array.from(new Set([
                           ...(availColors.length > 0 ? availColors : []),
                           ...masterNames
@@ -3252,8 +3259,8 @@ export default function OrderDetailView({
   const mainArticleName = mainArticlesList.join(', ');
   const mainArticlesSum = mainArticlesList.length > 0
     ? articlesList
-        .filter(a => mainArticlesList.some(ma => ma.toLowerCase() === (a.name || '').toLowerCase()))
-        .reduce((s, a) => s + (parseInt(a.totalPieces, 10) || 0), 0)
+      .filter(a => mainArticlesList.some(ma => ma.toLowerCase() === (a.name || '').toLowerCase()))
+      .reduce((s, a) => s + (parseInt(a.totalPieces, 10) || 0), 0)
     : 0;
   const totalQty = mainArticlesSum > 0
     ? mainArticlesSum
@@ -4639,7 +4646,7 @@ export default function OrderDetailView({
       if (!aName) return;
       if (!articleNames.includes(aName)) articleNames.push(aName);
       articlesObj[aName] = {
-        avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 2.5) || 2.5
+        avgLength: Number(a.avgLength || a.avg_garment_length || a.length || 0) || 0
       };
     });
 
@@ -4666,7 +4673,7 @@ export default function OrderDetailView({
 
     try {
       sessionStorage.setItem('erp_cutting_prefill_v1', JSON.stringify(prefill));
-    } catch (e) {}
+    } catch (e) { }
     onNavigateToProcurement('/cutting-orders', prefill);
   };
 
@@ -5772,7 +5779,7 @@ export default function OrderDetailView({
                 </div>
                 <div>
                   <h6 className="fw-bold text-dark mb-0" style={{ fontSize: '16px' }}>Cutting PO</h6>
-                  <small className="text-muted">Create Cutting PO (P1) with auto-filled style, colour, sizes, pcs &amp; metres</small>
+                  <small className="text-muted">Create Cutting PO (P1) with pre-filled style &amp; colour</small>
                 </div>
               </div>
               <button
@@ -8451,7 +8458,7 @@ export default function OrderDetailView({
           initialColor={null}
           colors={getStoredColorsMaster()}
           isModalEditMode={true}
-          onToggleEditMode={() => {}}
+          onToggleEditMode={() => { }}
           onSave={(savedColor) => {
             if (!savedColor) return;
             const cleanHex = (savedColor.hex || savedColor.hexCode || '#000000').toUpperCase().trim();

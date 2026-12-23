@@ -402,7 +402,10 @@ export default function App() {
     );
   }
 
+  const isOrderRoute = currentRoute.startsWith('/orders') || currentRoute.startsWith('/sales');
+
   const handleMainInputCapture = (e) => {
+    if (!isOrderRoute) return;
     if (isTrackableFormControl(e.target)) {
       markDirty('form');
     }

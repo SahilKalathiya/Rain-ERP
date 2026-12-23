@@ -99,12 +99,6 @@ export const autoCapitalizeWords = (str) => {
 };
 export const capitalizeWords = autoCapitalizeWords;
 
-const FALLBACK_SIZE_CATEGORIES = {
-  Common: ['S', 'M', 'L', 'XL', '2XL', '3XL'],
-  Number: ['34', '36', '38', '40', '42', '44'],
-  Basic: ['XS', 'S', 'M', 'L', 'XL']
-};
-
 const COLOUR_DOT_MAP = {
   red: '#f43f5e',
   blue: '#3b82f6',
@@ -129,7 +123,7 @@ const getColourDot = (name, masterColors = []) => {
 const createDefaultColourConfig = () => ({
   articles: [],
   differentSizesPerArticle: false,
-  sizeCategory: 'Common',
+  sizeCategory: '',
   sizes: [],
   perArticleSizes: {},
   mode: 'ratio',
@@ -174,9 +168,21 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [masterColors, setMasterColors] = useState(() => deduplicateColors(getStoredColorsMaster()));
   const [masterArticles, setMasterArticles] = useState(() => loadSyncedArticles());
 
+  const [sizeSeriesTick, setSizeSeriesTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setSizeSeriesTick(t => t + 1);
+    window.addEventListener('storage', bump);
+    window.addEventListener('erp_data_updated', bump);
+    return () => {
+      window.removeEventListener('storage', bump);
+      window.removeEventListener('erp_data_updated', bump);
+    };
+  }, []);
+
   const sizeCategoriesMap = useMemo(() => {
     const stored = getStoredData('erp_size_series_v1', null);
-    const rawList = Array.isArray(stored) && stored.length > 0 ? stored : (Array.isArray(initialSizeSeries) ? initialSizeSeries : []);
+    const rawList = Array.isArray(stored) ? stored : (Array.isArray(initialSizeSeries) ? initialSizeSeries : []);
     const activeList = rawList.filter(s => s && s.active !== false);
     const map = {};
     activeList.forEach(s => {
@@ -188,12 +194,12 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
         map[name] = sizes;
       }
     });
-    return Object.keys(map).length > 0 ? map : FALLBACK_SIZE_CATEGORIES;
-  }, []);
+    return map;
+  }, [sizeSeriesTick]);
 
-  const defaultSizeCategory = useMemo(() => Object.keys(sizeCategoriesMap)[0] || 'Common', [sizeCategoriesMap]);
+  const defaultSizeCategory = useMemo(() => Object.keys(sizeCategoriesMap)[0] || '', [sizeCategoriesMap]);
   const defaultSizes = useMemo(() => {
-    const list = sizeCategoriesMap[defaultSizeCategory] || ['S', 'M', 'L', 'XL'];
+    const list = sizeCategoriesMap[defaultSizeCategory] || [];
     return list.slice(0, Math.min(4, list.length));
   }, [sizeCategoriesMap, defaultSizeCategory]);
 
@@ -1613,7 +1619,13 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                   <span className="fs-11 fw-bold text-uppercase text-secondary">2. Select Sizes</span>
                                 </div>
 
-                                <div className="btn-group btn-group-sm mb-2 flex-wrap">
+                                {Object.keys(sizeCategoriesMap).length === 0 ? (
+                                  <div className="text-center text-muted fs-12 py-3 border rounded-3 border-dashed">
+                                    No size series configured in Size Master. Please add a size series in Size Master.
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="btn-group btn-group-sm mb-2 flex-wrap">
                                   {Object.keys(sizeCategoriesMap).map(cat => {
                                     const isActiveCat = (sizeCategoriesMap[cfg.sizeCategory] ? cfg.sizeCategory : defaultSizeCategory) === cat;
                                     return (
@@ -1702,6 +1714,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       </div>
                                     ))}
                                   </div>
+                                )}
+                                  </>
                                 )}
                               </div>
 

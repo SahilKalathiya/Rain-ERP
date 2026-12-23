@@ -155,7 +155,7 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
         styleName: prefill.styleName,
         articles: prefill.articlesObj && Object.keys(prefill.articlesObj).length > 0
           ? prefill.articlesObj
-          : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 2.5 } }), {}),
+          : arts.reduce((acc, a) => ({ ...acc, [a]: { avgLength: 0 } }), {}),
         sizes: finalSizes,
         colors: baseColors
       };
@@ -164,21 +164,21 @@ export default function CuttingModule({ initialTab = 2, currentRoute = '/cutting
         ...blankRec,
         selectedStyle: prefill.styleName,
         selectedColor: prefill.selectedColor || '',
-        selectedArticles: arts,
-        selectedSizes: finalSizes,
-        manualSizeQuantities: prefill.sizeQuantities || {},
-        garmentsToCut: String(prefill.totalGarments || ''),
-        fabricToIssue: prefill.totalMeters > 0 ? String(prefill.totalMeters) : '',
-        fabricWidthInput: prefill.width || '',
-        activeCuttingArticleTab: arts[0] || '',
-        activeConsumptionArticle: arts[0] || '',
+        selectedArticles: [],
+        selectedSizes: [],
+        manualSizeQuantities: {},
+        garmentsToCut: '',
+        fabricToIssue: '',
+        fabricWidthInput: '',
+        activeCuttingArticleTab: '',
+        activeConsumptionArticle: '',
         consumptionData: initialConsumption,
         customStyleSpec
       });
       setIsSavedViewMode(false);
       setActiveTab(2);
       setShowFormView(true);
-      showToast(`Auto-filled Cutting PO ${newPoNumber} from Order "${prefill.styleName}"`, 'success');
+      showToast(`Opened Cutting PO ${newPoNumber} for Order "${prefill.styleName}"`, 'success');
     } catch (e) {}
   }, [currentRoute]);
   const activeRec = useMemo(

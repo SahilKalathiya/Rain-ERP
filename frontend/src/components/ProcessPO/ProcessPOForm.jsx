@@ -79,15 +79,6 @@ export default function ProcessPOForm({
         0
       );
 
-      // Fallback calculation if req is 0 but pieces are present
-      if (req <= 0 && fc.pcs && parseInt(fc.pcs, 10) > 0) {
-        const isDup = /dupatta|stole|chunri|scarf/i.test((fc.articleName || fc.article || '').trim());
-        const isBot = /pant|bottom|salwar|trouser|plazo|palazzo/i.test((fc.articleName || fc.article || '').trim());
-        const defDyed = isDup ? 2.25 : (isBot ? (38 * 0.0254) : (45 * 0.0254));
-        const shrink = parseFloat(fc.shrinkPct || fc.shrinkage || 3.5);
-        req = Number((parseInt(fc.pcs, 10) * defDyed * (1 + shrink / 100)).toFixed(2));
-      }
-
       const rec = parseFloat(fc.receivedMeters || 0);
 
       let resolvedWidth = '';
@@ -201,8 +192,24 @@ export default function ProcessPOForm({
           currentPcs = parseInt(artMatch.totalPieces || artMatch.pieces || artMatch.quantity, 10) || 0;
         }
       }
-      const currentShrink = parseFloat(fc.shrinkPct || fc.shrinkage || 4.0);
-      const isDyedSrc = String(fc.source || '').toLowerCase().includes('dyed');
+      const storedFabricsList = getStoredData('raindrop_fabrics_v1', []) || [];
+      const fqClean = String(fabName || '').toLowerCase().trim();
+      const matchedFabMaster = fqClean
+        ? storedFabricsList.find(f => {
+            const q = String(f?.qualityName || f?.quality_name || f?.quality || f?.name || '').toLowerCase().trim();
+            return q && (q === fqClean || fqClean.includes(q) || q.includes(fqClean));
+          })
+        : null;
+      const masterFabShrinkRaw = matchedFabMaster
+        ? (matchedFabMaster.defaultShrinkage ?? matchedFabMaster.shrinkage ?? matchedFabMaster.shrinkagePct ?? matchedFabMaster.maxShrinkage)
+        : undefined;
+      const rawShrink = (masterFabShrinkRaw !== undefined && masterFabShrinkRaw !== null && masterFabShrinkRaw !== '')
+        ? masterFabShrinkRaw
+        : (fc.shrinkPct ?? fc.shrinkage);
+      const currentShrink = (rawShrink !== undefined && rawShrink !== null && rawShrink !== '' && !isNaN(parseFloat(rawShrink)))
+        ? parseFloat(rawShrink)
+        : 4.0;
+      const isDyedSrc = isDyedSourced;
       const resolveDyedForWidth = (wRaw) => {
         if (!o.widthDyedRates || typeof o.widthDyedRates !== 'object') return 0;
         const wClean = String(wRaw || '').replace(/"/g, '').trim();
@@ -228,13 +235,18 @@ export default function ProcessPOForm({
         return fuzzyKey ? (parseFloat(o.widthDyedRates[fuzzyKey]) || 0) : 0;
       };
       const widthConsMapForRow = {};
+      const widthReqMapForRow = {};
       const widthListForRow = cleanWidthStr
         ? cleanWidthStr.split(',').map(s => s.replace(/"/g, '').trim()).filter(Boolean)
         : [];
       widthListForRow.forEach(wItem => {
         const dW = resolveDyedForWidth(wItem);
         if (dW > 0) {
-          widthConsMapForRow[wItem] = isDyedSrc ? Number(dW.toFixed(2)) : Number((dW * (1 + currentShrink / 100)).toFixed(2));
+          const exactPerPc = isDyedSrc ? dW : (dW * (1 + currentShrink / 100));
+          widthConsMapForRow[wItem] = Number(exactPerPc.toFixed(2));
+          if (currentPcs > 0) {
+            widthReqMapForRow[wItem] = Number((exactPerPc * currentPcs).toFixed(2));
+          }
         }
       });
       const rawDyedForCons = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || resolveDyedForWidth(widthListForRow[0] || cleanWidthStr);
@@ -245,6 +257,14 @@ export default function ProcessPOForm({
           ? Number((isDyedSrc ? rawDyedForCons : rawDyedForCons * (1 + currentShrink / 100)).toFixed(2))
           : 0);
       const currentCons = currentGreigeCons || parseFloat(fc.dyedPerPiece || fc.greigeLengthPerPiece || fc.consumption || 0);
+
+      // Prefer exact requirement calculated from the active PO width in widthDyedRates so it matches OrderDetailView TOTAL GREIGE/DYED
+      const primaryPoWidth = widthListForRow[0] || cleanWidthStr;
+      const primaryDyedRate = primaryPoWidth ? resolveDyedForWidth(primaryPoWidth) : 0;
+      if (primaryDyedRate > 0 && currentPcs > 0) {
+        const exactPerPc = isDyedSrc ? primaryDyedRate : (primaryDyedRate * (1 + currentShrink / 100));
+        req = Number((exactPerPc * currentPcs).toFixed(2));
+      }
 
       // Rate extraction from Order / Consumption / widthDyedRates / customMarketRates
       let itemRate = 0;
@@ -310,6 +330,7 @@ export default function ProcessPOForm({
           articles: artName ? [artName] : [],
           width: cleanWidthStr,
           widthConsMap: { ...widthConsMapForRow },
+          widthReqMap: { ...widthReqMapForRow },
           rate: itemRate,
           requiredMeters: req,
           alreadyReceivedMeters: rec,
@@ -332,6 +353,13 @@ export default function ProcessPOForm({
         }
         if (Object.keys(widthConsMapForRow).length > 0) {
           grp.widthConsMap = { ...(grp.widthConsMap || {}), ...widthConsMapForRow };
+        }
+        if (Object.keys(widthReqMapForRow).length > 0) {
+          const nextReqMap = { ...(grp.widthReqMap || {}) };
+          Object.entries(widthReqMapForRow).forEach(([wk, wv]) => {
+            nextReqMap[wk] = Number(((nextReqMap[wk] || 0) + wv).toFixed(2));
+          });
+          grp.widthReqMap = nextReqMap;
         }
         // Sum pieces across combined articles
         grp.pcs += currentPcs;
@@ -421,6 +449,8 @@ export default function ProcessPOForm({
         articlesList: entry.articles,
         width: entry.width,
         widthConsMap: entry.widthConsMap || {},
+        widthReqMap: entry.widthReqMap || {},
+        combinedCount: entry.count || 1,
         rate: entry.rate || 0,
         requiredMeters: req,
         alreadyReceivedMeters: rec,
@@ -1416,7 +1446,31 @@ export default function ProcessPOForm({
     setItems(remaining.length > 0 ? remaining : [createBlankRow()]);
   };
 
-  const getOrderRequirementProgress = (ordIt) => {
+  const doesPoItemCoverOrderReq = (it, ordIt) => {
+    if (!it || !ordIt) return false;
+    if (it.order_item_id && ordIt.id && it.order_item_id === ordIt.id) return true;
+    if (!it.order_item_id) return false;
+    const isCombinedPoItem = Boolean(it.is_combined_item || String(it.article_name || '').includes('+'));
+    const isCombinedOrdReq = Boolean((ordIt.combinedCount && ordIt.combinedCount > 1) || (Array.isArray(ordIt.subItems) && ordIt.subItems.length > 1) || String(ordIt.article || '').includes('+'));
+    if (!isCombinedPoItem && !isCombinedOrdReq) return false;
+    const ordFab = String(ordIt.fabric || '').trim().toLowerCase();
+    const ordCol = String(ordIt.color || '').trim().toLowerCase();
+    const itFab = String(it.fabric_name || '').trim().toLowerCase();
+    const itCol = String(it.color_name || '').trim().toLowerCase();
+    if (itFab !== ordFab || itCol !== ordCol) return false;
+    const ordWidths = String(ordIt.width || '').split(',').map(w => w.replace(/"/g, '').trim().toLowerCase()).filter(Boolean);
+    const itWidths = String(it.width || '').split(',').map(w => w.replace(/"/g, '').trim().toLowerCase()).filter(Boolean);
+    const widthMatch =
+      (ordWidths.length === 0 && itWidths.length === 0) ||
+      ordWidths.some(w => itWidths.includes(w)) ||
+      itWidths.some(w => ordWidths.includes(w));
+    if (!widthMatch) return false;
+    const ordArts = String(ordIt.article || '').split('+').map(a => a.trim().toLowerCase()).filter(Boolean);
+    const itArts = String(it.article_name || '').split('+').map(a => a.trim().toLowerCase()).filter(Boolean);
+    return ordArts.length > 0 && itArts.length > 0 && (ordArts.every(a => itArts.includes(a)) || itArts.every(a => ordArts.includes(a)));
+  };
+
+  const getOrderRequirementProgress = (ordIt, peerOrdItems = []) => {
     const req = parseFloat(ordIt?.requiredMeters || ordIt?.reqMeters || 0) || 0;
     let baseProc = parseFloat(ordIt?.orderedMeters || ordIt?.processedMeters || 0) || 0;
     // Exclude this PO's already-saved meters from baseProc so currentPOProc doesn't double-count them when editing/viewing
@@ -1432,10 +1486,27 @@ export default function ProcessPOForm({
       baseProc = Math.max(0, baseProc - savedInThisPO);
     }
     const currentPOProc = (items || []).reduce((sum, it) => {
-      if (it.order_item_id && ordIt?.id && it.order_item_id === ordIt.id) {
-        return sum + (parseFloat(it.quantity_meters) || 0);
+      if (!doesPoItemCoverOrderReq(it, ordIt)) return sum;
+      const qty = parseFloat(it.quantity_meters) || 0;
+      if (qty <= 0) return sum;
+      const peers = Array.isArray(peerOrdItems) && peerOrdItems.length > 0
+        ? peerOrdItems.filter(p => doesPoItemCoverOrderReq(it, p))
+        : [];
+      if (peers.length <= 1) {
+        return sum + qty;
       }
-      return sum;
+      // Distribute combined PO item's meters sequentially across all matching requirement rows
+      let remaining = qty;
+      let allocatedToThis = 0;
+      peers.forEach((p, pIdx) => {
+        const pReq = parseFloat(p?.requiredMeters || p?.reqMeters || 0) || 0;
+        const take = pIdx === peers.length - 1 ? remaining : Math.min(pReq, remaining);
+        remaining = Math.max(0, remaining - take);
+        if (p === ordIt || (p?.id && ordIt?.id && p.id === ordIt.id)) {
+          allocatedToThis += take;
+        }
+      });
+      return sum + allocatedToThis;
     }, 0);
     const proc = Number((baseProc + currentPOProc).toFixed(2));
     const pend = req > 0 ? Math.max(0, Number((req - proc).toFixed(2))) : 0;
@@ -1451,21 +1522,7 @@ export default function ProcessPOForm({
   const isOrderRequirementSelected = (ordIt) => {
     if (!ordIt) return false;
     if (selectedRequirementIds.includes(ordIt.id)) return true;
-    if (items.some(it => it.order_item_id === ordIt.id)) return true;
-    // Match when a combined PO line item (e.g. "Kurta + Pant") covers this article + fabric + color + width
-    const ordFab = String(ordIt.fabric || '').trim().toLowerCase();
-    const ordCol = String(ordIt.color || '').trim().toLowerCase();
-    const ordWidth = String(ordIt.width || '').replace(/"/g, '').trim().toLowerCase();
-    const ordArts = String(ordIt.article || '').split('+').map(a => a.trim().toLowerCase()).filter(Boolean);
-    return items.some(it => {
-      if (!it.order_item_id) return false;
-      const itFab = String(it.fabric_name || '').trim().toLowerCase();
-      const itCol = String(it.color_name || '').trim().toLowerCase();
-      const itWidth = String(it.width || '').replace(/"/g, '').trim().toLowerCase();
-      if (itFab !== ordFab || itCol !== ordCol || itWidth !== ordWidth) return false;
-      const itArts = String(it.article_name || '').split('+').map(a => a.trim().toLowerCase()).filter(Boolean);
-      return ordArts.length > 0 && ordArts.every(a => itArts.includes(a));
-    });
+    return items.some(it => doesPoItemCoverOrderReq(it, ordIt));
   };
 
   // Add Item from Order Requirement (PDF Section 3.2: auto-populate from Order, except qty/rates which are entered manually)
@@ -1499,7 +1556,19 @@ export default function ProcessPOForm({
       .split(',')
       .map(w => w.replace(/"/g, '').trim())
       .filter(Boolean);
-    const defaultWidth = parsedPoWidths[0] || '48';
+    const wReqMap = orderItem.widthReqMap || {};
+    const firstPendingWidth = parsedPoWidths.find(pw => {
+      const wReq = Number(wReqMap[pw]);
+      if (!wReq || isNaN(wReq)) return false;
+      const orderedForW = (items || []).reduce((sum, it) => {
+        if (!doesPoItemCoverOrderReq(it, orderItem)) return sum;
+        const itW = String(it.width || '').replace(/"/g, '').trim();
+        if (itW && itW !== pw) return sum;
+        return sum + (parseFloat(it.quantity_meters) || 0);
+      }, 0);
+      return (wReq - orderedForW) > 0.01;
+    });
+    const defaultWidth = firstPendingWidth || parsedPoWidths[0] || '48';
     const wConsMap = orderItem.widthConsMap || {};
     const resolvedCons = (wConsMap[defaultWidth] && parseFloat(wConsMap[defaultWidth]) > 0)
       ? Number(parseFloat(wConsMap[defaultWidth]).toFixed(2))
@@ -1508,6 +1577,7 @@ export default function ProcessPOForm({
     const newRow = {
       id: Date.now() + Math.random(),
       order_item_id: orderItem.id,
+      is_combined_item: Boolean((orderItem.combinedCount && orderItem.combinedCount > 1) || (Array.isArray(orderItem.subItems) && orderItem.subItems.length > 1) || String(orderItem.article || '').includes('+')),
       style_name: orderItem.style || selectedStyles[0] || '',
       process: orderItem.process || processType || 'Dyeing',
       process_type: orderItem.process || processType || 'Dyeing',
@@ -2163,7 +2233,7 @@ export default function ProcessPOForm({
                               )}
                             </td>
                           </tr>
-                        ) : (hideSelectedRequirements && ordItems.every(it => isOrderRequirementSelected(it) && getOrderRequirementProgress(it).isCompleted)) ? (
+                        ) : (hideSelectedRequirements && ordItems.every(it => isOrderRequirementSelected(it) && getOrderRequirementProgress(it, ordItems).isCompleted)) ? (
                           <tr>
                             <td colSpan={12} className="text-center py-4 bg-success bg-opacity-10">
                               <div className="d-flex flex-column align-items-center gap-1">
@@ -2176,7 +2246,7 @@ export default function ProcessPOForm({
                         ) : (
                           ordItems.map((ordIt, iIdx) => {
                             const isSelected = isOrderRequirementSelected(ordIt);
-                            const progress = getOrderRequirementProgress(ordIt);
+                            const progress = getOrderRequirementProgress(ordIt, ordItems);
                             const reqM = progress.required || parseFloat(ordIt.reqMeters) || 0;
                             const procM = progress.processed || 0;
                             const pendM = progress.pending;
@@ -2187,6 +2257,39 @@ export default function ProcessPOForm({
                               String(ordIt.article || '').includes('+')
                             );
                             const pcsVal = parseInt(ordIt.pcs, 10) || 0;
+                            const widthReqEntries = ordIt.widthReqMap && Object.keys(ordIt.widthReqMap).length > 1
+                              ? Object.entries(ordIt.widthReqMap)
+                              : null;
+                            const getWidthSpecificProgress = (wKey, wReqVal) => {
+                              const wClean = String(wKey || '').replace(/"/g, '').trim().toLowerCase();
+                              const wProc = (items || []).reduce((sum, it) => {
+                                if (!doesPoItemCoverOrderReq(it, ordIt)) return sum;
+                                const itW = String(it.width || '').replace(/"/g, '').trim().toLowerCase();
+                                if (itW && itW !== wClean) return sum;
+                                const qty = parseFloat(it.quantity_meters) || 0;
+                                if (qty <= 0) return sum;
+                                const peers = ordItems.filter(p => doesPoItemCoverOrderReq(it, p));
+                                if (peers.length <= 1) return sum + qty;
+                                let remaining = qty;
+                                let allocated = 0;
+                                peers.forEach((p, pIdx) => {
+                                  const pWReq = Number(p?.widthReqMap?.[wKey] ?? p?.requiredMeters ?? p?.reqMeters ?? 0) || 0;
+                                  const take = pIdx === peers.length - 1 ? remaining : Math.min(pWReq, remaining);
+                                  remaining = Math.max(0, remaining - take);
+                                  if (p === ordIt || (p?.id && ordIt?.id && p.id === ordIt.id)) allocated += take;
+                                });
+                                return sum + allocated;
+                              }, 0);
+                              const wPend = wReqVal > 0 ? Math.max(0, Number((wReqVal - wProc).toFixed(2))) : 0;
+                              return { proc: Number(wProc.toFixed(2)), pend: wPend };
+                            };
+                            const pendingWidthParts = widthReqEntries
+                              ? widthReqEntries
+                                  .map(([wKey, wReq]) => ({ wKey, ...getWidthSpecificProgress(wKey, Number(wReq)) }))
+                                  .filter(x => x.pend > 0.01)
+                              : null;
+                            const isRowDone = widthReqEntries ? pendingWidthParts.length === 0 : isDone;
+                            const hasRowPending = widthReqEntries ? pendingWidthParts.length > 0 : pendM > 0.01;
 
                             return (
                               <tr
@@ -2242,7 +2345,15 @@ export default function ProcessPOForm({
                                   )}
                                 </td>
                                 <td className="px-3 py-2 text-center fw-medium text-dark">
-                                  {ordIt.width ? `${ordIt.width}"` : '—'}
+                                  {widthReqEntries ? (
+                                    <div className="d-flex flex-column align-items-center gap-1">
+                                      {widthReqEntries.map(([wKey]) => (
+                                        <span key={wKey} style={{ lineHeight: '20px' }}>{wKey}&quot;</span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    ordIt.width ? `${ordIt.width}"` : '—'
+                                  )}
                                 </td>
                                 <td className="px-3 py-2 text-center">
                                   <div className="input-group input-group-sm" style={{ maxWidth: '105px', margin: '0 auto' }}>
@@ -2280,23 +2391,55 @@ export default function ProcessPOForm({
                                   </div>
                                 </td>
                                 <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
-                                  {reqM.toFixed(2)}
+                                  {widthReqEntries ? (
+                                    <div className="d-flex flex-column align-items-end gap-1">
+                                      {widthReqEntries.map(([wKey, wReq]) => (
+                                        <span key={wKey} style={{ lineHeight: '20px' }}>{Number(wReq).toFixed(2)}</span>
+                                      ))}
+                                    </div>
+                                  ) : reqM.toFixed(2)}
                                 </td>
                                 <td className="px-3 py-2 text-end text-secondary font-monospace">
-                                  {procM.toFixed(2)}
+                                  {widthReqEntries ? (
+                                    <div className="d-flex flex-column align-items-end gap-1">
+                                      {widthReqEntries.map(([wKey, wReq]) => (
+                                        <span key={wKey} style={{ lineHeight: '20px' }}>{getWidthSpecificProgress(wKey, Number(wReq)).proc.toFixed(2)}</span>
+                                      ))}
+                                    </div>
+                                  ) : procM.toFixed(2)}
                                 </td>
                                 <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
-                                  {pendM.toFixed(2)}
+                                  {widthReqEntries ? (
+                                    <div className="d-flex flex-column align-items-end gap-1">
+                                      {widthReqEntries.map(([wKey, wReq]) => (
+                                        <span key={wKey} style={{ lineHeight: '20px' }}>{getWidthSpecificProgress(wKey, Number(wReq)).pend.toFixed(2)}</span>
+                                      ))}
+                                    </div>
+                                  ) : pendM.toFixed(2)}
                                 </td>
                                 <td className="px-3 py-2 text-center">
-                                  {isDone ? (
+                                  {isRowDone ? (
                                     <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
                                       ✓ Completed
                                     </span>
-                                  ) : isSelected && pendM > 0.01 ? (
-                                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
-                                      Partial ({pendM.toFixed(2)}m Left)
-                                    </span>
+                                  ) : isSelected && hasRowPending ? (
+                                    pendingWidthParts && pendingWidthParts.length > 0 ? (
+                                      <div className="d-flex flex-column align-items-center gap-1">
+                                        {pendingWidthParts.map((p) => (
+                                          <span
+                                            key={p.wKey}
+                                            className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0.5 fs-10 fw-semibold"
+                                            style={{ whiteSpace: 'nowrap' }}
+                                          >
+                                            {p.wKey}&quot;: {p.pend.toFixed(2)}m Left
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
+                                        Partial ({pendM.toFixed(2)}m Left)
+                                      </span>
+                                    )
                                   ) : isSelected ? (
                                     <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
                                       ✓ Added to PO
@@ -2312,9 +2455,9 @@ export default function ProcessPOForm({
                                   )}
                                 </td>
                                 <td className="px-3 py-2 text-center">
-                                  {isDone ? (
+                                  {isRowDone ? (
                                     <span className="text-success fs-11 fw-semibold">✓ Done</span>
-                                  ) : isSelected && pendM > 0.01 ? (
+                                  ) : isSelected && hasRowPending ? (
                                     <button
                                       type="button"
                                       className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
@@ -2730,12 +2873,33 @@ export default function ProcessPOForm({
                             let reqM = parseFloat(item.required_meters) || 0;
                             let staticPending = null;
                             if (item.order_item_id) {
-                              for (const ord of availableSalesOrders) {
-                                const matchIt = (ord.items || []).find(it => it.id === item.order_item_id) ||
-                                  (ord.separateItems || []).find(it => it.id === item.order_item_id);
+                              const cleanCurW = String(item.width || '').includes(',')
+                                ? String(item.width).split(',')[0].replace(/"/g, '').trim()
+                                : String(item.width || '').replace(/"/g, '').trim();
+                              for (let oIdx = 0; oIdx < availableSalesOrders.length; oIdx++) {
+                                const ord = availableSalesOrders[oIdx];
+                                const activeList = isStyleCombined(oIdx) ? (ord.items || []) : (ord.separateItems || []);
+                                const fallbackList = isStyleCombined(oIdx) ? (ord.separateItems || []) : (ord.items || []);
+                                const matchIt = activeList.find(it => it.id === item.order_item_id) ||
+                                  fallbackList.find(it => it.id === item.order_item_id);
                                 if (matchIt) {
-                                  if (!reqM) reqM = parseFloat(matchIt.requiredMeters || 0) || 0;
-                                  staticPending = getOrderRequirementProgress(matchIt).pending;
+                                  const wReqVal = cleanCurW && matchIt.widthReqMap && matchIt.widthReqMap[cleanCurW] !== undefined
+                                    ? Number(matchIt.widthReqMap[cleanCurW])
+                                    : null;
+                                  if (wReqVal !== null && !isNaN(wReqVal)) {
+                                    reqM = wReqVal;
+                                    const otherRowsForSame = (items || []).reduce((s, otherIt, otherIdx) => {
+                                      if (otherIdx === idx) return s;
+                                      if (!doesPoItemCoverOrderReq(otherIt, matchIt)) return s;
+                                      const oW = String(otherIt.width || '').replace(/"/g, '').trim();
+                                      if (oW && oW !== cleanCurW) return s;
+                                      return s + (parseFloat(otherIt.quantity_meters) || 0);
+                                    }, 0);
+                                    staticPending = Math.max(0, Number((reqM - otherRowsForSame).toFixed(2)));
+                                  } else {
+                                    if (!reqM) reqM = parseFloat(matchIt.requiredMeters || 0) || 0;
+                                    staticPending = getOrderRequirementProgress(matchIt, activeList).pending;
+                                  }
                                   break;
                                 }
                               }
