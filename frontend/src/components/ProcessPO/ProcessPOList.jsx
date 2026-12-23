@@ -26,9 +26,50 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
       const ord = orders.find(o => o.id === po.linked_sales_order_id);
       if (!ord) return 0;
 
-      const consRows = Array.isArray(ord.fabricConsumptions) ? ord.fabricConsumptions : [];
+      const poProc = String(po.process_type || po.process_name || po.items?.[0]?.process || po.items?.[0]?.process_type || '').toLowerCase().trim();
+      const poItems = Array.isArray(po.items) ? po.items : [];
+      const hasSpecificProc = poProc && poProc !== 'all processes' && poProc !== 'job work';
+
+      // If PO items already carry exact required_meters from the Order Requirement table, sum them (deduped by order_item_id)
       let totalReq = 0;
-      consRows.forEach(fc => {
+      const seenReqIds = new Set();
+      poItems.forEach((it, idx) => {
+        const rm = parseFloat(it?.required_meters) || 0;
+        if (rm > 0) {
+          const key = it.order_item_id || `row_${idx}`;
+          if (!seenReqIds.has(key)) {
+            seenReqIds.add(key);
+            totalReq += rm;
+          }
+        }
+      });
+
+      const getArticleFabricProcess = (artName, fabQuality) => {
+        const art = (ord.articles || []).find(a => String(a.name || '').toLowerCase().trim() === String(artName || '').toLowerCase().trim());
+        if (!art || !Array.isArray(art.fabrics)) return '';
+        const fab = art.fabrics.find(f => String(f.fabricQuality || f.fabricName || '').toLowerCase().trim() === String(fabQuality || '').toLowerCase().trim()) || art.fabrics[0];
+        return String(fab?.process || '').toLowerCase().trim();
+      };
+
+      const consRows = Array.isArray(ord.fabricConsumptions) ? ord.fabricConsumptions : [];
+      if (totalReq <= 0) consRows.forEach(fc => {
+        const fcProc = String(fc.process || getArticleFabricProcess(fc.articleName, fc.fabricQuality) || '').toLowerCase().trim();
+        if (hasSpecificProc && fcProc && fcProc !== poProc) return;
+
+        // If PO has specific line items and no distinct process filter matched, match by item attributes
+        if (!hasSpecificProc && poItems.length > 0) {
+          const fcFab = String(fc.fabricQuality || '').toLowerCase().trim();
+          const fcCol = String(fc.colorName || '').toLowerCase().trim();
+          const fcArt = String(fc.articleName || '').toLowerCase().trim();
+          const matchesItem = poItems.some(it => {
+            const itFab = String(it.fabric_name || it.fabric || '').toLowerCase().trim();
+            const itCol = String(it.color_name || it.color || '').toLowerCase().trim();
+            const itArt = String(it.article_name || it.article || '').toLowerCase().trim();
+            return (!itFab || itFab === fcFab) && (!itCol || itCol === fcCol) && (!itArt || itArt === fcArt);
+          });
+          if (!matchesItem) return;
+        }
+
         const pcs = parseInt(fc.pcs || fc.quantity_pieces || 0, 10) || 0;
         const dyed = parseFloat(fc.dyedRate || fc.dyedPerPiece || 0) || 0;
         const shrink = parseFloat(fc.shrinkPct || fc.shrinkage || 0) || 0;
@@ -36,11 +77,18 @@ export default function ProcessPOList({ pos = [], onNewPO, onViewPO, onPrintPO, 
         const greige = parseFloat(fc.greigeRate || 0) || (isDyedSrc ? dyed : dyed * (1 + shrink / 100));
         totalReq += (greige > 0 ? greige : dyed) * pcs;
       });
-      if (totalReq <= 0) totalReq = parseFloat(ord.totalFabricGreige || ord.totalFabricDyed || 0) || 0;
+      if (totalReq <= 0 && !hasSpecificProc) {
+        totalReq = parseFloat(ord.totalFabricGreige || ord.totalFabricDyed || 0) || 0;
+      }
       if (totalReq <= 0) return 0;
 
       const totalOrd = (pos || [])
-        .filter(p => p.linked_sales_order_id === ord.id && p.status !== 'Cancelled')
+        .filter(p => {
+          if (p.linked_sales_order_id !== ord.id || p.status === 'Cancelled') return false;
+          if (!hasSpecificProc) return p.id === po.id || poItems.length === 0;
+          const pProc = String(p.process_type || p.process_name || p.items?.[0]?.process || p.items?.[0]?.process_type || '').toLowerCase().trim();
+          return !pProc || pProc === poProc;
+        })
         .reduce((s, p) => s + (parseFloat(p.total_meters) || 0), 0);
 
       return Math.max(0, Number((totalReq - totalOrd).toFixed(1)));

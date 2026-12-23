@@ -3,6 +3,7 @@ import {
   getStoredData,
   setStoredData,
   getStoredColorsMaster,
+  setStoredColorsMaster,
   initialAccessoryMasters,
   getStoredAccessoriesMaster,
   getStoredAccessoryCategories,
@@ -17,8 +18,9 @@ import {
   ThreadPOModal
 } from './AccessoryPOModals';
 import AccessoriesMasterView from '../Masters/AccessoriesMasterView';
+import AddColorModal from '../Procurement/AddColorModal';
 import SpellCheckInput from '../common/SpellCheckInput';
-import { markDirty, clearDirty, clearAllDirty } from '../../utils/unsavedChanges';
+import { markDirty, clearDirty, clearAllDirty, registerSaveHandler } from '../../utils/unsavedChanges';
 import {
   createEmptyChecklist,
   isChecklistComplete,
@@ -248,7 +250,10 @@ export default function OrderDetailView({
         if (Array.isArray(s)) setMasterFabricsList(s);
       } catch (e) { }
     };
-    const handleCloseWidthDropdown = () => setActiveWidthDropdown(null);
+    const handleCloseWidthDropdown = () => {
+      setActiveWidthDropdown(null);
+      setOpenAccColorDropdown(null);
+    };
 
     window.addEventListener('storage', handleFabricsUpdate);
     window.addEventListener('raindrop_fabrics_updated', handleFabricsUpdate);
@@ -1035,6 +1040,18 @@ export default function OrderDetailView({
 
   const [popoverState, setPopoverState] = useState(null);
   const popoverTimerRef = React.useRef(null);
+  const [openAccColorDropdown, setOpenAccColorDropdown] = useState(null);
+  const [accColorSearch, setAccColorSearch] = useState('');
+  const [accColorModalTarget, setAccColorModalTarget] = useState(null);
+  const [masterColorsList, setMasterColorsList] = useState(() => getStoredColorsMaster() || []);
+
+  const getAccColorHex = (name) => {
+    const clean = String(name || '').trim().toLowerCase();
+    if (!clean) return '#cbd5e1';
+    const found = (masterColorsList || []).find(c => (c.name || '').trim().toLowerCase() === clean);
+    if (found?.hex || found?.hexCode) return found.hex || found.hexCode;
+    return '#94a3b8';
+  };
   const [cardSelectedArticles, setCardSelectedArticles] = useState({});
   const [hasDetailUnsavedChanges, setHasDetailUnsavedChanges] = useState(false);
   const [showDetailBackConfirm, setShowDetailBackConfirm] = useState(false);
@@ -1049,6 +1066,11 @@ export default function OrderDetailView({
   }, [hasDetailUnsavedChanges]);
 
   useEffect(() => () => clearDirty('order-detail'), []);
+
+  const detailSaveHandlerRef = React.useRef(null);
+  useEffect(() => {
+    return registerSaveHandler(() => detailSaveHandlerRef.current?.());
+  }, []);
 
   const handleAttemptDetailBack = () => {
     if (hasDetailUnsavedChanges) {
@@ -1424,7 +1446,6 @@ export default function OrderDetailView({
       orderArticles.forEach(art => {
         const colorOpts = getArticleColorOptions(art.name);
         const defaultBuffer = getAccessoryMasterBuffer({ category: catId, varietyName: resolvedVarName, ...varObj }, art.name);
-        const masterShrink = getAccessoryMasterMaxShrinkage({ category: catId, varietyName: resolvedVarName, ...varObj });
         initialArticleRows[art.name] = colorOpts.map((co, cIdx) => ({
           id: `row_${art.name}_${cIdx}`,
           articleColor: co.display,
@@ -1439,7 +1460,7 @@ export default function OrderDetailView({
           bufferPct: '',
           dyedRate: '',
           shrinkPct: '',
-          shrinkagePct: masterShrink !== null ? String(masterShrink) : '',
+          shrinkagePct: '',
           lines: ''
         }));
       });
@@ -1567,7 +1588,7 @@ export default function OrderDetailView({
     }
   };
 
-  const handleSaveFullOrder = (status) => {
+  const handleSaveFullOrder = (status, skipRedirect = false) => {
     setHasDetailUnsavedChanges(false);
     const isDraft = status === 'Draft';
     const isAdvanced = ['In Production', 'Completed'].includes(order?.status);
@@ -1670,17 +1691,19 @@ export default function OrderDetailView({
       setShowToast(true);
       setTimeout(() => {
         setShowToast(false);
-        if (onBack) onBack();
+        if (!skipRedirect && onBack) onBack();
       }, 600);
     } else {
       setToastMessage(`Order #${updatedOrder.id || ''} saved & confirmed successfully!`);
       setShowToast(true);
       setTimeout(() => {
         setShowToast(false);
-        if (onBack) onBack();
+        if (!skipRedirect && onBack) onBack();
       }, 600);
     }
+    return true;
   };
+  detailSaveHandlerRef.current = () => handleSaveFullOrder(order?.status === 'Draft' ? 'Draft' : 'Saved', true);
 
   const handleSaveAllBOM = () => {
     const currentScroll = typeof window !== 'undefined' ? window.scrollY : 0;
@@ -1762,7 +1785,15 @@ export default function OrderDetailView({
     const isButtonCategory = matchesCategory('Buttons', item.category) || matchesCategory('Button', item.category);
     const isTasselCategory = matchesCategory('Tassels', item.category) || matchesCategory('Tassel', item.category);
     const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
-    const hasShrinkage = masterMaxShrink !== null;
+    const hasShrinkageBase = masterMaxShrink !== null;
+    const getAccArticleSourcing = (artName) => {
+      if (item?.articleSourcing && item.articleSourcing[artName]) {
+        return item.articleSourcing[artName];
+      }
+      return 'Greige';
+    };
+    const allArticlesDyed = articlesToRender.length > 0 && articlesToRender.every(a => getAccArticleSourcing(a) === 'Dyed');
+    const hasShrinkage = hasShrinkageBase && !allArticlesDyed;
 
     const masterThreads = isTasselCategory ? (masterAccessories || []).filter(m => matchesCategory('Thread', m.category)) : [];
     const storedThreadColors = isTasselCategory ? (getStoredThreadBrandColors() || []).filter(t => t && t.active !== false) : [];
@@ -1865,7 +1896,9 @@ export default function OrderDetailView({
               <th style={{ padding: '6px 5px' }}>Article</th>
               <th style={{ padding: '6px 5px' }}>Art. Colour</th>
               <th style={{ padding: '6px 5px', textAlign: 'center' }}>Pcs</th>
-              <th style={{ padding: '6px 5px', textAlign: 'center' }}>Req/Pc</th>
+              <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
+                Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>(Meters)</span>
+              </th>
               {isButtonCategory && (
                 <th style={{ padding: '6px 5px', textAlign: 'center' }}>Extra/Pack</th>
               )}
@@ -1896,13 +1929,14 @@ export default function OrderDetailView({
               const totalArtQty = (artObj?.totalPieces !== undefined && artObj?.totalPieces !== null) ? Number(artObj.totalPieces) : (Number(order?.totalGarments) || 0);
               const totalAllQty = colorOptions.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
 
+              const isArticleDyed = getAccArticleSourcing(currentArticle) === 'Dyed';
               return rows.map((row, rIdx) => {
                 const isAllColours = row.articleColor === 'All colours';
                 const reqVal = parseFloat(row.reqPerPc) || 0;
                 const packInput = row.extraPerPack !== undefined && row.extraPerPack !== null ? String(row.extraPerPack).trim() : '';
                 const packNum = parseFloat(packInput);
                 const packVal = (!isNaN(packNum) && packNum >= 0) ? packNum : 0;
-                const shrinkVal = hasShrinkage ? (parseFloat(row.shrinkagePct) || 0) : 0;
+                const shrinkVal = (hasShrinkage && !isArticleDyed) ? (parseFloat(row.shrinkagePct) || 0) : 0;
                 const artPcs = parseFloat(row.totalQty) || (isAllColours ? totalAllQty : 0);
                 const reqQty = artPcs * reqVal;
                 const packQty = artPcs * packVal;
@@ -1919,7 +1953,7 @@ export default function OrderDetailView({
                     className={isArticleEndDivider ? 'acc-article-divider' : ''}
                   >
                     {/* 1. Article */}
-                    <td style={{ minWidth: '82px', verticalAlign: 'middle', padding: '4px 5px' }}>
+                    <td style={{ minWidth: '94px', verticalAlign: 'middle', padding: '4px 5px' }}>
                       <div className="d-flex align-items-center gap-1 fw-semibold text-dark" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
                         <span>{isBottom ? '👖' : '👘'}</span>
                         <span>{currentArticle}</span>
@@ -1941,6 +1975,73 @@ export default function OrderDetailView({
                           </span>
                         )}
                       </div>
+                      {rIdx === 0 && (
+                        <div className="mt-1">
+                          {isEditing ? (
+                            <div
+                              className="d-inline-flex border"
+                              style={{
+                                borderColor: '#cbd5e1',
+                                borderRadius: '3px',
+                                overflow: 'hidden',
+                                backgroundColor: '#f8fafc'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                style={{
+                                  fontSize: '10px',
+                                  fontWeight: !isArticleDyed ? 700 : 500,
+                                  padding: '1px 6px',
+                                  border: 'none',
+                                  backgroundColor: !isArticleDyed ? '#2563eb' : '#ffffff',
+                                  color: !isArticleDyed ? '#ffffff' : '#64748b',
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => handleUpdateItemField(item.id, 'articleSourcing', {
+                                  ...(item.articleSourcing || {}),
+                                  [currentArticle]: 'Greige'
+                                })}
+                              >
+                                Greige
+                              </button>
+                              <button
+                                type="button"
+                                style={{
+                                  fontSize: '10px',
+                                  fontWeight: isArticleDyed ? 700 : 500,
+                                  padding: '1px 6px',
+                                  border: 'none',
+                                  borderLeft: '1px solid #cbd5e1',
+                                  backgroundColor: isArticleDyed ? '#2563eb' : '#ffffff',
+                                  color: isArticleDyed ? '#ffffff' : '#64748b',
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => handleUpdateItemField(item.id, 'articleSourcing', {
+                                  ...(item.articleSourcing || {}),
+                                  [currentArticle]: 'Dyed'
+                                })}
+                              >
+                                Dyed
+                              </button>
+                            </div>
+                          ) : (
+                            <span
+                              className="badge"
+                              style={{
+                                fontSize: '9.5px',
+                                padding: '2px 6px',
+                                backgroundColor: '#eff6ff',
+                                color: '#2563eb',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: '4px'
+                              }}
+                            >
+                              {isArticleDyed ? 'Dyed' : 'Greige'}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* 2. Article Colour */}
@@ -1982,7 +2083,7 @@ export default function OrderDetailView({
                           value={row.reqPerPc ?? ''}
                           placeholder="0"
                           onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
-                          style={{ ...inputStyle, borderColor: '#818cf8', backgroundColor: '#ffffff' }}
+                          style={{ ...inputStyle, maxWidth: '60px', margin: '0 auto', borderColor: '#818cf8', backgroundColor: '#ffffff' }}
                         />
                       ) : (
                         <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
@@ -2083,34 +2184,14 @@ export default function OrderDetailView({
                         </td>
                         <td style={{ minWidth: '105px', padding: '4px 5px' }}>
                           {isEditing ? (
-                            (() => {
-                              const tNoOpts = getThreadNoOptions(row.brandName);
-                              return tNoOpts.length > 0 ? (
-                                <select
-                                  className="form-select form-select-sm"
-                                  value={row.threadNumber ?? ''}
-                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'threadNumber', e.target.value)}
-                                  style={selectStyle}
-                                >
-                                  <option value="">Select Thread No.</option>
-                                  {tNoOpts.map((tOpt, tIdx) => (
-                                    <option key={tIdx} value={tOpt}>{tOpt}</option>
-                                  ))}
-                                  {row.threadNumber && !tNoOpts.includes(row.threadNumber) && (
-                                    <option value={row.threadNumber}>{row.threadNumber}</option>
-                                  )}
-                                </select>
-                              ) : (
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="Thread No."
-                                  value={row.threadNumber ?? ''}
-                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'threadNumber', e.target.value)}
-                                  style={inputStyle}
-                                />
-                              );
-                            })()
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Thread No."
+                              value={row.threadNumber ?? ''}
+                              onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'threadNumber', e.target.value)}
+                              style={inputStyle}
+                            />
                           ) : (
                             <span className="text-dark" style={{ fontSize: '12px' }}>{row.threadNumber || '—'}</span>
                           )}
@@ -2133,33 +2214,87 @@ export default function OrderDetailView({
                     </td>
 
                     {/* 7. Accessory Colour */}
-                    <td style={{ minWidth: '120px', padding: '4px 5px' }}>
-                      {isEditing ? (
-                        getItemAvailableColors(item).length > 0 ? (
-                          <select
-                            className="form-select form-select-sm"
-                            value={row.accessoryColor ?? ''}
-                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'accessoryColor', e.target.value)}
-                            style={selectStyle}
+                    <td style={{ minWidth: '132px', padding: '4px 5px' }}>
+                      {isEditing ? (() => {
+                        const availColors = getItemAvailableColors(item);
+                        const masterNames = (masterColorsList || []).filter(c => c && c.active !== false).map(c => c.name).filter(Boolean);
+                        const colorChoices = Array.from(new Set([
+                          ...(availColors.length > 0 ? availColors : []),
+                          ...masterNames
+                        ]));
+                        const isOpenHere =
+                          openAccColorDropdown &&
+                          openAccColorDropdown.itemId === item.id &&
+                          openAccColorDropdown.article === currentArticle &&
+                          openAccColorDropdown.rIdx === rIdx;
+                        return (
+                          <button
+                            type="button"
+                            className="form-select form-select-sm text-start d-flex align-items-center gap-1.5"
+                            style={{
+                              ...selectStyle,
+                              borderColor: isOpenHere ? '#818cf8' : '#cbd5e1',
+                              backgroundColor: '#ffffff'
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isOpenHere) {
+                                setOpenAccColorDropdown(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const popH = 260;
+                              const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
+                              const top = showAbove ? Math.max(8, rect.top - popH) : rect.bottom + 4;
+                              const left = Math.min(Math.max(8, rect.left), window.innerWidth - 252);
+                              setAccColorSearch('');
+                              setOpenAccColorDropdown({
+                                itemId: item.id,
+                                article: currentArticle,
+                                rIdx,
+                                top,
+                                left,
+                                choices: colorChoices
+                              });
+                            }}
                           >
-                            <option value="">Select Color</option>
-                            {getItemAvailableColors(item).map((c, cIdx) => (
-                              <option key={cIdx} value={c}>{c}</option>
-                            ))}
-                            {row.accessoryColor && !getItemAvailableColors(item).includes(row.accessoryColor) && (
-                              <option value={row.accessoryColor}>{row.accessoryColor}</option>
+                            {row.accessoryColor ? (
+                              <>
+                                <span
+                                  className="rounded-circle d-inline-block flex-shrink-0"
+                                  style={{
+                                    width: '9px',
+                                    height: '9px',
+                                    backgroundColor: getAccColorHex(row.accessoryColor),
+                                    border: '1px solid #cbd5e1'
+                                  }}
+                                />
+                                <span className="text-truncate text-dark">{row.accessoryColor}</span>
+                              </>
+                            ) : (
+                              <span className="text-muted text-truncate">Select Colour</span>
                             )}
-                          </select>
-                        ) : (
-                          <SpellCheckInput
-                            placeholder="e.g. Matching / White"
-                            value={row.accessoryColor ?? ''}
-                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'accessoryColor', e.target.value)}
-                            style={inputStyle}
-                          />
-                        )
-                      ) : (
-                        <span className="text-dark" style={{ fontSize: '13px' }}>{row.accessoryColor || '—'}</span>
+                          </button>
+                        );
+                      })() : (
+                        <div className="d-flex align-items-center gap-1.5">
+                          {row.accessoryColor ? (
+                            <>
+                              <span
+                                className="rounded-circle d-inline-block flex-shrink-0"
+                                style={{
+                                  width: '9px',
+                                  height: '9px',
+                                  backgroundColor: getAccColorHex(row.accessoryColor),
+                                  border: '1px solid #cbd5e1'
+                                }}
+                              />
+                              <span className="text-dark" style={{ fontSize: '13px' }}>{row.accessoryColor}</span>
+                            </>
+                          ) : (
+                            <span className="text-dark" style={{ fontSize: '13px' }}>—</span>
+                          )}
+                        </div>
                       )}
                     </td>
 
@@ -2212,32 +2347,103 @@ export default function OrderDetailView({
                       ) : (
                         <span className="text-dark" style={{ fontSize: '13px' }}>{row.source || '—'}</span>
                       )}
-                      {isJobWork && (
+                      {isButtonCategory && isJobWork && (
                         <div className="mt-1">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              className="form-control form-control-sm"
-                              placeholder="Fabric Colour..."
-                              value={row.fabricColor && row.fabricColor !== '—' ? row.fabricColor : ''}
-                              onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'fabricColor', e.target.value)}
-                              style={{ ...inputStyle, height: '28px', fontSize: '11px' }}
-                            />
-                          ) : (
-                            <small className="text-muted" style={{ fontSize: '11px' }}>
-                              Fab Col: {row.fabricColor || '—'}
+                          {isEditing ? (() => {
+                            const masterNames = (masterColorsList || [])
+                              .filter(c => c && c.active !== false)
+                              .map(c => c.name)
+                              .filter(Boolean);
+                            const isOpenFabCol =
+                              openAccColorDropdown &&
+                              openAccColorDropdown.itemId === item.id &&
+                              openAccColorDropdown.article === currentArticle &&
+                              openAccColorDropdown.rIdx === rIdx &&
+                              openAccColorDropdown.field === 'fabricColor';
+                            const fabVal = row.fabricColor && row.fabricColor !== '—' ? row.fabricColor : '';
+                            return (
+                              <button
+                                type="button"
+                                className="form-select form-select-sm text-start d-flex align-items-center gap-1.5"
+                                style={{
+                                  ...selectStyle,
+                                  height: '28px',
+                                  fontSize: '11px',
+                                  borderColor: isOpenFabCol ? '#818cf8' : '#cbd5e1',
+                                  backgroundColor: '#ffffff'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isOpenFabCol) {
+                                    setOpenAccColorDropdown(null);
+                                    return;
+                                  }
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const popH = 260;
+                                  const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
+                                  const top = showAbove ? Math.max(8, rect.top - popH) : rect.bottom + 4;
+                                  const left = Math.min(Math.max(8, rect.left), window.innerWidth - 252);
+                                  setAccColorSearch('');
+                                  setOpenAccColorDropdown({
+                                    itemId: item.id,
+                                    article: currentArticle,
+                                    rIdx,
+                                    field: 'fabricColor',
+                                    top,
+                                    left,
+                                    choices: masterNames
+                                  });
+                                }}
+                              >
+                                {fabVal ? (
+                                  <>
+                                    <span
+                                      className="rounded-circle d-inline-block flex-shrink-0"
+                                      style={{
+                                        width: '8px',
+                                        height: '8px',
+                                        backgroundColor: getAccColorHex(fabVal),
+                                        border: '1px solid #cbd5e1'
+                                      }}
+                                    />
+                                    <span className="text-truncate text-dark">{fabVal}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-muted text-truncate">Fabric Colour...</span>
+                                )}
+                              </button>
+                            );
+                          })() : (
+                            <small className="text-muted d-inline-flex align-items-center gap-1" style={{ fontSize: '11px' }}>
+                              Fab Col:
+                              {row.fabricColor && row.fabricColor !== '—' ? (
+                                <>
+                                  <span
+                                    className="rounded-circle d-inline-block"
+                                    style={{
+                                      width: '8px',
+                                      height: '8px',
+                                      backgroundColor: getAccColorHex(row.fabricColor),
+                                      border: '1px solid #cbd5e1'
+                                    }}
+                                  />
+                                  <span>{row.fabricColor}</span>
+                                </>
+                              ) : '—'}
                             </small>
                           )}
                         </div>
                       )}
                     </td>
 
-                    {/* 10. Shrinkage % (Retained for applicable accessories; Buffer removed) */}
+                    {/* 10. Shrinkage % (Retained for applicable accessories; hidden when Dyed) */}
                     {hasShrinkage && (() => {
                       const maxShrink = getAccessoryMasterMaxShrinkage(item);
                       return (
                         <td style={{ minWidth: '72px', padding: '4px 5px', verticalAlign: 'middle' }}>
-                          {isEditing ? (
+                          {isArticleDyed ? (
+                            <span className="d-block text-center text-muted" style={{ fontSize: '12px' }}>—</span>
+                          ) : isEditing ? (
                             <div>
                               <input
                                 type="number"
@@ -2245,11 +2451,7 @@ export default function OrderDetailView({
                                 max={maxShrink !== null ? maxShrink : 50}
                                 step="0.5"
                                 className="form-control form-control-sm text-center"
-                                value={
-                                  row.shrinkagePct !== undefined && row.shrinkagePct !== null
-                                    ? row.shrinkagePct
-                                    : (maxShrink !== null ? String(maxShrink) : '')
-                                }
+                                value={row.shrinkagePct !== undefined && row.shrinkagePct !== null ? row.shrinkagePct : ''}
                                 placeholder="0"
                                 onKeyDown={(e) => {
                                   if (['-', '+', 'e', 'E'].includes(e.key)) {
@@ -2314,6 +2516,8 @@ export default function OrderDetailView({
     return true;
   });
   const [showAllConsumptionArticles, setShowAllConsumptionArticles] = useState(false);
+  const consumptionTableWrapRef = React.useRef(null);
+  const [collapsedBomHeight, setCollapsedBomHeight] = useState(0);
 
   // Sourced directly from Fabric Master (Shrinkage % allowance per fabric quality)
   const getFabricMasterShrinkage = (fabricQuality) => {
@@ -3332,6 +3536,26 @@ export default function OrderDetailView({
     });
     return initial;
   });
+
+  useEffect(() => {
+    if (showAllConsumptionArticles) {
+      setCollapsedBomHeight(0);
+      return;
+    }
+    const wrap = consumptionTableWrapRef.current;
+    if (!wrap) return;
+    const secondRows = wrap.querySelectorAll('tbody tr[data-bom-article-idx="1"]');
+    if (!secondRows || secondRows.length === 0) {
+      setCollapsedBomHeight(0);
+      return;
+    }
+    const firstRow = secondRows[0];
+    const lastRow = secondRows[secondRows.length - 1];
+    const secondTop = firstRow.offsetTop;
+    const secondBottom = lastRow.offsetTop + lastRow.offsetHeight;
+    const halfCut = Math.round(secondTop + Math.max(32, (secondBottom - secondTop) * 0.58));
+    setCollapsedBomHeight(halfCut);
+  }, [isConsumptionEditing, showAllConsumptionArticles, consumptionRows, groupSelectedWidths, groupPoWidths]);
 
   // State to manage which fabric group has its width popover open
   const [activeWidthDropdownKey, setActiveWidthDropdownKey] = useState(null);
@@ -5612,12 +5836,15 @@ export default function OrderDetailView({
 
             {/* Table container */}
             <div
+              ref={consumptionTableWrapRef}
               className="table-responsive bg-white custom-horizontal-scroll"
               style={{
                 overflowX: 'auto',
+                overflowY: (!showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? 'hidden' : 'visible',
+                maxHeight: (!showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? `${collapsedBomHeight}px` : 'none',
                 WebkitOverflowScrolling: 'touch',
                 border: 'none',
-                paddingBottom: '40px'
+                paddingBottom: (!showAllConsumptionArticles && articleSections.length > 2) ? '0px' : '40px'
               }}
             >
               <style>{`
@@ -5707,8 +5934,8 @@ export default function OrderDetailView({
                   </tr>
                 </thead>
                 <tbody>
-                  {((!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2)
-                    ? articleSections.slice(0, 3)
+                  {((!showAllConsumptionArticles && articleSections.length > 2)
+                    ? articleSections.slice(0, 2)
                     : articleSections
                   ).map((section, sIdx) => {
                     let isFirstRowOfArticle = true;
@@ -5766,6 +5993,7 @@ export default function OrderDetailView({
                         return (
                           <tr
                             key={row.key || `${section.articleName}_${gIdx}_${rIdx}`}
+                            data-bom-article-idx={sIdx}
                             style={{
                               verticalAlign: 'middle',
                               backgroundColor: '#ffffff',
@@ -6553,13 +6781,14 @@ export default function OrderDetailView({
             </div>
 
             {/* Visual half-cut cue & Show More + Edit button row */}
-            {!isConsumptionEditing && (
+            {(!isConsumptionEditing || articleSections.length > 2) && (
               <div
-                className="position-relative d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-2 bg-white"
+                className="position-relative d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-2.5 bg-white"
                 style={{
-                  marginTop: (!showAllConsumptionArticles && articleSections.length > 2) ? '-22px' : '0',
+                  marginTop: (!showAllConsumptionArticles && articleSections.length > 2) ? '-14px' : '0',
+                  paddingTop: (!showAllConsumptionArticles && articleSections.length > 2) ? '16px' : '10px',
                   background: (!showAllConsumptionArticles && articleSections.length > 2)
-                    ? 'linear-gradient(to bottom, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0.96) 55%, #ffffff 100%)'
+                    ? 'linear-gradient(to bottom, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.95) 45%, #ffffff 100%)'
                     : '#ffffff',
                   borderTop: (showAllConsumptionArticles || articleSections.length <= 2) ? '1px solid #e2e8f0' : 'none',
                   zIndex: 5
@@ -6590,24 +6819,26 @@ export default function OrderDetailView({
                     </button>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
-                  style={{
-                    color: '#2563eb',
-                    borderColor: '#bfdbfe',
-                    backgroundColor: '#ffffff',
-                    borderWidth: '1px',
-                    borderStyle: 'solid',
-                    borderRadius: '4px',
-                    fontSize: '13px'
-                  }}
-                  onClick={() => setIsConsumptionEditing(true)}
-                  title="Edit Fabric Colour & Consumption"
-                >
-                  <i className="ti ti-edit fs-5"></i>
-                  <span>Edit</span>
-                </button>
+                {!isConsumptionEditing && (
+                  <button
+                    type="button"
+                    className="btn btn-sm px-3.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                    style={{
+                      color: '#2563eb',
+                      borderColor: '#bfdbfe',
+                      backgroundColor: '#ffffff',
+                      borderWidth: '1px',
+                      borderStyle: 'solid',
+                      borderRadius: '4px',
+                      fontSize: '13px'
+                    }}
+                    onClick={() => setIsConsumptionEditing(true)}
+                    title="Edit Fabric Colour & Consumption"
+                  >
+                    <i className="ti ti-edit fs-5"></i>
+                    <span>Edit</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -8011,6 +8242,152 @@ export default function OrderDetailView({
         </>
       )}
 
+      {openAccColorDropdown && (
+        <div
+          className="position-fixed bg-white border rounded-3 shadow-lg p-2"
+          style={{
+            top: `${openAccColorDropdown.top}px`,
+            left: `${openAccColorDropdown.left}px`,
+            width: '240px',
+            zIndex: 2050,
+            borderColor: '#cbd5e1'
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="d-flex align-items-center gap-1.5 pb-2 mb-1.5 border-bottom">
+            <div className="position-relative flex-grow-1">
+              <i
+                className="ti ti-search text-muted"
+                style={{
+                  position: 'absolute',
+                  left: '9px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  fontSize: '12px',
+                  pointerEvents: 'none'
+                }}
+              />
+              <input
+                type="text"
+                data-ignore-unsaved="true"
+                className="form-control form-control-sm fs-12"
+                style={{ paddingLeft: '28px' }}
+                placeholder="Search colour..."
+                value={accColorSearch}
+                onChange={(e) => setAccColorSearch(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAccColorModalTarget({
+                  itemId: openAccColorDropdown.itemId,
+                  article: openAccColorDropdown.article,
+                  rIdx: openAccColorDropdown.rIdx,
+                  field: openAccColorDropdown.field || 'accessoryColor'
+                });
+                setOpenAccColorDropdown(null);
+              }}
+              className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0"
+              style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+              title="Add new colour to Color Master"
+            >
+              +
+            </button>
+          </div>
+          <div style={{ maxHeight: '185px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
+            {(() => {
+              const q = accColorSearch.trim().toLowerCase();
+              const choices = openAccColorDropdown.choices || [];
+              const filtered = q ? choices.filter(c => c.toLowerCase().includes(q)) : choices;
+              if (filtered.length === 0) {
+                return (
+                  <div className="text-muted fs-11 text-center py-2">
+                    No colours found. Click <strong>+</strong> to add in Color Master.
+                  </div>
+                );
+              }
+              return filtered.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => {
+                    handleUpdateCardRowField(
+                      openAccColorDropdown.itemId,
+                      openAccColorDropdown.article,
+                      openAccColorDropdown.rIdx,
+                      openAccColorDropdown.field || 'accessoryColor',
+                      opt
+                    );
+                    setOpenAccColorDropdown(null);
+                    setAccColorSearch('');
+                  }}
+                  className="btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
+                >
+                  <span
+                    className="rounded-circle d-inline-block flex-shrink-0"
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      backgroundColor: getAccColorHex(opt),
+                      border: '1px solid #cbd5e1'
+                    }}
+                  />
+                  <span className="text-dark">{opt}</span>
+                </button>
+              ));
+            })()}
+          </div>
+        </div>
+      )}
+
+      {accColorModalTarget && (
+        <AddColorModal
+          initialColor={null}
+          colors={getStoredColorsMaster()}
+          isModalEditMode={true}
+          onToggleEditMode={() => {}}
+          onSave={(savedColor) => {
+            if (!savedColor) return;
+            const cleanHex = (savedColor.hex || savedColor.hexCode || '#000000').toUpperCase().trim();
+            const cleanName = String(savedColor.name || '').trim();
+            if (!cleanName) return;
+            const existingList = getStoredColorsMaster();
+            const existingMatch = existingList.find(
+              (c) => (c.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+            );
+            const nextNum = existingList.length + 1;
+            const colorObj = {
+              ...savedColor,
+              id: existingMatch?.id || savedColor.id || `COL-${String(nextNum).padStart(3, '0')}`,
+              name: cleanName,
+              hex: cleanHex,
+              hexCode: cleanHex,
+              pantone: (savedColor.pantone || savedColor.pantoneCode || '').trim(),
+              pantoneCode: (savedColor.pantone || savedColor.pantoneCode || '').trim(),
+              quarterTag: savedColor.quarterTag || 'All Season',
+              isTrending: Boolean(savedColor.isTrending),
+              active: true
+            };
+            const updatedList = existingMatch
+              ? existingList.map((c) => (c.id === existingMatch.id ? colorObj : c))
+              : [colorObj, ...existingList];
+            setStoredColorsMaster(updatedList);
+            setMasterColorsList(updatedList);
+            handleUpdateCardRowField(
+              accColorModalTarget.itemId,
+              accColorModalTarget.article,
+              accColorModalTarget.rIdx,
+              accColorModalTarget.field || 'accessoryColor',
+              cleanName
+            );
+            setAccColorModalTarget(null);
+          }}
+          onClose={() => setAccColorModalTarget(null)}
+        />
+      )}
+
       {showDetailBackConfirm && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
@@ -8027,7 +8404,7 @@ export default function OrderDetailView({
               <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
             </div>
             <p className="text-muted fs-13 mb-4">
-              You have unsaved changes on this page. Going back without saving will discard your entered data.
+              You have unsaved changes on this page. Would you like to save your changes before leaving?
             </p>
             <div className="d-flex justify-content-end gap-2">
               <button
@@ -8035,7 +8412,7 @@ export default function OrderDetailView({
                 className="btn btn-light border px-3 fw-semibold fs-13"
                 onClick={() => setShowDetailBackConfirm(false)}
               >
-                No
+                Cancel
               </button>
               <button
                 type="button"
@@ -8045,10 +8422,10 @@ export default function OrderDetailView({
                   setShowDetailBackConfirm(false);
                   setHasDetailUnsavedChanges(false);
                   clearAllDirty();
-                  if (onBack) onBack();
+                  handleSaveFullOrder(order?.status === 'Draft' ? 'Draft' : 'Saved');
                 }}
               >
-                Yes
+                Save
               </button>
             </div>
           </div>

@@ -27,7 +27,8 @@ import {
   hasUnsavedChanges,
   registerConfirmHandler,
   requestNavigation,
-  isTrackableFormControl
+  isTrackableFormControl,
+  triggerActiveSave
 } from './utils/unsavedChanges';
 
 /**
@@ -496,7 +497,7 @@ export default function App() {
               <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
             </div>
             <p className="text-muted fs-13 mb-4">
-              You have unsaved changes on this page. Going back without saving will discard your entered data.
+              You have unsaved changes on this page. Would you like to save your changes before leaving?
             </p>
             <div className="d-flex justify-content-end gap-2">
               <button
@@ -504,20 +505,22 @@ export default function App() {
                 className="btn btn-light border px-3 fw-semibold fs-13"
                 onClick={() => setUnsavedConfirmCallback(null)}
               >
-                No
+                Cancel
               </button>
               <button
                 type="button"
                 className="btn text-white px-3 fw-semibold fs-13"
                 style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                onClick={() => {
+                onClick={async () => {
                   const cb = unsavedConfirmCallback;
+                  const savedOk = await triggerActiveSave();
+                  if (!savedOk) return;
                   setUnsavedConfirmCallback(null);
                   clearAllDirty();
                   if (cb) cb();
                 }}
               >
-                Yes
+                Save
               </button>
             </div>
           </div>

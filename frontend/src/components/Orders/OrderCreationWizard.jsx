@@ -17,7 +17,7 @@ import AddColorModal from '../Procurement/AddColorModal';
 import ManageableSelect from '../common/ManageableSelect';
 import SpellCheckInput from '../common/SpellCheckInput';
 import { STANDARD_VENDOR_TYPES } from '../../utils/vendorUtils';
-import { markDirty, clearDirty, clearAllDirty } from '../../utils/unsavedChanges';
+import { markDirty, clearDirty, clearAllDirty, registerSaveHandler } from '../../utils/unsavedChanges';
 
 // Clean and normalize color palette, removing duplicates and ensuring seasonal metadata
 export const deduplicateColors = (list) => {
@@ -288,7 +288,19 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   const [customColourInputs, setCustomColourInputs] = useState({});
   const [openColourSlotDropdown, setOpenColourSlotDropdown] = useState(null);
   const [expandedFinalColours, setExpandedFinalColours] = useState({});
-  const [allSavedConsolidated, setAllSavedConsolidated] = useState(false);
+  const [allSavedConsolidated, setAllSavedConsolidated] = useState(() => {
+    if (!editingOrder || !Array.isArray(buyers) || buyers.length === 0) return false;
+    let totalBoxes = 0;
+    for (const b of buyers) {
+      const cols = (b.colours || []).filter(c => c && c.trim());
+      if (cols.length === 0) return false;
+      for (const col of cols) {
+        totalBoxes++;
+        if (!configs?.[b.id]?.[col]?.isSaved) return false;
+      }
+    }
+    return totalBoxes > 0;
+  });
   const [editingTarget, setEditingTarget] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const [articleModalTarget, setArticleModalTarget] = useState(null);
@@ -409,6 +421,11 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   }, [isDirty]);
 
   useEffect(() => () => clearDirty('order-wizard'), []);
+
+  const saveHandlerRef = React.useRef(null);
+  useEffect(() => {
+    return registerSaveHandler(() => saveHandlerRef.current?.());
+  }, []);
 
   const handleAttemptBack = () => {
     if (isDirty) {
@@ -771,6 +788,13 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       showToast('Select at least 1 size before saving');
       return;
     }
+    const hasMainSelected = (cfg.articles || []).some((art) =>
+      mainArticles.some((m) => m.toLowerCase() === String(art || '').toLowerCase())
+    );
+    if (!hasMainSelected) {
+      showToast('Select at least 1 Main Article checkbox before saving');
+      return;
+    }
     const nextConfigs = {
       ...configs,
       [buyerId]: {
@@ -866,10 +890,19 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
     const finalStyleName = autoCapitalizeWords(orderInfo.styleName.trim());
     if (status !== 'Draft' && !finalStyleName) {
       alert('Please enter Style / Design Name before proceeding.');
-      return;
+      return false;
     }
 
     const activeArticleNames = Object.keys(activeArticleTotals);
+    if (activeArticleNames.length > 0) {
+      const hasMainSelected = mainArticles.some((a) =>
+        activeArticleNames.some((act) => act.toLowerCase() === String(a || '').toLowerCase())
+      );
+      if (!hasMainSelected) {
+        alert('Please select at least one Main Article checkbox before saving or proceeding.');
+        return false;
+      }
+    }
     const articlesList = activeArticleNames.map((artName, idx) => {
       const mArt = masterArticles.find(a => a.name.toLowerCase() === artName.toLowerCase());
       const detail = articleDetailsMap[artName.trim().toLowerCase()];
@@ -969,7 +1002,9 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       setIsDirty(false);
       onSaveOrder(payload, status);
     }
+    return true;
   };
+  saveHandlerRef.current = () => handleFinalSave(editingOrder?.status === 'Confirmed' ? 'Confirmed' : 'Draft');
 
   const allKnownSizes = useMemo(
     () => Array.from(new Set(Object.values(sizeCategoriesMap).flat())),
@@ -1467,23 +1502,42 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                   <table className="table table-sm mb-0 fs-12">
                                     <thead className="table-light">
                                       <tr>
+                                        <th style={{ width: '34px' }} className="text-center" title="Select Main Article">Main</th>
                                         <th>Article</th>
                                         {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
                                         <th className="text-end">Total</th>
                                       </tr>
                                     </thead>
                                     <tbody>
-                                      {matrix.articles.map(art => (
-                                        <tr key={art}>
-                                          <td className="fw-bold">{art}</td>
-                                          {matrix.sizes.map(sz => (
-                                            <td key={sz} className="text-center">
-                                              {matrix.rows[art]?.cells[sz] === null ? '—' : matrix.rows[art]?.cells[sz]}
+                                      {matrix.articles.map(art => {
+                                        const isMain = mainArticles.includes(art);
+                                        return (
+                                          <tr key={art} style={isMain ? { backgroundColor: '#eef2ff' } : undefined}>
+                                            <td className="text-center align-middle">
+                                              <input
+                                                type="checkbox"
+                                                className="form-check-input m-0"
+                                                checked={isMain}
+                                                style={isMain ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : { borderColor: '#94a3b8' }}
+                                                title="Select as Main Article (at least 1 required)"
+                                                onChange={() => setMainArticles(prev => prev.includes(art) ? prev.filter(a => a !== art) : [...prev, art])}
+                                              />
                                             </td>
-                                          ))}
-                                          <td className="text-end fw-bold">{matrix.rows[art]?.total || 0}</td>
-                                        </tr>
-                                      ))}
+                                            <td className="fw-bold">
+                                              {art}
+                                              {isMain && (
+                                                <span className="badge ms-1.5 fs-10 fw-bold text-white" style={{ backgroundColor: '#2e37a4' }}>Main</span>
+                                              )}
+                                            </td>
+                                            {matrix.sizes.map(sz => (
+                                              <td key={sz} className="text-center">
+                                                {matrix.rows[art]?.cells[sz] === null ? '—' : matrix.rows[art]?.cells[sz]}
+                                              </td>
+                                            ))}
+                                            <td className="text-end fw-bold">{matrix.rows[art]?.total || 0}</td>
+                                          </tr>
+                                        );
+                                      })}
                                     </tbody>
                                   </table>
                                 </div>
@@ -1719,15 +1773,33 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       <table className="table table-sm mb-0 fs-12">
                                         <thead className="table-light">
                                           <tr>
+                                            <th style={{ width: '34px' }} className="text-center" title="Select Main Article (Required)">Main</th>
                                             <th>Article</th>
                                             {matrix.sizes.map(sz => <th key={sz} className="text-center">{sz}</th>)}
                                             <th className="text-end">Total</th>
                                           </tr>
                                         </thead>
                                         <tbody>
-                                          {matrix.articles.map(art => (
-                                            <tr key={art}>
-                                              <td className="fw-bold align-middle">{art}</td>
+                                          {matrix.articles.map(art => {
+                                            const isMain = mainArticles.includes(art);
+                                            return (
+                                            <tr key={art} style={isMain ? { backgroundColor: '#eef2ff' } : undefined}>
+                                              <td className="text-center align-middle">
+                                                <input
+                                                  type="checkbox"
+                                                  className="form-check-input m-0"
+                                                  checked={isMain}
+                                                  style={isMain ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : { borderColor: '#94a3b8' }}
+                                                  title="Select as Main Article (at least 1 required)"
+                                                  onChange={() => setMainArticles(prev => prev.includes(art) ? prev.filter(a => a !== art) : [...prev, art])}
+                                                />
+                                              </td>
+                                              <td className="fw-bold align-middle">
+                                                {art}
+                                                {isMain && (
+                                                  <span className="badge ms-1.5 fs-10 fw-bold text-white" style={{ backgroundColor: '#2e37a4' }}>Main</span>
+                                                )}
+                                              </td>
                                               {matrix.sizes.map(sz => {
                                                 const val = matrix.rows[art]?.cells[sz];
                                                 if (val === null) {
@@ -1764,7 +1836,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                               })}
                                               <td className="text-end fw-bold align-middle">{matrix.rows[art]?.total || 0}</td>
                                             </tr>
-                                          ))}
+                                            );
+                                          })}
                                         </tbody>
                                       </table>
                                     </div>
@@ -2560,7 +2633,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               <h5 className="mb-0 fw-bold text-dark fs-16">Do you want to go back?</h5>
             </div>
             <p className="text-muted fs-13 mb-4">
-              You have unsaved changes on this page. Going back without saving will discard your entered data.
+              You have unsaved changes on this page. Would you like to save your changes before leaving?
             </p>
             <div className="d-flex justify-content-end gap-2">
               <button
@@ -2568,19 +2641,20 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                 className="btn btn-light border px-3 fw-semibold fs-13"
                 onClick={() => setShowBackConfirmModal(false)}
               >
-                No
+                Cancel
               </button>
               <button
                 type="button"
                 className="btn text-white px-3 fw-semibold fs-13"
                 style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
                 onClick={() => {
+                  const ok = handleFinalSave(editingOrder?.status === 'Confirmed' ? 'Confirmed' : 'Draft');
+                  if (!ok) return;
                   setShowBackConfirmModal(false);
                   clearAllDirty();
-                  if (onCancel) onCancel();
                 }}
               >
-                Yes
+                Save
               </button>
             </div>
           </div>

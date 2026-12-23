@@ -460,13 +460,28 @@ export default function ProcessPOForm({
       if (s) {
         const parsed = JSON.parse(s);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map(f => ({
-            id: f.id,
-            name: f.qualityName || f.name,
-            widths: Array.isArray(f.widths) && f.widths.length > 0 ? f.widths : ['44', '48', '58'],
-            shrinkage: parseFloat(f.defaultShrinkage) || 4.0,
-            defaultRate: f.defaultRate || ''
-          }));
+          return parsed.map(f => {
+            let parsedWidths = [];
+            if (Array.isArray(f.widths)) {
+              parsedWidths = f.widths;
+            } else if (typeof f.widths === 'string' && f.widths.trim()) {
+              try {
+                const j = JSON.parse(f.widths);
+                parsedWidths = Array.isArray(j) ? j : f.widths.split(',').map(s => s.trim()).filter(Boolean);
+              } catch (e) {
+                parsedWidths = f.widths.split(',').map(s => s.trim()).filter(Boolean);
+              }
+            } else if (Array.isArray(f.availableWidths)) {
+              parsedWidths = f.availableWidths;
+            }
+            return {
+              id: f.id,
+              name: f.qualityName || f.name,
+              widths: parsedWidths.length > 0 ? parsedWidths : ['44', '48', '58'],
+              shrinkage: parseFloat(f.defaultShrinkage) || 4.0,
+              defaultRate: f.defaultRate || ''
+            };
+          });
         }
       }
     } catch (e) { }
@@ -1106,11 +1121,11 @@ export default function ProcessPOForm({
 
   // Get available widths for a specific item row from Fabric Master
   const getAvailableWidthsForItem = (item) => {
-    if (item.fabric_id) {
-      const matched = fabricList.find(f => f.id === item.fabric_id);
-      if (matched && Array.isArray(matched.widths) && matched.widths.length > 0) {
-        return matched.widths;
-      }
+    const matched =
+      (item.fabric_id && fabricList.find(f => f.id === item.fabric_id)) ||
+      (item.fabric_name && fabricList.find(f => (f.name || '').trim().toLowerCase() === item.fabric_name.trim().toLowerCase()));
+    if (matched && Array.isArray(matched.widths) && matched.widths.length > 0) {
+      return matched.widths;
     }
     return ['44', '48', '50', '54', '58', '60'];
   };
@@ -1121,9 +1136,10 @@ export default function ProcessPOForm({
   //    qualities actually used by the selected style(s) are offered"
   // - "Selecting fabric then narrows the colour list to colours actually ordered in that fabric"
   // - "Selecting colour narrows the article list the same way"
-  // - "When not linked to an order, full master data is available"
+  // - "When not linked to an order (or for manual line items), full master data is available"
   // =========================================================================
   const getFilteredFabrics = (item) => {
+    if (!item?.order_item_id) return fabricList;
     if (isOrderLinked && currentSelectedOrder && Array.isArray(currentSelectedOrder.items) && currentSelectedOrder.items.length > 0) {
       const activeStyles = selectedStyles.filter(Boolean);
       let relevantItems = currentSelectedOrder.items;
@@ -1142,6 +1158,7 @@ export default function ProcessPOForm({
   };
 
   const getFilteredColors = (item) => {
+    if (!item?.order_item_id) return colorList;
     if (isOrderLinked && currentSelectedOrder && Array.isArray(currentSelectedOrder.items) && currentSelectedOrder.items.length > 0) {
       let relevantItems = currentSelectedOrder.items;
       if (item.style_name) {
@@ -1160,6 +1177,7 @@ export default function ProcessPOForm({
   };
 
   const getFilteredArticles = (item) => {
+    if (!item?.order_item_id) return articleList;
     if (isOrderLinked && currentSelectedOrder && Array.isArray(currentSelectedOrder.items) && currentSelectedOrder.items.length > 0) {
       let relevantItems = currentSelectedOrder.items;
       if (item.style_name) {
@@ -1328,7 +1346,19 @@ export default function ProcessPOForm({
 
   const getOrderRequirementProgress = (ordIt) => {
     const req = parseFloat(ordIt?.requiredMeters || ordIt?.reqMeters || 0) || 0;
-    const baseProc = parseFloat(ordIt?.orderedMeters || ordIt?.processedMeters || 0) || 0;
+    let baseProc = parseFloat(ordIt?.orderedMeters || ordIt?.processedMeters || 0) || 0;
+    // Exclude this PO's already-saved meters from baseProc so currentPOProc doesn't double-count them when editing/viewing
+    if (initialPO && Array.isArray(initialPO.items) && ordIt?.id) {
+      const savedInThisPO = initialPO.items.reduce((sum, orig) => {
+        const matchesId = orig.order_item_id && orig.order_item_id === ordIt.id;
+        const matchesAttrs = !orig.order_item_id &&
+          String(orig.fabric_name || '').toLowerCase().trim() === String(ordIt.fabric || '').toLowerCase().trim() &&
+          String(orig.color_name || '').toLowerCase().trim() === String(ordIt.color || '').toLowerCase().trim() &&
+          String(orig.width || '').replace(/"/g, '').trim() === String(ordIt.width || '').replace(/"/g, '').trim();
+        return (matchesId || matchesAttrs) ? sum + (parseFloat(orig.quantity_meters) || 0) : sum;
+      }, 0);
+      baseProc = Math.max(0, baseProc - savedInThisPO);
+    }
     const currentPOProc = (items || []).reduce((sum, it) => {
       if (it.order_item_id && ordIt?.id && it.order_item_id === ordIt.id) {
         return sum + (parseFloat(it.quantity_meters) || 0);
@@ -1407,6 +1437,7 @@ export default function ProcessPOForm({
       width: String(orderItem.width || '48').replace(/"/g, ''),
       quantity_meters: '',
       quantity_pieces: '',
+      required_meters: parseFloat(orderItem.requiredMeters || orderItem.pendingMeters || 0) || '',
       consumption_per_piece: cons,
       shrinkage_percent: shrink,
       raw_fabric_meters: '',
@@ -2177,6 +2208,10 @@ export default function ProcessPOForm({
                                     <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
                                       ✓ Completed
                                     </span>
+                                  ) : isSelected && pendM > 0.01 ? (
+                                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
+                                      Partial ({pendM.toFixed(2)}m Left)
+                                    </span>
                                   ) : isSelected ? (
                                     <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
                                       ✓ Added to PO
@@ -2194,6 +2229,16 @@ export default function ProcessPOForm({
                                 <td className="px-3 py-2 text-center">
                                   {isDone ? (
                                     <span className="text-success fs-11 fw-semibold">✓ Done</span>
+                                  ) : isSelected && pendM > 0.01 ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
+                                      disabled={isLocked}
+                                      onClick={() => handleSelectOrderItem({ ...ordIt, pendingMeters: pendM })}
+                                      title={`Add remaining ${pendM.toFixed(2)}m to PO items below`}
+                                    >
+                                      <i className="ti ti-plus me-0.5"></i>Add Remaining
+                                    </button>
                                   ) : isSelected ? (
                                     <button
                                       type="button"
@@ -2282,8 +2327,14 @@ export default function ProcessPOForm({
             <style>{`
               .line-items-po-table th,
               .line-items-po-table td {
-                padding: 6px 6px !important;
+                padding: 6px 5px !important;
                 vertical-align: middle;
+              }
+              .line-items-po-table input.form-control,
+              .line-items-po-table select.form-select {
+                padding-left: 6px !important;
+                padding-right: 6px !important;
+                font-size: 12px !important;
               }
               .line-items-po-table input::-webkit-outer-spin-button,
               .line-items-po-table input::-webkit-inner-spin-button {
@@ -2294,26 +2345,27 @@ export default function ProcessPOForm({
                 -moz-appearance: textfield !important;
               }
               .line-items-po-table .form-select-clean {
-                background-position: right 6px center !important;
-                background-size: 10px 8px !important;
-                padding-right: 20px !important;
-                padding-left: 8px !important;
+                background-position: right 4px center !important;
+                background-size: 9px 7px !important;
+                padding-right: 18px !important;
+                padding-left: 6px !important;
               }
             `}</style>
             <table
               className="table table-bordered align-middle mb-0 line-items-po-table"
-              style={{ minWidth: '1540px', tableLayout: 'fixed', fontSize: '13px' }}
+              style={{ minWidth: '1220px', width: '100%', fontSize: '12px' }}
             >
               <thead style={{ background: '#f8fafc' }}>
-                <tr style={{ color: '#475569', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  <th className="text-center py-2" style={{ width: '38px' }}>#</th>
-                  <th style={{ width: '220px' }}>
-                    <div className="d-flex align-items-center justify-content-between text-nowrap">
-                      <span>FABRIC QUALITY *</span>
+                <tr style={{ color: '#475569', fontSize: '10.5px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                  <th className="text-center py-2 text-nowrap" style={{ width: '32px' }}>#</th>
+                  <th style={{ minWidth: '145px' }}>
+                    <div className="d-flex align-items-center justify-content-between gap-1 text-nowrap">
+                      <span>FABRIC *</span>
                       {!isLocked && isSectionEditable('items') && (
                         <button
                           type="button"
-                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
+                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none"
+                          style={{ fontSize: '10.5px' }}
                           onClick={() => setShowInlineFabricModal(true)}
                         >
                           + New
@@ -2321,13 +2373,14 @@ export default function ProcessPOForm({
                       )}
                     </div>
                   </th>
-                  <th style={{ width: '195px' }}>
-                    <div className="d-flex align-items-center justify-content-between text-nowrap">
-                      <span>COLOR SHADE *</span>
+                  <th style={{ minWidth: '135px' }}>
+                    <div className="d-flex align-items-center justify-content-between gap-1 text-nowrap">
+                      <span>COLOR *</span>
                       {!isLocked && isSectionEditable('items') && (
                         <button
                           type="button"
-                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none fs-11"
+                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none"
+                          style={{ fontSize: '10.5px' }}
                           onClick={() => {
                             setActiveColorRowIndex(0);
                             setShowInlineColorModal(true);
@@ -2338,18 +2391,28 @@ export default function ProcessPOForm({
                       )}
                     </div>
                   </th>
-                  <th style={{ width: '170px' }}>ARTICLE</th>
-                  <th style={{ width: '110px' }}>WIDTH</th>
-                  <th style={{ width: '100px' }} className="text-center" title="Consumption per garment piece in metres">CONS (M)</th>
-                  <th style={{ width: '140px' }} className="text-end text-dark">METRES *</th>
-                  <th style={{ width: '100px' }} className="text-end text-dark">PIECES *</th>
-                  <th style={{ width: '100px' }} className="text-end">FAB RATE (₹)</th>
-                  <th style={{ width: '105px' }} className="text-end">DYE RATE (₹)</th>
-                  <th style={{ width: '105px' }} className="text-end text-nowrap">TOTAL/M (₹)</th>
-                  <th style={{ width: '120px' }} className="text-end text-success text-nowrap">TOTAL AMOUNT (₹)</th>
-                  <th style={{ width: '80px' }} className="text-center text-nowrap">SWATCH</th>
+                  <th className="text-nowrap" style={{ minWidth: '105px' }}>ARTICLE</th>
+                  <th className="text-nowrap" style={{ minWidth: '76px' }}>WIDTH</th>
+                  <th className="text-center text-nowrap" style={{ minWidth: '78px' }} title="Average fabric required per garment piece in metres (e.g. 2.60)">
+                    AVG/PC<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(M)</span>
+                  </th>
+                  <th className="text-end text-dark text-nowrap" style={{ minWidth: '96px' }}>METRES *</th>
+                  <th className="text-end text-dark text-nowrap" style={{ minWidth: '74px' }}>PIECES *</th>
+                  <th className="text-end text-nowrap" style={{ minWidth: '76px' }}>
+                    FAB RATE<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(₹)</span>
+                  </th>
+                  <th className="text-end text-nowrap" style={{ minWidth: '76px' }}>
+                    DYE RATE<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(₹)</span>
+                  </th>
+                  <th className="text-end text-nowrap" style={{ minWidth: '88px' }}>
+                    TOTAL/M<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(₹)</span>
+                  </th>
+                  <th className="text-end text-success text-nowrap" style={{ minWidth: '100px' }}>
+                    TOTAL AMT<br /><span style={{ fontSize: '9.5px', fontWeight: 600 }}>(₹)</span>
+                  </th>
+                  <th className="text-center text-nowrap" style={{ width: '72px' }}>SWATCH</th>
                   {!isLocked && isSectionEditable('items') && (
-                    <th style={{ width: '75px' }} className="text-center text-nowrap">ACTION</th>
+                    <th className="text-center text-nowrap" style={{ width: '54px' }}>ACTION</th>
                   )}
                 </tr>
               </thead>
@@ -2405,13 +2468,17 @@ export default function ProcessPOForm({
                             onChange={(e) => {
                               const f = fabricList.find(fab => fab.id === e.target.value);
                               if (f) {
+                                const fabWidths = Array.isArray(f.widths) ? f.widths.map(w => String(w).replace(/"/g, '')) : [];
+                                const curW = String(item.width || '').replace(/"/g, '');
+                                const nextWidth = fabWidths.includes(curW) ? curW : (fabWidths.length === 1 ? fabWidths[0] : '');
                                 updateItem(idx, {
                                   fabric_id: f.id,
                                   fabric_name: f.name,
+                                  width: nextWidth,
                                   shrinkage_percent: f.shrinkage || 4.0
                                 });
                               } else {
-                                updateItem(idx, { fabric_id: '', fabric_name: '' });
+                                updateItem(idx, { fabric_id: '', fabric_name: '', width: '' });
                               }
                             }}
                           >
@@ -2546,15 +2613,35 @@ export default function ProcessPOForm({
                             disabled={!isSectionEditable('items')}
                             onChange={(e) => updateItem(idx, { quantity_meters: e.target.value })}
                           />
-                          {parseFloat(item.quantity_meters) > 0 && (
-                            <div
-                              className="text-muted text-end mt-1"
-                              style={{ fontSize: '10.5px', lineHeight: 1.2, whiteSpace: 'normal', wordBreak: 'break-word' }}
-                              title="Raw fabric required factoring shrinkage"
-                            >
-                              Raw: <strong>{item.raw_fabric_meters}m</strong> ({item.shrinkage_percent || 0}%)
-                            </div>
-                          )}
+                          {(() => {
+                            let reqM = parseFloat(item.required_meters) || 0;
+                            let staticPending = null;
+                            if (item.order_item_id) {
+                              for (const ord of availableSalesOrders) {
+                                const matchIt = (ord.items || []).find(it => it.id === item.order_item_id) ||
+                                  (ord.separateItems || []).find(it => it.id === item.order_item_id);
+                                if (matchIt) {
+                                  if (!reqM) reqM = parseFloat(matchIt.requiredMeters || 0) || 0;
+                                  staticPending = getOrderRequirementProgress(matchIt).pending;
+                                  break;
+                                }
+                              }
+                            }
+                            if (staticPending === null || isNaN(staticPending)) {
+                              staticPending = reqM;
+                            }
+                            if (reqM <= 0 && staticPending <= 0) return null;
+                            staticPending = Math.max(0, staticPending);
+                            return (
+                              <div
+                                className="text-muted text-end mt-1"
+                                style={{ fontSize: '10.5px', lineHeight: 1.2, whiteSpace: 'nowrap' }}
+                                title={`Required: ${reqM.toFixed(2)}m | Pending: ${staticPending.toFixed(2)}m`}
+                              >
+                                Pending: <strong className={staticPending === 0 ? 'text-success' : 'text-warning-emphasis'}>{staticPending.toFixed(2)}m</strong>
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Pieces (PDF Section 3.2: entering pieces auto-computes metres) */}
@@ -2602,7 +2689,7 @@ export default function ProcessPOForm({
                         <td>
                           <div
                             className="form-control form-control-sm text-end fw-semibold text-dark bg-light d-flex align-items-center justify-content-end fs-13 w-100"
-                            style={{ borderColor: '#cbd5e1', height: '36px', minWidth: '90px' }}
+                            style={{ borderColor: '#cbd5e1', height: '36px' }}
                             title="Total Actual Cost per Metre (Fabric Rate + Dyeing Rate)"
                           >
                             ₹{Number(item.total_actual_cost || 0).toFixed(2)}
@@ -2613,7 +2700,7 @@ export default function ProcessPOForm({
                         <td>
                           <div
                             className="form-control form-control-sm text-end fw-bold text-success bg-success-subtle d-flex align-items-center justify-content-end fs-13 w-100"
-                            style={{ borderColor: '#a7f3d0', height: '36px', minWidth: '100px' }}
+                            style={{ borderColor: '#a7f3d0', height: '36px' }}
                             title="Total Line Item Amount (Metres × Total Cost/m)"
                           >
                             ₹{Number(item.total_amount || 0).toFixed(2)}

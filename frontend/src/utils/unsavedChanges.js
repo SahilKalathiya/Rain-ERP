@@ -3,6 +3,43 @@
 const dirtySources = new Set();
 const listeners = new Set();
 let confirmHandler = null;
+let saveHandler = null;
+
+export const registerSaveHandler = (fn) => {
+  saveHandler = fn;
+  return () => {
+    if (saveHandler === fn) {
+      saveHandler = null;
+    }
+  };
+};
+
+export const triggerActiveSave = async () => {
+  if (typeof saveHandler === 'function') {
+    const res = await saveHandler();
+    return res !== false;
+  }
+  if (typeof document !== 'undefined') {
+    const mainEl = document.querySelector('main');
+    if (mainEl) {
+      const buttons = Array.from(mainEl.querySelectorAll('button:not([disabled])'));
+      const saveBtn = buttons.find((b) => {
+        const t = (b.textContent || '').trim();
+        return (
+          b.getAttribute('type') === 'submit' ||
+          /^(save order|save &|save as draft|save|update|submit|create)\b/i.test(t)
+        );
+      });
+      if (saveBtn) {
+        saveBtn.setAttribute('data-bypass-unsaved', 'true');
+        saveBtn.click();
+        saveBtn.removeAttribute('data-bypass-unsaved');
+        return true;
+      }
+    }
+  }
+  return true;
+};
 
 const notify = () => {
   const dirty = dirtySources.size > 0;

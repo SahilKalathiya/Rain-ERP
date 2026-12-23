@@ -274,7 +274,6 @@ export default function AddColorModal({
 
     setHue(h);
     setSat(s);
-    setVal(100);
   };
 
   // Brightness / Value slider drag handler
@@ -550,6 +549,69 @@ export default function AddColorModal({
                       backgroundColor: currentComputedHex
                     }}
                   />
+                </div>
+
+                {/* Brightness / Shade Slider (0% = Black, 100% = Full Brightness; Greyscale when center is selected) */}
+                <div className="w-100 mt-3 px-1" style={{ maxWidth: '180px' }}>
+                  <div
+                    ref={hueSliderRef}
+                    title="Drag to adjust brightness (Black / Grey / Lightness)"
+                    style={{
+                      position: 'relative',
+                      width: '100%',
+                      height: '12px',
+                      borderRadius: '999px',
+                      background: `linear-gradient(to right, #000000 0%, ${hsvToHex(hue, sat, 100)} 100%)`,
+                      cursor: 'pointer',
+                      border: '1px solid rgba(0,0,0,0.15)',
+                      userSelect: 'none'
+                    }}
+                    onMouseDown={(e) => {
+                      isDraggingHue.current = true;
+                      updateHueFromEvent(e);
+                    }}
+                    onTouchStart={(e) => {
+                      isDraggingHue.current = true;
+                      updateHueFromEvent(e);
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: `${val}%`,
+                        top: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        width: '16px',
+                        height: '16px',
+                        borderRadius: '50%',
+                        backgroundColor: currentComputedHex,
+                        border: '2.5px solid #ffffff',
+                        boxShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                        pointerEvents: 'none'
+                      }}
+                    />
+                  </div>
+                  {/* Quick Black / Grey / White Shades */}
+                  <div className="d-flex align-items-center justify-content-between mt-2">
+                    {['#000000', '#333333', '#666666', '#999999', '#CCCCCC', '#FFFFFF'].map((shade) => (
+                      <button
+                        key={shade}
+                        type="button"
+                        title={`Select ${shade}`}
+                        onClick={() => handleQuickSelect(shade)}
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          backgroundColor: shade,
+                          border: currentComputedHex.toUpperCase() === shade ? '2px solid #2e37a4' : '1px solid #cbd5e1',
+                          padding: 0,
+                          cursor: 'pointer',
+                          boxShadow: '0 1px 2px rgba(0,0,0,0.12)'
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
 
