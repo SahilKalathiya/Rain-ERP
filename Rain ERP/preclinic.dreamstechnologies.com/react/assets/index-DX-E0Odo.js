@@ -25686,6 +25686,13 @@
         const artObj = (orderArticles || []).find((a) => (a.name || "").toLowerCase() === (currentArticle || "").toLowerCase()) || (order?.articles || []).find((a) => (a.name || "").toLowerCase() === (currentArticle || "").toLowerCase());
         const totalArtQty = artObj?.totalPieces !== void 0 && artObj?.totalPieces !== null ? Number(artObj.totalPieces) : Number(order?.totalGarments) || 0;
         const totalAllQty = colorOptions.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
+        const artFabRowForShrink = (consumptionRows || []).find(
+          (r) => (r.articleName || "").toLowerCase().trim() === (currentArticle || "").toLowerCase().trim() && r.fabricQuality
+        );
+        const artFabObjForShrink = (artObj?.fabrics || []).find((f) => (f.role || f.pieceLabel || "").toLowerCase() === "main") || artObj?.fabrics?.[0];
+        const artFabNameForShrink = artFabRowForShrink?.fabricQuality || artFabObjForShrink?.fabricQuality || artFabObjForShrink?.fabricName || artFabObjForShrink?.quality || "";
+        const fabricShrinkForArt = artFabNameForShrink ? getFabricMasterShrinkage(artFabNameForShrink) : null;
+        const articleMaxShrink = fabricShrinkForArt !== null ? fabricShrinkForArt : getAccessoryMasterMaxShrinkage(item);
         return rows.map((row, rIdx) => {
           const isArticleDyed = (row.sourcing || getAccArticleSourcing(currentArticle)) === "Dyed";
           const isAllColours = row.articleColor === "All colours";
@@ -25693,7 +25700,9 @@
           const packInput = row.extraPerPack !== void 0 && row.extraPerPack !== null ? String(row.extraPerPack).trim() : "";
           const packNum = parseFloat(packInput);
           const packVal = !isNaN(packNum) && packNum >= 0 ? packNum : 0;
-          const shrinkVal = hasShrinkage && !isArticleDyed ? parseFloat(row.shrinkagePct) || 0 : 0;
+          const hasExplicitShrink = row.shrinkagePct !== void 0 && row.shrinkagePct !== null && String(row.shrinkagePct).trim() !== "";
+          const effectiveShrinkStr = hasExplicitShrink ? String(row.shrinkagePct) : articleMaxShrink !== null ? String(articleMaxShrink) : "";
+          const shrinkVal = hasShrinkage && !isArticleDyed ? parseFloat(effectiveShrinkStr) || 0 : 0;
           const artPcs = parseFloat(row.totalQty) || (isAllColours ? totalAllQty : 0);
           const reqQty = artPcs * reqVal;
           const packQty = artPcs * packVal;
@@ -25926,7 +25935,8 @@
                       rIdx,
                       top,
                       left,
-                      choices: colorChoices
+                      choices: colorChoices,
+                      hideAddButton: isButtonAcc
                     });
                   }
                 },
@@ -26055,7 +26065,7 @@
               }
             ), /* @__PURE__ */ import_react9.default.createElement("span", null, row.fabricColor)) : "\u2014"))),
             hasShrinkage && (() => {
-              const maxShrink = getAccessoryMasterMaxShrinkage(item);
+              const maxShrink = articleMaxShrink;
               return /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "72px", padding: "4px 5px", verticalAlign: "middle" } }, isArticleDyed ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-muted", style: { fontSize: "12px" } }, "\u2014") : isEditing ? /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement(
                 "input",
                 {
@@ -26064,7 +26074,7 @@
                   max: maxShrink !== null ? maxShrink : 50,
                   step: "0.5",
                   className: "form-control form-control-sm text-center",
-                  value: row.shrinkagePct !== void 0 && row.shrinkagePct !== null ? row.shrinkagePct : "",
+                  value: effectiveShrinkStr,
                   placeholder: "0",
                   onKeyDown: (e) => {
                     if (["-", "+", "e", "E"].includes(e.key)) {
@@ -28597,7 +28607,9 @@
               const shrinkPct = isDyedSourced ? 0 : group.shrinkPct || 0;
               const widthOptions = getFabricMasterWidths(group.fabricQuality, group.width);
               const selectedWidths = getSelectedWidthsForGroup(group, widthOptions);
-              const widthsToRender = selectedWidths.length > 0 ? selectedWidths : [""];
+              const poWidthsForGroup = getPOWidthsForGroup(group);
+              const savedFilteredWidths = !isConsumptionEditing && poWidthsForGroup.length > 0 ? selectedWidths.filter((w) => poWidthsForGroup.includes(w)) : selectedWidths;
+              const widthsToRender = (savedFilteredWidths.length > 0 ? savedFilteredWidths : selectedWidths).length > 0 ? savedFilteredWidths.length > 0 ? savedFilteredWidths : selectedWidths : [""];
               return group.rows.map((row, rIdx) => {
                 const isFirstRow = rIdx === 0;
                 const pcs = parseInt(row.pcs, 10) || 0;
@@ -28897,7 +28909,7 @@
                           style: { minWidth: "58px", height: "26px", fontSize: "12px" }
                         },
                         "\u2014"
-                      ) : selectedWidths.map((w) => {
+                      ) : savedFilteredWidths.map((w) => {
                         const currentPoWidths = getPOWidthsForGroup(group);
                         const isPoW = currentPoWidths.includes(w);
                         return /* @__PURE__ */ import_react9.default.createElement(
@@ -30423,7 +30435,7 @@
           onChange: (e) => setAccColorSearch(e.target.value),
           autoFocus: true
         }
-      )), /* @__PURE__ */ import_react9.default.createElement(
+      )), !openAccColorDropdown.hideAddButton && /* @__PURE__ */ import_react9.default.createElement(
         "button",
         {
           type: "button",

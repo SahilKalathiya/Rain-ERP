@@ -2040,6 +2040,13 @@ export default function OrderDetailView({
                 (order?.articles || []).find(a => (a.name || '').toLowerCase() === (currentArticle || '').toLowerCase());
               const totalArtQty = (artObj?.totalPieces !== undefined && artObj?.totalPieces !== null) ? Number(artObj.totalPieces) : (Number(order?.totalGarments) || 0);
               const totalAllQty = colorOptions.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
+              const artFabRowForShrink = (consumptionRows || []).find(r =>
+                (r.articleName || '').toLowerCase().trim() === (currentArticle || '').toLowerCase().trim() && r.fabricQuality
+              );
+              const artFabObjForShrink = (artObj?.fabrics || []).find(f => (f.role || f.pieceLabel || '').toLowerCase() === 'main') || artObj?.fabrics?.[0];
+              const artFabNameForShrink = artFabRowForShrink?.fabricQuality || artFabObjForShrink?.fabricQuality || artFabObjForShrink?.fabricName || artFabObjForShrink?.quality || '';
+              const fabricShrinkForArt = artFabNameForShrink ? getFabricMasterShrinkage(artFabNameForShrink) : null;
+              const articleMaxShrink = fabricShrinkForArt !== null ? fabricShrinkForArt : getAccessoryMasterMaxShrinkage(item);
 
               return rows.map((row, rIdx) => {
                 const isArticleDyed = (row.sourcing || getAccArticleSourcing(currentArticle)) === 'Dyed';
@@ -2048,7 +2055,11 @@ export default function OrderDetailView({
                 const packInput = row.extraPerPack !== undefined && row.extraPerPack !== null ? String(row.extraPerPack).trim() : '';
                 const packNum = parseFloat(packInput);
                 const packVal = (!isNaN(packNum) && packNum >= 0) ? packNum : 0;
-                const shrinkVal = (hasShrinkage && !isArticleDyed) ? (parseFloat(row.shrinkagePct) || 0) : 0;
+                const hasExplicitShrink = row.shrinkagePct !== undefined && row.shrinkagePct !== null && String(row.shrinkagePct).trim() !== '';
+                const effectiveShrinkStr = hasExplicitShrink
+                  ? String(row.shrinkagePct)
+                  : (articleMaxShrink !== null ? String(articleMaxShrink) : '');
+                const shrinkVal = (hasShrinkage && !isArticleDyed) ? (parseFloat(effectiveShrinkStr) || 0) : 0;
                 const artPcs = parseFloat(row.totalQty) || (isAllColours ? totalAllQty : 0);
                 const reqQty = artPcs * reqVal;
                 const packQty = artPcs * packVal;
@@ -2363,7 +2374,8 @@ export default function OrderDetailView({
                                 rIdx,
                                 top,
                                 left,
-                                choices: colorChoices
+                                choices: colorChoices,
+                                hideAddButton: isButtonAcc
                               });
                             }}
                           >
@@ -2547,7 +2559,7 @@ export default function OrderDetailView({
 
                     {/* 10. Shrinkage % (Retained for applicable accessories; hidden when Dyed) */}
                     {hasShrinkage && (() => {
-                      const maxShrink = getAccessoryMasterMaxShrinkage(item);
+                      const maxShrink = articleMaxShrink;
                       return (
                         <td style={{ minWidth: '72px', padding: '4px 5px', verticalAlign: 'middle' }}>
                           {isArticleDyed ? (
@@ -2560,7 +2572,7 @@ export default function OrderDetailView({
                                 max={maxShrink !== null ? maxShrink : 50}
                                 step="0.5"
                                 className="form-control form-control-sm text-center"
-                                value={row.shrinkagePct !== undefined && row.shrinkagePct !== null ? row.shrinkagePct : ''}
+                                value={effectiveShrinkStr}
                                 placeholder="0"
                                 onKeyDown={(e) => {
                                   if (['-', '+', 'e', 'E'].includes(e.key)) {
@@ -6084,7 +6096,13 @@ export default function OrderDetailView({
 
                       const widthOptions = getFabricMasterWidths(group.fabricQuality, group.width);
                       const selectedWidths = getSelectedWidthsForGroup(group, widthOptions);
-                      const widthsToRender = selectedWidths.length > 0 ? selectedWidths : [''];
+                      const poWidthsForGroup = getPOWidthsForGroup(group);
+                      const savedFilteredWidths = (!isConsumptionEditing && poWidthsForGroup.length > 0)
+                        ? selectedWidths.filter(w => poWidthsForGroup.includes(w))
+                        : selectedWidths;
+                      const widthsToRender = (savedFilteredWidths.length > 0 ? savedFilteredWidths : selectedWidths).length > 0
+                        ? (savedFilteredWidths.length > 0 ? savedFilteredWidths : selectedWidths)
+                        : [''];
 
                       return group.rows.map((row, rIdx) => {
                         const isFirstRow = rIdx === 0;
@@ -6423,7 +6441,7 @@ export default function OrderDetailView({
                                           —
                                         </div>
                                       ) : (
-                                        selectedWidths.map((w) => {
+                                        savedFilteredWidths.map((w) => {
                                           const currentPoWidths = getPOWidthsForGroup(group);
                                           const isPoW = currentPoWidths.includes(w);
                                           return (
@@ -8389,23 +8407,25 @@ export default function OrderDetailView({
                 autoFocus
               />
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setAccColorModalTarget({
-                  itemId: openAccColorDropdown.itemId,
-                  article: openAccColorDropdown.article,
-                  rIdx: openAccColorDropdown.rIdx,
-                  field: openAccColorDropdown.field || 'accessoryColor'
-                });
-                setOpenAccColorDropdown(null);
-              }}
-              className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0"
-              style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-              title="Add new colour to Color Master"
-            >
-              +
-            </button>
+            {!openAccColorDropdown.hideAddButton && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAccColorModalTarget({
+                    itemId: openAccColorDropdown.itemId,
+                    article: openAccColorDropdown.article,
+                    rIdx: openAccColorDropdown.rIdx,
+                    field: openAccColorDropdown.field || 'accessoryColor'
+                  });
+                  setOpenAccColorDropdown(null);
+                }}
+                className="btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0"
+                style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                title="Add new colour to Color Master"
+              >
+                +
+              </button>
+            )}
           </div>
           <div style={{ maxHeight: '185px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
             {(() => {
