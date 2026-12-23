@@ -2048,10 +2048,42 @@ export default function OrderDetailView({
               const fabricShrinkForArt = artFabNameForShrink ? getFabricMasterShrinkage(artFabNameForShrink) : null;
               const articleMaxShrink = fabricShrinkForArt !== null ? fabricShrinkForArt : getAccessoryMasterMaxShrinkage(item);
 
+              const rawBlocksForPl = Array.isArray(matchedMasterAccForUnit?.articlePlacements)
+                ? matchedMasterAccForUnit.articlePlacements
+                : [];
+              const artBlocksForPl = rawBlocksForPl.filter(ab =>
+                (ab?.article || '').toLowerCase().trim() === (currentArticle || '').toLowerCase().trim()
+              );
+              const blocksToUseForPl = artBlocksForPl.length > 0 ? artBlocksForPl : rawBlocksForPl;
+              const masterPlacements = [];
+              const seenPl = new Set();
+              blocksToUseForPl.forEach(ab => {
+                (ab?.placements || []).forEach(pl => {
+                  const pName = (pl?.placement || '').trim();
+                  if (pName && !seenPl.has(pName.toLowerCase())) {
+                    seenPl.add(pName.toLowerCase());
+                    masterPlacements.push({
+                      placement: pName,
+                      threadRequired: pl?.threadRequired
+                    });
+                  }
+                });
+              });
+
               return rows.map((row, rIdx) => {
                 const isArticleDyed = (row.sourcing || getAccArticleSourcing(currentArticle)) === 'Dyed';
                 const isAllColours = row.articleColor === 'All colours';
-                const reqVal = parseFloat(row.reqPerPc) || 0;
+                const currentPl = row.placement ?? (masterPlacements.length === 1 ? masterPlacements[0].placement : '');
+                const matchedPl = masterPlacements.find(mp => mp.placement.toLowerCase() === String(currentPl || '').toLowerCase());
+                const stitchingReq = matchedMasterAccForUnit?.consumptionPerPiece?.[currentArticle];
+                const defaultThreadReq = (matchedPl?.threadRequired !== undefined && matchedPl?.threadRequired !== '')
+                  ? matchedPl.threadRequired
+                  : ((stitchingReq !== undefined && stitchingReq !== '') ? stitchingReq : '');
+                const hasExplicitReq = row.reqPerPc !== undefined && row.reqPerPc !== null && String(row.reqPerPc).trim() !== '';
+                const effectiveReqPerPcStr = hasExplicitReq
+                  ? String(row.reqPerPc)
+                  : (defaultThreadReq !== '' ? String(defaultThreadReq) : '');
+                const reqVal = parseFloat(effectiveReqPerPcStr) || 0;
                 const packInput = row.extraPerPack !== undefined && row.extraPerPack !== null ? String(row.extraPerPack).trim() : '';
                 const packNum = parseFloat(packInput);
                 const packVal = (!isNaN(packNum) && packNum >= 0) ? packNum : 0;
@@ -2197,14 +2229,14 @@ export default function OrderDetailView({
                           min="0"
                           step={['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? '0.1' : '1'}
                           className="form-control form-control-sm text-center fw-bold"
-                          value={row.reqPerPc ?? ''}
+                          value={effectiveReqPerPcStr}
                           placeholder="0"
                           onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
                           style={{ ...inputStyle, maxWidth: '60px', margin: '0 auto', borderColor: '#818cf8', backgroundColor: '#ffffff' }}
                         />
                       ) : (
                         <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
-                          {row.reqPerPc || '0'}
+                          {effectiveReqPerPcStr || '0'}
                         </span>
                       )}
                     </td>
@@ -2319,14 +2351,40 @@ export default function OrderDetailView({
                     {/* 6. Placement */}
                     <td style={{ minWidth: '118px', padding: '4px 5px' }}>
                       {isEditing ? (
-                        <SpellCheckInput
-                          placeholder="e.g. Front Placket"
-                          value={row.placement ?? ''}
-                          onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'placement', e.target.value)}
-                          style={inputStyle}
-                        />
+                        masterPlacements.length > 0 ? (
+                          <select
+                            className="form-select form-select-sm"
+                            style={selectStyle}
+                            value={currentPl}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleUpdateCardRowField(item.id, currentArticle, rIdx, 'placement', val);
+                              const selPl = masterPlacements.find(mp => mp.placement === val);
+                              if (selPl && selPl.threadRequired !== undefined && selPl.threadRequired !== '') {
+                                handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', String(selPl.threadRequired));
+                              }
+                            }}
+                          >
+                            <option value="">Select Placement...</option>
+                            {currentPl && !masterPlacements.some(mp => mp.placement === currentPl) && (
+                              <option value={currentPl}>{currentPl}</option>
+                            )}
+                            {masterPlacements.map(mp => (
+                              <option key={mp.placement} value={mp.placement}>
+                                {mp.placement}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <SpellCheckInput
+                            placeholder="e.g. Front Placket"
+                            value={row.placement ?? ''}
+                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'placement', e.target.value)}
+                            style={inputStyle}
+                          />
+                        )
                       ) : (
-                        <span className="text-dark" style={{ fontSize: '13px' }}>{row.placement || '—'}</span>
+                        <span className="text-dark" style={{ fontSize: '13px' }}>{currentPl || '—'}</span>
                       )}
                     </td>
 

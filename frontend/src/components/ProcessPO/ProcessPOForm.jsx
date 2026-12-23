@@ -388,8 +388,9 @@ export default function ProcessPOForm({
         }
       }
 
-      // Calculate ordered meters from storedPOs for this combined requirement
+      // Calculate ordered meters & pieces from storedPOs for this combined requirement
       let ord = 0;
+      let ordPcs = 0;
       if (Array.isArray(storedPOs) && storedPOs.length > 0) {
         storedPOs.forEach(p => {
           if (p.linked_sales_order_id === o.id && p.status !== 'Cancelled') {
@@ -419,6 +420,7 @@ export default function ProcessPOForm({
 
               if (fabMatch && colMatch && widthMatch && artMatch) {
                 ord += (parseFloat(it.quantity_meters) || 0);
+                ordPcs += (parseInt(it.quantity_pieces, 10) || 0);
               }
             });
           }
@@ -455,6 +457,7 @@ export default function ProcessPOForm({
         requiredMeters: req,
         alreadyReceivedMeters: rec,
         orderedMeters: ord,
+        orderedPcs: ordPcs,
         pendingMeters: pending,
         status: isOrdered ? 'Already Ordered' : (isPartiallyOrdered ? 'Partially Ordered' : 'Not Ordered'),
         consumption: finalCons,
@@ -1375,16 +1378,51 @@ export default function ProcessPOForm({
     const shrinkage = parseFloat(item.shrinkage_percent) || 0;
     const consumption = parseFloat(item.consumption_per_piece) || 0;
 
+    // Cap pieces & meters against remaining pending Order Pieces so e.g. 300 pcs cannot become 301
+    let maxAllowedPcs = null;
+    if (item.order_item_id && ('quantity_meters' in updates || 'quantity_pieces' in updates)) {
+      for (let oIdx = 0; oIdx < availableSalesOrders.length; oIdx++) {
+        const ord = availableSalesOrders[oIdx];
+        const activeList = isStyleCombined(oIdx) ? (ord.items || []) : (ord.separateItems || []);
+        const fallbackList = isStyleCombined(oIdx) ? (ord.separateItems || []) : (ord.items || []);
+        const matchIt = activeList.find(it => it.id === item.order_item_id) ||
+          fallbackList.find(it => it.id === item.order_item_id);
+        if (matchIt && parseInt(matchIt.pcs, 10) > 0) {
+          const totalReqPcs = parseInt(matchIt.pcs, 10) || 0;
+          let baseOrderedPcs = parseInt(matchIt.orderedPcs || 0, 10) || 0;
+          if (initialPO && Array.isArray(initialPO.items)) {
+            const savedPcsInThisPO = initialPO.items.reduce((s, orig) => {
+              return (orig.order_item_id === matchIt.id) ? s + (parseInt(orig.quantity_pieces, 10) || 0) : s;
+            }, 0);
+            baseOrderedPcs = Math.max(0, baseOrderedPcs - savedPcsInThisPO);
+          }
+          const otherRowsPcs = (updated || []).reduce((s, otherIt, oRowIdx) => {
+            if (oRowIdx === index) return s;
+            if (!doesPoItemCoverOrderReq(otherIt, matchIt)) return s;
+            return s + (parseInt(otherIt.quantity_pieces, 10) || 0);
+          }, 0);
+          maxAllowedPcs = Math.max(0, totalReqPcs - baseOrderedPcs - otherRowsPcs);
+          break;
+        }
+      }
+    }
+
     // Bi-directional calculation (PDF Section 3.2 Quantity Calculations):
     // If consumption is specified:
     // 1) Metres entered -> Pieces = Math.floor(meters / consumption) (rounded down to whole garments)
     // 2) Pieces entered -> Metres = pieces * consumption
     // 3) Raw fabric metres = Metres * (1 + shrinkage / 100)
     if ('quantity_meters' in updates) {
-      const meters = parseFloat(updates.quantity_meters);
+      let meters = parseFloat(updates.quantity_meters);
       if (!isNaN(meters) && meters > 0) {
         if (consumption > 0) {
-          item.quantity_pieces = Math.floor(meters / consumption);
+          let calcPcs = Math.floor(meters / consumption);
+          if (maxAllowedPcs !== null && calcPcs > maxAllowedPcs) {
+            calcPcs = maxAllowedPcs;
+            meters = Number((maxAllowedPcs * consumption).toFixed(2));
+            item.quantity_meters = meters;
+          }
+          item.quantity_pieces = calcPcs;
         }
         item.raw_fabric_meters = Number((meters * (1 + shrinkage / 100)).toFixed(2));
       } else {
@@ -1392,8 +1430,12 @@ export default function ProcessPOForm({
         item.raw_fabric_meters = '';
       }
     } else if ('quantity_pieces' in updates) {
-      const pcs = parseFloat(updates.quantity_pieces);
+      let pcs = parseInt(updates.quantity_pieces, 10);
       if (!isNaN(pcs) && pcs > 0) {
+        if (maxAllowedPcs !== null && pcs > maxAllowedPcs) {
+          pcs = maxAllowedPcs;
+          item.quantity_pieces = maxAllowedPcs;
+        }
         if (consumption > 0) {
           const calculatedMeters = Number((pcs * consumption).toFixed(2));
           item.quantity_meters = calculatedMeters;
@@ -1407,13 +1449,13 @@ export default function ProcessPOForm({
       const meters = parseFloat(item.quantity_meters);
       const pcs = parseFloat(item.quantity_pieces);
       if (consumption > 0) {
-        if (!isNaN(meters) && meters > 0) {
-          item.quantity_pieces = Math.floor(meters / consumption);
-          item.raw_fabric_meters = Number((meters * (1 + shrinkage / 100)).toFixed(2));
-        } else if (!isNaN(pcs) && pcs > 0) {
+        if (!isNaN(pcs) && pcs > 0) {
           const calculatedMeters = Number((pcs * consumption).toFixed(2));
           item.quantity_meters = calculatedMeters;
           item.raw_fabric_meters = Number((calculatedMeters * (1 + shrinkage / 100)).toFixed(2));
+        } else if (!isNaN(meters) && meters > 0) {
+          item.quantity_pieces = Math.floor(meters / consumption);
+          item.raw_fabric_meters = Number((meters * (1 + shrinkage / 100)).toFixed(2));
         }
       }
     }
@@ -1472,50 +1514,73 @@ export default function ProcessPOForm({
 
   const getOrderRequirementProgress = (ordIt, peerOrdItems = []) => {
     const req = parseFloat(ordIt?.requiredMeters || ordIt?.reqMeters || 0) || 0;
+    const reqPcs = parseInt(ordIt?.pcs, 10) || 0;
     let baseProc = parseFloat(ordIt?.orderedMeters || ordIt?.processedMeters || 0) || 0;
-    // Exclude this PO's already-saved meters from baseProc so currentPOProc doesn't double-count them when editing/viewing
+    let baseProcPcs = parseInt(ordIt?.orderedPcs || 0, 10) || 0;
+    // Exclude this PO's already-saved meters/pcs from baseProc so currentPOProc doesn't double-count them when editing/viewing
     if (initialPO && Array.isArray(initialPO.items) && ordIt?.id) {
-      const savedInThisPO = initialPO.items.reduce((sum, orig) => {
+      const savedInThisPO = initialPO.items.reduce((acc, orig) => {
         const matchesId = orig.order_item_id && orig.order_item_id === ordIt.id;
         const matchesAttrs = !orig.order_item_id &&
           String(orig.fabric_name || '').toLowerCase().trim() === String(ordIt.fabric || '').toLowerCase().trim() &&
           String(orig.color_name || '').toLowerCase().trim() === String(ordIt.color || '').toLowerCase().trim() &&
           String(orig.width || '').replace(/"/g, '').trim() === String(ordIt.width || '').replace(/"/g, '').trim();
-        return (matchesId || matchesAttrs) ? sum + (parseFloat(orig.quantity_meters) || 0) : sum;
-      }, 0);
-      baseProc = Math.max(0, baseProc - savedInThisPO);
+        if (matchesId || matchesAttrs) {
+          acc.m += (parseFloat(orig.quantity_meters) || 0);
+          acc.p += (parseInt(orig.quantity_pieces, 10) || 0);
+        }
+        return acc;
+      }, { m: 0, p: 0 });
+      baseProc = Math.max(0, baseProc - savedInThisPO.m);
+      baseProcPcs = Math.max(0, baseProcPcs - savedInThisPO.p);
     }
-    const currentPOProc = (items || []).reduce((sum, it) => {
-      if (!doesPoItemCoverOrderReq(it, ordIt)) return sum;
+    const currentPOStats = (items || []).reduce((acc, it) => {
+      if (!doesPoItemCoverOrderReq(it, ordIt)) return acc;
       const qty = parseFloat(it.quantity_meters) || 0;
-      if (qty <= 0) return sum;
+      const qtyPcs = parseInt(it.quantity_pieces, 10) || 0;
+      if (qty <= 0 && qtyPcs <= 0) return acc;
       const peers = Array.isArray(peerOrdItems) && peerOrdItems.length > 0
         ? peerOrdItems.filter(p => doesPoItemCoverOrderReq(it, p))
         : [];
       if (peers.length <= 1) {
-        return sum + qty;
+        acc.m += qty;
+        acc.p += qtyPcs;
+        return acc;
       }
-      // Distribute combined PO item's meters sequentially across all matching requirement rows
-      let remaining = qty;
-      let allocatedToThis = 0;
+      // Distribute combined PO item's meters & pcs sequentially across all matching requirement rows
+      let remM = qty;
+      let remP = qtyPcs;
+      let allocM = 0;
+      let allocP = 0;
       peers.forEach((p, pIdx) => {
         const pReq = parseFloat(p?.requiredMeters || p?.reqMeters || 0) || 0;
-        const take = pIdx === peers.length - 1 ? remaining : Math.min(pReq, remaining);
-        remaining = Math.max(0, remaining - take);
+        const pReqPcs = parseInt(p?.pcs, 10) || 0;
+        const takeM = pIdx === peers.length - 1 ? remM : Math.min(pReq, remM);
+        const takeP = pIdx === peers.length - 1 ? remP : Math.min(pReqPcs, remP);
+        remM = Math.max(0, remM - takeM);
+        remP = Math.max(0, remP - takeP);
         if (p === ordIt || (p?.id && ordIt?.id && p.id === ordIt.id)) {
-          allocatedToThis += take;
+          allocM += takeM;
+          allocP += takeP;
         }
       });
-      return sum + allocatedToThis;
-    }, 0);
-    const proc = Number((baseProc + currentPOProc).toFixed(2));
+      acc.m += allocM;
+      acc.p += allocP;
+      return acc;
+    }, { m: 0, p: 0 });
+    const proc = Number((baseProc + currentPOStats.m).toFixed(2));
     const pend = req > 0 ? Math.max(0, Number((req - proc).toFixed(2))) : 0;
+    const procPcs = baseProcPcs + currentPOStats.p;
+    const pendPcs = reqPcs > 0 ? Math.max(0, reqPcs - procPcs) : 0;
     return {
       required: req,
       processed: proc,
       pending: pend,
       balance: pend,
-      isCompleted: req > 0 && pend <= 0.01
+      requiredPcs: reqPcs,
+      processedPcs: procPcs,
+      pendingPcs: pendPcs,
+      isCompleted: reqPcs > 0 ? pendPcs <= 0 : (req > 0 && pend <= 0.01)
     };
   };
 
@@ -1568,47 +1633,53 @@ export default function ProcessPOForm({
       }, 0);
       return (wReq - orderedForW) > 0.01;
     });
-    const defaultWidth = firstPendingWidth || parsedPoWidths[0] || '48';
+    const widthsToCreate = (!orderItem.isAddRemaining && parsedPoWidths.length > 1)
+      ? parsedPoWidths
+      : [firstPendingWidth || parsedPoWidths[0] || '48'];
     const wConsMap = orderItem.widthConsMap || {};
-    const resolvedCons = (wConsMap[defaultWidth] && parseFloat(wConsMap[defaultWidth]) > 0)
-      ? Number(parseFloat(wConsMap[defaultWidth]).toFixed(2))
-      : cons;
+    const isCombItem = Boolean((orderItem.combinedCount && orderItem.combinedCount > 1) || (Array.isArray(orderItem.subItems) && orderItem.subItems.length > 1) || String(orderItem.article || '').includes('+'));
 
-    const newRow = {
-      id: Date.now() + Math.random(),
-      order_item_id: orderItem.id,
-      is_combined_item: Boolean((orderItem.combinedCount && orderItem.combinedCount > 1) || (Array.isArray(orderItem.subItems) && orderItem.subItems.length > 1) || String(orderItem.article || '').includes('+')),
-      style_name: orderItem.style || selectedStyles[0] || '',
-      process: orderItem.process || processType || 'Dyeing',
-      process_type: orderItem.process || processType || 'Dyeing',
-      fabric_id: matchedFab ? matchedFab.id : (orderItem.fabricId || 'FAB-001'),
-      fabric_name: matchedFab ? matchedFab.name : (orderItem.fabric || '100x100 Voile (Grey)'),
-      color_id: 'COL-001',
-      color_name: orderItem.color || 'Beige',
-      color_hex: orderItem.colorHex || '#F5F5DC',
-      article_name: orderItem.article || 'Kurta',
-      width: defaultWidth,
-      po_widths: parsedPoWidths,
-      width_cons_map: wConsMap,
-      quantity_meters: '',
-      quantity_pieces: '',
-      required_meters: parseFloat(orderItem.requiredMeters || orderItem.pendingMeters || 0) || '',
-      consumption_per_piece: resolvedCons,
-      shrinkage_percent: shrink,
-      raw_fabric_meters: '',
-      fabric_rate: itemRate !== '' ? itemRate : '',
-      dyeing_rate: '',
-      total_actual_cost: itemRate !== '' ? itemRate : 0,
-      total_amount: 0,
-      remarks: `Linked to Order requirement: ${orderItem.id} (${orderItem.article})`,
-      sample_photo: null,
-      status: 'Partially Ordered'
-    };
+    const newRows = widthsToCreate.map((targetW, wIdx) => {
+      const resolvedCons = (wConsMap[targetW] && parseFloat(wConsMap[targetW]) > 0)
+        ? Number(parseFloat(wConsMap[targetW]).toFixed(2))
+        : cons;
+      const wReqVal = wReqMap[targetW] !== undefined ? Number(wReqMap[targetW]) : (parseFloat(orderItem.requiredMeters || orderItem.pendingMeters || 0) || '');
+      return {
+        id: Date.now() + Math.random() + wIdx,
+        order_item_id: orderItem.id,
+        is_combined_item: isCombItem,
+        style_name: orderItem.style || selectedStyles[0] || '',
+        process: orderItem.process || processType || 'Dyeing',
+        process_type: orderItem.process || processType || 'Dyeing',
+        fabric_id: matchedFab ? matchedFab.id : (orderItem.fabricId || 'FAB-001'),
+        fabric_name: matchedFab ? matchedFab.name : (orderItem.fabric || '100x100 Voile (Grey)'),
+        color_id: 'COL-001',
+        color_name: orderItem.color || 'Beige',
+        color_hex: orderItem.colorHex || '#F5F5DC',
+        article_name: orderItem.article || 'Kurta',
+        width: targetW,
+        po_widths: parsedPoWidths,
+        width_cons_map: wConsMap,
+        quantity_meters: '',
+        quantity_pieces: '',
+        required_meters: wReqVal,
+        consumption_per_piece: resolvedCons,
+        shrinkage_percent: shrink,
+        raw_fabric_meters: '',
+        fabric_rate: itemRate !== '' ? itemRate : '',
+        dyeing_rate: '',
+        total_actual_cost: itemRate !== '' ? itemRate : 0,
+        total_amount: 0,
+        remarks: `Linked to Order requirement: ${orderItem.id} (${orderItem.article})`,
+        sample_photo: null,
+        status: 'Partially Ordered'
+      };
+    });
 
     if (items.length === 1 && !items[0].fabric_name && !items[0].quantity_meters) {
-      setItems([newRow]);
+      setItems(newRows);
     } else {
-      setItems([...items, newRow]);
+      setItems([...items, ...newRows]);
     }
 
     // Mark as selected to hide/remove from pending list
@@ -2214,9 +2285,9 @@ export default function ProcessPOForm({
                           <th className="py-2 px-3 text-center">Process</th>
                           <th className="py-2 px-3 text-center">Width</th>
                           <th className="py-2 px-3 text-center" style={{ minWidth: '110px' }}>Rate (₹)</th>
-                          <th className="py-2 px-3 text-end">Required (M)</th>
-                          <th className="py-2 px-3 text-end">Already Received (M)</th>
-                          <th className="py-2 px-3 text-end">Pending (M)</th>
+                          <th className="py-2 px-3 text-end">Required (Pcs)</th>
+                          <th className="py-2 px-3 text-end">Already Received (Pcs)</th>
+                          <th className="py-2 px-3 text-end">Pending (Pcs)</th>
                           <th className="py-2 px-3 text-center">Status</th>
                           <th className="py-2 px-3 text-center">Action</th>
                         </tr>
@@ -2250,6 +2321,9 @@ export default function ProcessPOForm({
                             const reqM = progress.required || parseFloat(ordIt.reqMeters) || 0;
                             const procM = progress.processed || 0;
                             const pendM = progress.pending;
+                            const reqPcs = progress.requiredPcs || parseInt(ordIt.pcs, 10) || 0;
+                            const procPcs = progress.processedPcs || 0;
+                            const pendPcs = progress.pendingPcs ?? Math.max(0, reqPcs - procPcs);
                             const isDone = progress.isCompleted;
                             if (hideSelectedRequirements && isSelected && isDone) return null;
                             const isCombinedRow = isStyleCombined(ordIdx) && (
@@ -2288,8 +2362,12 @@ export default function ProcessPOForm({
                                   .map(([wKey, wReq]) => ({ wKey, ...getWidthSpecificProgress(wKey, Number(wReq)) }))
                                   .filter(x => x.pend > 0.01)
                               : null;
-                            const isRowDone = widthReqEntries ? pendingWidthParts.length === 0 : isDone;
-                            const hasRowPending = widthReqEntries ? pendingWidthParts.length > 0 : pendM > 0.01;
+                            const isRowDone = reqPcs > 0
+                              ? pendPcs <= 0
+                              : (widthReqEntries ? pendingWidthParts.length === 0 : isDone);
+                            const hasRowPending = reqPcs > 0
+                              ? pendPcs > 0
+                              : (widthReqEntries ? pendingWidthParts.length > 0 : pendM > 0.01);
 
                             return (
                               <tr
@@ -2391,31 +2469,47 @@ export default function ProcessPOForm({
                                   </div>
                                 </td>
                                 <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
-                                  {widthReqEntries ? (
+                                  {reqPcs > 0 ? (
+                                    <div className="d-flex flex-column align-items-end">
+                                      <span>{reqPcs} pcs</span>
+                                      <span className="text-muted fw-normal" style={{ fontSize: '10px' }}>
+                                        {widthReqEntries ? widthReqEntries.map(([wk, wv]) => `${wk}": ${Number(wv).toFixed(0)}m`).join(' / ') : `${reqM.toFixed(2)}m`}
+                                      </span>
+                                    </div>
+                                  ) : (widthReqEntries ? (
                                     <div className="d-flex flex-column align-items-end gap-1">
                                       {widthReqEntries.map(([wKey, wReq]) => (
                                         <span key={wKey} style={{ lineHeight: '20px' }}>{Number(wReq).toFixed(2)}</span>
                                       ))}
                                     </div>
-                                  ) : reqM.toFixed(2)}
+                                  ) : reqM.toFixed(2))}
                                 </td>
                                 <td className="px-3 py-2 text-end text-secondary font-monospace">
-                                  {widthReqEntries ? (
+                                  {reqPcs > 0 ? (
+                                    <div className="d-flex flex-column align-items-end">
+                                      <span>{procPcs} pcs</span>
+                                      <span className="text-muted fw-normal" style={{ fontSize: '10px' }}>{procM.toFixed(2)}m</span>
+                                    </div>
+                                  ) : (widthReqEntries ? (
                                     <div className="d-flex flex-column align-items-end gap-1">
                                       {widthReqEntries.map(([wKey, wReq]) => (
                                         <span key={wKey} style={{ lineHeight: '20px' }}>{getWidthSpecificProgress(wKey, Number(wReq)).proc.toFixed(2)}</span>
                                       ))}
                                     </div>
-                                  ) : procM.toFixed(2)}
+                                  ) : procM.toFixed(2))}
                                 </td>
                                 <td className="px-3 py-2 text-end fw-bold text-dark font-monospace">
-                                  {widthReqEntries ? (
+                                  {reqPcs > 0 ? (
+                                    <div className="d-flex flex-column align-items-end">
+                                      <span className={pendPcs === 0 ? 'text-success' : 'text-dark'}>{pendPcs} pcs</span>
+                                    </div>
+                                  ) : (widthReqEntries ? (
                                     <div className="d-flex flex-column align-items-end gap-1">
                                       {widthReqEntries.map(([wKey, wReq]) => (
                                         <span key={wKey} style={{ lineHeight: '20px' }}>{getWidthSpecificProgress(wKey, Number(wReq)).pend.toFixed(2)}</span>
                                       ))}
                                     </div>
-                                  ) : pendM.toFixed(2)}
+                                  ) : pendM.toFixed(2))}
                                 </td>
                                 <td className="px-3 py-2 text-center">
                                   {isRowDone ? (
@@ -2423,7 +2517,11 @@ export default function ProcessPOForm({
                                       ✓ Completed
                                     </span>
                                   ) : isSelected && hasRowPending ? (
-                                    pendingWidthParts && pendingWidthParts.length > 0 ? (
+                                    reqPcs > 0 ? (
+                                      <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
+                                        Partial ({pendPcs} pcs Left)
+                                      </span>
+                                    ) : pendingWidthParts && pendingWidthParts.length > 0 ? (
                                       <div className="d-flex flex-column align-items-center gap-1">
                                         {pendingWidthParts.map((p) => (
                                           <span
@@ -2444,9 +2542,9 @@ export default function ProcessPOForm({
                                     <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11 fw-semibold">
                                       ✓ Added to PO
                                     </span>
-                                  ) : procM > 0 ? (
+                                  ) : (procPcs > 0 || procM > 0) ? (
                                     <span className="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 fs-11 fw-semibold">
-                                      Partial
+                                      Partial ({pendPcs} pcs Left)
                                     </span>
                                   ) : (
                                     <span className="badge bg-light text-secondary border px-2 py-1 fs-11 fw-medium">
@@ -2462,8 +2560,8 @@ export default function ProcessPOForm({
                                       type="button"
                                       className="btn btn-sm btn-outline-primary py-0 px-2 fs-11 fw-semibold shadow-xs"
                                       disabled={isLocked}
-                                      onClick={() => handleSelectOrderItem({ ...ordIt, pendingMeters: pendM })}
-                                      title={`Add remaining ${pendM.toFixed(2)}m to PO items below`}
+                                      onClick={() => handleSelectOrderItem({ ...ordIt, pendingMeters: pendM, isAddRemaining: true })}
+                                      title={`Add remaining ${reqPcs > 0 ? `${pendPcs} pcs` : `${pendM.toFixed(2)}m`} to PO items below`}
                                     >
                                       <i className="ti ti-plus me-0.5"></i>Add Remaining
                                     </button>
@@ -2923,15 +3021,60 @@ export default function ProcessPOForm({
 
                         {/* Pieces (PDF Section 3.2: entering pieces auto-computes metres) */}
                         <td>
-                          <input
-                            type="number"
-                            placeholder="0"
-                            className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
-                            style={{ borderColor: '#cbd5e1', height: '36px' }}
-                            value={item.quantity_pieces}
-                            disabled={!isSectionEditable('items')}
-                            onChange={(e) => updateItem(idx, { quantity_pieces: e.target.value })}
-                          />
+                          {(() => {
+                            let maxPcsForRow = null;
+                            let pendingPcsForRow = null;
+                            if (item.order_item_id) {
+                              for (let oIdx = 0; oIdx < availableSalesOrders.length; oIdx++) {
+                                const ord = availableSalesOrders[oIdx];
+                                const activeList = isStyleCombined(oIdx) ? (ord.items || []) : (ord.separateItems || []);
+                                const fallbackList = isStyleCombined(oIdx) ? (ord.separateItems || []) : (ord.items || []);
+                                const matchIt = activeList.find(it => it.id === item.order_item_id) ||
+                                  fallbackList.find(it => it.id === item.order_item_id);
+                                if (matchIt && parseInt(matchIt.pcs, 10) > 0) {
+                                  const totalReqPcs = parseInt(matchIt.pcs, 10) || 0;
+                                  let baseOrdPcs = parseInt(matchIt.orderedPcs || 0, 10) || 0;
+                                  if (initialPO && Array.isArray(initialPO.items)) {
+                                    const savedPcsInThisPO = initialPO.items.reduce((s, orig) => {
+                                      return (orig.order_item_id === matchIt.id) ? s + (parseInt(orig.quantity_pieces, 10) || 0) : s;
+                                    }, 0);
+                                    baseOrdPcs = Math.max(0, baseOrdPcs - savedPcsInThisPO);
+                                  }
+                                  const otherRowsPcs = (items || []).reduce((s, otherIt, oRowIdx) => {
+                                    if (oRowIdx === idx) return s;
+                                    if (!doesPoItemCoverOrderReq(otherIt, matchIt)) return s;
+                                    return s + (parseInt(otherIt.quantity_pieces, 10) || 0);
+                                  }, 0);
+                                  maxPcsForRow = Math.max(0, totalReqPcs - baseOrdPcs - otherRowsPcs);
+                                  pendingPcsForRow = maxPcsForRow;
+                                  break;
+                                }
+                              }
+                            }
+                            return (
+                              <>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max={maxPcsForRow !== null ? maxPcsForRow : undefined}
+                                  placeholder="0"
+                                  className="form-control form-control-sm text-end fw-semibold text-dark bg-white fs-13 w-100"
+                                  style={{ borderColor: '#cbd5e1', height: '36px' }}
+                                  value={item.quantity_pieces}
+                                  disabled={!isSectionEditable('items')}
+                                  onChange={(e) => updateItem(idx, { quantity_pieces: e.target.value })}
+                                />
+                                {pendingPcsForRow !== null && (
+                                  <div
+                                    className="text-muted text-end mt-1"
+                                    style={{ fontSize: '10.5px', lineHeight: 1.2, whiteSpace: 'nowrap' }}
+                                  >
+                                    Pending: <strong className={pendingPcsForRow === 0 ? 'text-success' : 'text-warning-emphasis'}>{pendingPcsForRow} pcs</strong>
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                         </td>
 
                         {/* Fabric Rate */}
