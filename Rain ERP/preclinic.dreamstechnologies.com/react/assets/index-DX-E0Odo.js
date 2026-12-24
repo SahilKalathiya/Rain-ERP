@@ -24423,8 +24423,11 @@
       return masterCols.filter((c) => c && c.name && c.active !== false).map((c) => c.name.trim()).filter(Boolean);
     };
     const getItemAvailableSizes = (accItem) => {
+      const normalizeSizes = (arr) => Array.from(new Set(
+        (arr || []).flatMap((s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean))
+      ));
       if (Array.isArray(accItem?.sizes) && accItem.sizes.length > 0) {
-        return accItem.sizes;
+        return normalizeSizes(accItem.sizes);
       }
       const targetName = (accItem?.varietyName || accItem?.name || "").toLowerCase().trim();
       const match = (masterAccessories || []).find((m) => {
@@ -24434,7 +24437,8 @@
       });
       if (match) {
         const szs = match.buttonSizesList && match.buttonSizesList.length > 0 ? match.buttonSizesList : match.buttonSizes ? match.buttonSizes.split(",").map((s) => s.trim()).filter(Boolean) : match.variants?.length ? match.variants : match.sizes?.length ? match.sizes : match.size ? [match.size] : [];
-        if (szs.length > 0) return szs;
+        const cleanSzs = normalizeSizes(szs);
+        if (cleanSzs.length > 0) return cleanSzs;
       }
       const itemCat = (accItem?.category || "").toLowerCase();
       const isButton = itemCat.includes("button");
@@ -24528,11 +24532,11 @@
           }
           const hasColor = Boolean(m.color);
           const hasSize = Boolean(m.size);
+          const parsedSizes = m.buttonSizesList && m.buttonSizesList.length > 0 ? m.buttonSizesList : m.buttonSizes ? m.buttonSizes.split(",").map((s) => s.trim()).filter(Boolean) : m.variants?.length ? m.variants : m.sizes?.length ? m.sizes : m.laceSizesList?.length ? m.laceSizesList : m.laceSize ? m.laceSize.split(",").map((s) => s.trim()).filter(Boolean) : m.size ? String(m.size).split(",").map((s) => s.trim()).filter(Boolean) : [];
+          const parsedColors = m.buttonColorsList && m.buttonColorsList.length > 0 ? m.buttonColorsList : m.buttonColors ? m.buttonColors.split(",").map((s) => s.trim()).filter(Boolean) : m.colors?.length ? m.colors : m.color ? [m.color] : [];
           if (hasColor || hasSize) {
-            const formattedLabel = `${m.name}${hasColor ? ` (${m.color})` : ""}${hasSize ? ` [${m.size}]` : ""}`;
+            const formattedLabel = `${m.name}${hasColor ? ` (${m.color})` : ""}`;
             if (!varieties.some((x) => x.name.toLowerCase() === formattedLabel.toLowerCase())) {
-              const parsedSizes = m.sizes || (m.size ? [m.size] : []);
-              const parsedColors = m.colors || (m.color ? [m.color] : []);
               varieties.push({
                 name: formattedLabel,
                 baseName: m.name,
@@ -24548,11 +24552,8 @@
                 maxBuffer: m.maxBuffer
               });
             }
-          }
-          if (m.name && m.name.toLowerCase() !== catName.toLowerCase()) {
+          } else if (m.name && m.name.toLowerCase() !== catName.toLowerCase()) {
             if (!varieties.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) {
-              const parsedSizes = m.buttonSizesList && m.buttonSizesList.length > 0 ? m.buttonSizesList : m.buttonSizes ? m.buttonSizes.split(",").map((s) => s.trim()).filter(Boolean) : m.variants?.length ? m.variants : m.sizes || (m.laceSizesList?.length ? m.laceSizesList : m.laceSize ? [m.laceSize] : m.size ? [m.size] : []);
-              const parsedColors = m.buttonColorsList && m.buttonColorsList.length > 0 ? m.buttonColorsList : m.buttonColors ? m.buttonColors.split(",").map((s) => s.trim()).filter(Boolean) : m.colors?.length ? m.colors : m.color ? [m.color] : [];
               varieties.push({
                 name: m.name,
                 baseName: m.name,
@@ -24863,9 +24864,33 @@
     const [popoverState, setPopoverState] = (0, import_react9.useState)(null);
     const popoverTimerRef = import_react9.default.useRef(null);
     const [openAccColorDropdown, setOpenAccColorDropdown] = (0, import_react9.useState)(null);
+    const accColorTriggerRef = import_react9.default.useRef(null);
     const [accColorSearch, setAccColorSearch] = (0, import_react9.useState)("");
     const [accColorModalTarget, setAccColorModalTarget] = (0, import_react9.useState)(null);
     const [masterColorsList, setMasterColorsList] = (0, import_react9.useState)(() => getStoredColorsMaster() || []);
+    (0, import_react9.useEffect)(() => {
+      if (!openAccColorDropdown) return;
+      const updatePos = () => {
+        const el = accColorTriggerRef.current;
+        if (!el || !el.isConnected) return;
+        const rect = el.getBoundingClientRect();
+        const popH = 260;
+        const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
+        const nextTop = showAbove ? rect.top - popH : rect.bottom + 4;
+        const nextLeft = Math.min(Math.max(8, rect.left), window.innerWidth - 252);
+        setOpenAccColorDropdown((prev) => {
+          if (!prev) return null;
+          if (prev.top === nextTop && prev.left === nextLeft) return prev;
+          return { ...prev, top: nextTop, left: nextLeft };
+        });
+      };
+      window.addEventListener("scroll", updatePos, true);
+      window.addEventListener("resize", updatePos);
+      return () => {
+        window.removeEventListener("scroll", updatePos, true);
+        window.removeEventListener("resize", updatePos);
+      };
+    }, [Boolean(openAccColorDropdown)]);
     const getAccColorHex = (name) => {
       const clean = String(name || "").trim().toLowerCase();
       if (!clean) return "#cbd5e1";
@@ -25601,6 +25626,12 @@
       const isButtonCategory = matchesCategory2("Buttons", item.category) || matchesCategory2("Button", item.category);
       const isTasselCategory = matchesCategory2("Tassels", item.category) || matchesCategory2("Tassel", item.category);
       const isThreadCategory = matchesCategory2("Thread", item.category) || matchesCategory2("Threads", item.category);
+      const isDoriCategory = matchesCategory2("Dori", item.category);
+      const doriEntries = isDoriCategory ? Array.isArray(matchedMasterAccForUnit?.doriFabricEntries) && matchedMasterAccForUnit.doriFabricEntries.length > 0 ? matchedMasterAccForUnit.doriFabricEntries : Array.isArray(matchedMasterAccForUnit?.fabricEntries) ? matchedMasterAccForUnit.fabricEntries : [] : [];
+      const doriFabricOptions = Array.from(new Set(
+        doriEntries.map((fe) => String(fe?.fabricQuality || "").trim()).filter(Boolean)
+      ));
+      const isStitchingThread = isThreadCategory && String(matchedMasterAccForUnit?.threadPattern || item?.threadPattern || "").trim().toLowerCase() === "stitching";
       const showThreadMasterCols = isTasselCategory || isThreadCategory;
       const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
       const hasShrinkageBase = masterMaxShrink !== null;
@@ -25681,7 +25712,7 @@
           .acc-card-table tbody tr:not(.acc-article-divider) > td {
             border-bottom: 1px solid #f1f5f9 !important;
           }
-        `), /* @__PURE__ */ import_react9.default.createElement("table", { className: "table table-borderless align-middle mb-0 acc-card-table", style: { fontSize: "11.5px", borderCollapse: "collapse" } }, /* @__PURE__ */ import_react9.default.createElement("thead", null, /* @__PURE__ */ import_react9.default.createElement("tr", { className: "text-muted text-uppercase", style: { fontSize: "10px", fontWeight: 700, letterSpacing: "0.03em", borderBottom: "1.5px solid #e2e8f0", whiteSpace: "nowrap" } }, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Article"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Art. Colour"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Pcs"), !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center", lineHeight: 1.15 } }, "Req/Pc", /* @__PURE__ */ import_react9.default.createElement("br", null), /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: "9px", fontWeight: 600 } }, "(", unitLabel, ")")), isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "No. of Line"), isButtonCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Extra/Pack"), showThreadMasterCols && /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Brand Name"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Quality"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Thread No.")), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Placement"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Acc. Colour"), !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Size"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Source"), hasShrinkage && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Shrink %"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Total Req"))), /* @__PURE__ */ import_react9.default.createElement("tbody", null, articlesToRender.map((currentArticle, artIdx) => {
+        `), /* @__PURE__ */ import_react9.default.createElement("table", { className: "table table-borderless align-middle mb-0 acc-card-table", style: { fontSize: "11.5px", borderCollapse: "collapse" } }, /* @__PURE__ */ import_react9.default.createElement("thead", null, /* @__PURE__ */ import_react9.default.createElement("tr", { className: "text-muted text-uppercase", style: { fontSize: "10px", fontWeight: 700, letterSpacing: "0.03em", borderBottom: "1.5px solid #e2e8f0", whiteSpace: "nowrap" } }, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Article"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Art. Colour"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Pcs"), !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center", lineHeight: 1.15 } }, hasShrinkageBase ? "Dyed" : "Req/Pc", /* @__PURE__ */ import_react9.default.createElement("br", null), /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: "9px", fontWeight: 600 } }, "(", unitLabel, hasShrinkageBase ? "/Pc" : "", ")")), hasShrinkage && /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Shrink %"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center", lineHeight: 1.15 } }, "Greige", /* @__PURE__ */ import_react9.default.createElement("br", null), /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: "9px", fontWeight: 600 } }, "(", unitLabel, "/Pc)"))), isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "No. of Line"), isButtonCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Extra/Pack"), showThreadMasterCols && /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Brand Name"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Quality"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Thread No.")), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Placement"), isThreadCategory && !isStitchingThread && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center", lineHeight: 1.15 } }, "Thread Required", /* @__PURE__ */ import_react9.default.createElement("br", null), /* @__PURE__ */ import_react9.default.createElement("span", { style: { fontSize: "9px", fontWeight: 600 } }, "(Metres)")), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Acc. Colour"), !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Size"), isDoriCategory && /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Fabric Quality"), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Width Size")), /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px" } }, "Source"), hasShrinkageBase ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Total Dyed"), hasShrinkage && /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Total Greige")) : /* @__PURE__ */ import_react9.default.createElement("th", { style: { padding: "6px 5px", textAlign: "center" } }, "Total Req"))), /* @__PURE__ */ import_react9.default.createElement("tbody", null, articlesToRender.map((currentArticle, artIdx) => {
         const rows = getCardArticleRows(item, currentArticle);
         const colorOptions = getArticleColorOptions(currentArticle);
         const isBottom = /pant|plazo|palazzo|pajama|salwar|bottom|trouser/i.test(currentArticle || "");
@@ -25713,8 +25744,7 @@
           const isAllColours = row.articleColor === "All colours";
           const currentPl = row.placement ?? (masterPlacements.length === 1 ? masterPlacements[0].placement : "");
           const matchedPl = masterPlacements.find((mp) => mp.placement.toLowerCase() === String(currentPl || "").toLowerCase());
-          const stitchingReq = matchedMasterAccForUnit?.consumptionPerPiece?.[currentArticle];
-          const defaultThreadReq = matchedPl?.threadRequired !== void 0 && matchedPl?.threadRequired !== "" ? matchedPl.threadRequired : stitchingReq !== void 0 && stitchingReq !== "" ? stitchingReq : "";
+          const defaultThreadReq = matchedPl?.threadRequired !== void 0 && matchedPl?.threadRequired !== "" ? matchedPl.threadRequired : "";
           const hasExplicitReq = row.reqPerPc !== void 0 && row.reqPerPc !== null && String(row.reqPerPc).trim() !== "";
           const effectiveReqPerPcStr = hasExplicitReq ? String(row.reqPerPc) : defaultThreadReq !== "" ? String(defaultThreadReq) : "";
           const reqVal = parseFloat(effectiveReqPerPcStr) || 0;
@@ -25732,6 +25762,8 @@
           const shrinkQty = baseCalc * shrinkVal / 100;
           const liveTotalNum = baseCalc + shrinkQty;
           const liveTotal = liveTotalNum % 1 === 0 ? liveTotalNum.toFixed(0) : liveTotalNum.toFixed(1);
+          const liveDyedTotal = baseCalc % 1 === 0 ? baseCalc.toFixed(0) : baseCalc.toFixed(1);
+          const greigePerPcVal = reqVal > 0 && !isArticleDyed ? reqVal * (1 + shrinkVal / 100) : 0;
           const isJobWork = /job/i.test(row.source || "");
           const isArticleEndDivider = rIdx === rows.length - 1;
           return /* @__PURE__ */ import_react9.default.createElement(
@@ -25903,6 +25935,56 @@
                 style: { ...inputStyle, maxWidth: "60px", margin: "0 auto", borderColor: "#818cf8", backgroundColor: "#ffffff" }
               }
             ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-dark fw-bold", style: { fontSize: "13px" } }, effectiveReqPerPcStr || "0")),
+            hasShrinkage && (() => {
+              const maxShrink = articleMaxShrink;
+              return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "72px", padding: "4px 5px", verticalAlign: "middle" } }, isArticleDyed ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-muted", style: { fontSize: "12px" } }, "\u2014") : isEditing ? /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement(
+                "input",
+                {
+                  type: "number",
+                  min: "0",
+                  max: maxShrink !== null ? maxShrink : 50,
+                  step: "0.5",
+                  className: "form-control form-control-sm text-center",
+                  value: effectiveShrinkStr,
+                  placeholder: "0",
+                  onKeyDown: (e) => {
+                    if (["-", "+", "e", "E"].includes(e.key)) {
+                      e.preventDefault();
+                    }
+                  },
+                  onChange: (e) => {
+                    let val = e.target.value;
+                    if (val !== "") {
+                      const num = parseFloat(val);
+                      if (!isNaN(num)) {
+                        if (num < 0) val = "0";
+                        else if (maxShrink !== null && num > maxShrink) val = String(maxShrink);
+                      }
+                    }
+                    handleUpdateCardRowField(item.id, currentArticle, rIdx, "shrinkagePct", val);
+                  },
+                  style: inputStyle,
+                  title: maxShrink !== null ? `Shrinkage % (Max: ${maxShrink}%)` : "Shrinkage %"
+                }
+              ), maxShrink !== null && /* @__PURE__ */ import_react9.default.createElement("div", { className: "text-muted text-center mt-1", style: { fontSize: "10px", lineHeight: 1.1, whiteSpace: "nowrap" } }, "Max: ", maxShrink, "%")) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-dark", style: { fontSize: "12px" } }, shrinkVal > 0 ? `${shrinkVal}%` : "0%")), /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "72px", padding: "4px 5px", textAlign: "center", verticalAlign: "middle" } }, isArticleDyed ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-muted font-monospace", style: { fontSize: "12px" } }, "\u2014") : /* @__PURE__ */ import_react9.default.createElement(
+                "div",
+                {
+                  className: "d-inline-flex align-items-center justify-content-center font-monospace",
+                  style: {
+                    minWidth: "54px",
+                    height: "26px",
+                    padding: "0 6px",
+                    borderRadius: "4px",
+                    backgroundColor: "#ffffff",
+                    color: "#0f172a",
+                    border: "1.5px solid #2563eb",
+                    fontSize: "12px",
+                    fontWeight: 700
+                  }
+                },
+                greigePerPcVal > 0 ? greigePerPcVal.toFixed(2) : "0.00"
+              )));
+            })(),
             isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "72px", padding: "4px 5px" } }, isEditing ? /* @__PURE__ */ import_react9.default.createElement(
               "input",
               {
@@ -26015,6 +26097,47 @@
                 style: inputStyle
               }
             ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "13px" } }, currentPl || "\u2014")),
+            isThreadCategory && !isStitchingThread && (() => {
+              const threadReqSuffix = "m";
+              return /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "100px", padding: "4px 5px" } }, isEditing ? /* @__PURE__ */ import_react9.default.createElement(
+                "div",
+                {
+                  className: "d-inline-flex align-items-center bg-white rounded-2",
+                  style: { border: "1px solid #cbd5e1", height: "32px", padding: "0 8px 0 4px", gap: "3px", margin: "0 auto" }
+                },
+                /* @__PURE__ */ import_react9.default.createElement(
+                  "input",
+                  {
+                    type: "number",
+                    min: "0",
+                    step: "0.1",
+                    className: "text-center fw-bold text-dark no-spinner",
+                    value: effectiveReqPerPcStr,
+                    placeholder: "0",
+                    onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "reqPerPc", e.target.value),
+                    style: {
+                      width: "44px",
+                      minWidth: "44px",
+                      height: "26px",
+                      padding: 0,
+                      border: "none",
+                      outline: "none",
+                      boxShadow: "none",
+                      fontSize: "12.5px",
+                      backgroundColor: "transparent"
+                    }
+                  }
+                ),
+                /* @__PURE__ */ import_react9.default.createElement(
+                  "span",
+                  {
+                    className: "text-muted flex-shrink-0",
+                    style: { fontSize: "11.5px", fontWeight: 600 }
+                  },
+                  threadReqSuffix
+                )
+              ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-dark fw-bold", style: { fontSize: "13px" } }, effectiveReqPerPcStr ? `${effectiveReqPerPcStr} ${threadReqSuffix}` : `0 ${threadReqSuffix}`));
+            })(),
             /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "132px", padding: "4px 5px" } }, isEditing ? (() => {
               const isButtonAcc = (item.category || "").toLowerCase().includes("button");
               const availColors = getItemAvailableColors(item);
@@ -26040,6 +26163,7 @@
                       setOpenAccColorDropdown(null);
                       return;
                     }
+                    accColorTriggerRef.current = e.currentTarget;
                     const rect = e.currentTarget.getBoundingClientRect();
                     const popH = 260;
                     const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
@@ -26082,13 +26206,13 @@
                 }
               }
             ), /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "13px" } }, row.accessoryColor)) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "13px" } }, "\u2014"))),
-            !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "92px", padding: "4px 5px" } }, isEditing ? getItemAvailableSizes(item).length > 0 ? /* @__PURE__ */ import_react9.default.createElement(
+            !isThreadCategory && /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "115px", padding: "4px 5px" } }, isEditing ? getItemAvailableSizes(item).length > 0 ? /* @__PURE__ */ import_react9.default.createElement(
               "select",
               {
                 className: "form-select form-select-sm",
                 value: row.size ?? "",
                 onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "size", e.target.value),
-                style: selectStyle
+                style: { ...selectStyle, minWidth: "105px" }
               },
               /* @__PURE__ */ import_react9.default.createElement("option", { value: "" }, "Select Size"),
               getItemAvailableSizes(item).map((s, sIdx) => /* @__PURE__ */ import_react9.default.createElement("option", { key: sIdx, value: s }, s)),
@@ -26104,6 +26228,59 @@
                 style: inputStyle
               }
             ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "13px" } }, row.size || "\u2014")),
+            isDoriCategory && (() => {
+              const matchedDoriEntry = row.fabricQuality ? doriEntries.find((fe) => String(fe?.fabricQuality || "").trim().toLowerCase() === String(row.fabricQuality || "").trim().toLowerCase()) : null;
+              const doriWidthOptions = Array.from(new Set(
+                (matchedDoriEntry ? matchedDoriEntry.widthSizes || [] : doriEntries.flatMap((fe) => fe?.widthSizes || [])).map((w) => String(w || "").trim()).filter(Boolean)
+              ));
+              return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "125px", padding: "4px 5px" } }, isEditing ? doriFabricOptions.length > 0 ? /* @__PURE__ */ import_react9.default.createElement(
+                "select",
+                {
+                  className: "form-select form-select-sm",
+                  value: row.fabricQuality ?? "",
+                  onChange: (e) => {
+                    const nextFab = e.target.value;
+                    handleUpdateCardRowField(item.id, currentArticle, rIdx, "fabricQuality", nextFab);
+                    handleUpdateCardRowField(item.id, currentArticle, rIdx, "widthSize", "");
+                  },
+                  style: selectStyle
+                },
+                /* @__PURE__ */ import_react9.default.createElement("option", { value: "" }, "Select Fabric..."),
+                doriFabricOptions.map((fq, fIdx) => /* @__PURE__ */ import_react9.default.createElement("option", { key: fIdx, value: fq }, fq)),
+                row.fabricQuality && !doriFabricOptions.includes(row.fabricQuality) && /* @__PURE__ */ import_react9.default.createElement("option", { value: row.fabricQuality }, row.fabricQuality)
+              ) : /* @__PURE__ */ import_react9.default.createElement(
+                "input",
+                {
+                  type: "text",
+                  className: "form-control form-control-sm",
+                  placeholder: "Fabric Quality",
+                  value: row.fabricQuality ?? "",
+                  onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "fabricQuality", e.target.value),
+                  style: inputStyle
+                }
+              ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "12px" } }, row.fabricQuality || "\u2014")), /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "100px", padding: "4px 5px" } }, isEditing ? doriWidthOptions.length > 0 ? /* @__PURE__ */ import_react9.default.createElement(
+                "select",
+                {
+                  className: "form-select form-select-sm",
+                  value: row.widthSize ?? "",
+                  onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "widthSize", e.target.value),
+                  style: selectStyle
+                },
+                /* @__PURE__ */ import_react9.default.createElement("option", { value: "" }, "Select Width..."),
+                doriWidthOptions.map((wz, wIdx) => /* @__PURE__ */ import_react9.default.createElement("option", { key: wIdx, value: wz }, wz)),
+                row.widthSize && !doriWidthOptions.includes(row.widthSize) && /* @__PURE__ */ import_react9.default.createElement("option", { value: row.widthSize }, row.widthSize)
+              ) : /* @__PURE__ */ import_react9.default.createElement(
+                "input",
+                {
+                  type: "text",
+                  className: "form-control form-control-sm",
+                  placeholder: "Width",
+                  value: row.widthSize ?? "",
+                  onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "widthSize", e.target.value),
+                  style: inputStyle
+                }
+              ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "12px" } }, row.widthSize || "\u2014")));
+            })(),
             /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "142px", padding: "4px 5px" } }, isEditing ? /* @__PURE__ */ import_react9.default.createElement(
               "select",
               {
@@ -26139,6 +26316,7 @@
                       setOpenAccColorDropdown(null);
                       return;
                     }
+                    accColorTriggerRef.current = e.currentTarget;
                     const rect = e.currentTarget.getBoundingClientRect();
                     const popH = 260;
                     const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
@@ -26181,40 +26359,7 @@
                 }
               }
             ), /* @__PURE__ */ import_react9.default.createElement("span", null, row.fabricColor)) : "\u2014"))),
-            hasShrinkage && (() => {
-              const maxShrink = articleMaxShrink;
-              return /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "72px", padding: "4px 5px", verticalAlign: "middle" } }, isArticleDyed ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-muted", style: { fontSize: "12px" } }, "\u2014") : isEditing ? /* @__PURE__ */ import_react9.default.createElement("div", null, /* @__PURE__ */ import_react9.default.createElement(
-                "input",
-                {
-                  type: "number",
-                  min: "0",
-                  max: maxShrink !== null ? maxShrink : 50,
-                  step: "0.5",
-                  className: "form-control form-control-sm text-center",
-                  value: effectiveShrinkStr,
-                  placeholder: "0",
-                  onKeyDown: (e) => {
-                    if (["-", "+", "e", "E"].includes(e.key)) {
-                      e.preventDefault();
-                    }
-                  },
-                  onChange: (e) => {
-                    let val = e.target.value;
-                    if (val !== "") {
-                      const num = parseFloat(val);
-                      if (!isNaN(num)) {
-                        if (num < 0) val = "0";
-                        else if (maxShrink !== null && num > maxShrink) val = String(maxShrink);
-                      }
-                    }
-                    handleUpdateCardRowField(item.id, currentArticle, rIdx, "shrinkagePct", val);
-                  },
-                  style: inputStyle,
-                  title: maxShrink !== null ? `Shrinkage % (Max: ${maxShrink}%)` : "Shrinkage %"
-                }
-              ), maxShrink !== null && /* @__PURE__ */ import_react9.default.createElement("div", { className: "text-muted text-center mt-1", style: { fontSize: "10px", lineHeight: 1.1, whiteSpace: "nowrap" } }, "Max: ", maxShrink, "%")) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-dark", style: { fontSize: "12px" } }, shrinkVal > 0 ? `${shrinkVal}%` : "0%"));
-            })(),
-            /* @__PURE__ */ import_react9.default.createElement("td", { style: { textAlign: "center", minWidth: "105px", padding: "6px 8px" } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "badge fw-bold shadow-xs", style: { backgroundColor: "#eef2ff", color: "#2e37a4", border: "1px solid #c7d2fe", fontSize: "12.5px", padding: "6px 12px", borderRadius: "6px" } }, liveTotal, " ", unitLabel))
+            hasShrinkageBase ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("td", { style: { textAlign: "center", minWidth: "95px", padding: "6px 6px" } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "badge fw-bold shadow-xs", style: { backgroundColor: "#ffffff", color: "#0f172a", border: "1.5px solid #2563eb", fontSize: "12px", padding: "5px 10px", borderRadius: "5px" } }, liveDyedTotal, " ", unitLabel)), hasShrinkage && /* @__PURE__ */ import_react9.default.createElement("td", { style: { textAlign: "center", minWidth: "95px", padding: "6px 6px" } }, isArticleDyed ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-muted font-monospace", style: { fontSize: "12px" } }, "\u2014") : /* @__PURE__ */ import_react9.default.createElement("span", { className: "badge fw-bold shadow-xs", style: { backgroundColor: "#eef2ff", color: "#2e37a4", border: "1.5px solid #2563eb", fontSize: "12px", padding: "5px 10px", borderRadius: "5px" } }, liveTotal, " ", unitLabel))) : /* @__PURE__ */ import_react9.default.createElement("td", { style: { textAlign: "center", minWidth: "105px", padding: "6px 8px" } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "badge fw-bold shadow-xs", style: { backgroundColor: "#eef2ff", color: "#2e37a4", border: "1px solid #c7d2fe", fontSize: "12.5px", padding: "6px 12px", borderRadius: "6px" } }, liveTotal, " ", unitLabel))
           );
         });
       }))));

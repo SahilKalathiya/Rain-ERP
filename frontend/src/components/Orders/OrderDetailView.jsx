@@ -546,8 +546,12 @@ export default function OrderDetailView({
 
   // Helper to dynamically resolve available sizes from item and Accessories Master
   const getItemAvailableSizes = (accItem) => {
+    const normalizeSizes = (arr) => Array.from(new Set(
+      (arr || [])
+        .flatMap(s => String(s || '').split(',').map(x => x.trim()).filter(Boolean))
+    ));
     if (Array.isArray(accItem?.sizes) && accItem.sizes.length > 0) {
-      return accItem.sizes;
+      return normalizeSizes(accItem.sizes);
     }
     const targetName = (accItem?.varietyName || accItem?.name || '').toLowerCase().trim();
     const match = (masterAccessories || []).find(m => {
@@ -559,7 +563,8 @@ export default function OrderDetailView({
       const szs = (match.buttonSizesList && match.buttonSizesList.length > 0)
         ? match.buttonSizesList
         : (match.buttonSizes ? match.buttonSizes.split(',').map(s => s.trim()).filter(Boolean) : (match.variants?.length ? match.variants : (match.sizes?.length ? match.sizes : (match.size ? [match.size] : []))));
-      if (szs.length > 0) return szs;
+      const cleanSzs = normalizeSizes(szs);
+      if (cleanSzs.length > 0) return cleanSzs;
     }
     const itemCat = (accItem?.category || '').toLowerCase();
     const isButton = itemCat.includes('button');
@@ -663,14 +668,18 @@ export default function OrderDetailView({
           });
         }
 
-        // 2. Formatted variety with size/color (Matching Image 3: "+ Coconut Button (Natural) [14L]", "+ Embroidered [18 L]", "+ Eyelet (Gold) [18 L]")
+        // 2. Formatted variety with size/color, or fallback to base accessory name (1 pill per master item)
         const hasColor = Boolean(m.color);
         const hasSize = Boolean(m.size);
+        const parsedSizes = (m.buttonSizesList && m.buttonSizesList.length > 0)
+          ? m.buttonSizesList
+          : (m.buttonSizes ? m.buttonSizes.split(',').map(s => s.trim()).filter(Boolean) : (m.variants?.length ? m.variants : (m.sizes?.length ? m.sizes : (m.laceSizesList?.length ? m.laceSizesList : (m.laceSize ? m.laceSize.split(',').map(s => s.trim()).filter(Boolean) : (m.size ? String(m.size).split(',').map(s => s.trim()).filter(Boolean) : []))))));
+        const parsedColors = (m.buttonColorsList && m.buttonColorsList.length > 0)
+          ? m.buttonColorsList
+          : (m.buttonColors ? m.buttonColors.split(',').map(s => s.trim()).filter(Boolean) : (m.colors?.length ? m.colors : (m.color ? [m.color] : [])));
         if (hasColor || hasSize) {
-          const formattedLabel = `${m.name}${hasColor ? ` (${m.color})` : ''}${hasSize ? ` [${m.size}]` : ''}`;
+          const formattedLabel = `${m.name}${hasColor ? ` (${m.color})` : ''}`;
           if (!varieties.some(x => x.name.toLowerCase() === formattedLabel.toLowerCase())) {
-            const parsedSizes = m.sizes || (m.size ? [m.size] : []);
-            const parsedColors = m.colors || (m.color ? [m.color] : []);
             varieties.push({
               name: formattedLabel,
               baseName: m.name,
@@ -686,17 +695,8 @@ export default function OrderDetailView({
               maxBuffer: m.maxBuffer
             });
           }
-        }
-
-        // 3. Base accessory name (Matching Image 3: "+ Coconut", "+ Coconut Button", "+ MOP", "+ Metal 2 hole", "+ Mould", "+ Pignose", "+ Plastic")
-        if (m.name && m.name.toLowerCase() !== catName.toLowerCase()) {
+        } else if (m.name && m.name.toLowerCase() !== catName.toLowerCase()) {
           if (!varieties.some(x => x.name.toLowerCase() === m.name.toLowerCase())) {
-            const parsedSizes = (m.buttonSizesList && m.buttonSizesList.length > 0)
-              ? m.buttonSizesList
-              : (m.buttonSizes ? m.buttonSizes.split(',').map(s => s.trim()).filter(Boolean) : (m.variants?.length ? m.variants : (m.sizes || (m.laceSizesList?.length ? m.laceSizesList : (m.laceSize ? [m.laceSize] : (m.size ? [m.size] : []))))));
-            const parsedColors = (m.buttonColorsList && m.buttonColorsList.length > 0)
-              ? m.buttonColorsList
-              : (m.buttonColors ? m.buttonColors.split(',').map(s => s.trim()).filter(Boolean) : (m.colors?.length ? m.colors : (m.color ? [m.color] : [])));
             varieties.push({
               name: m.name,
               baseName: m.name,
@@ -1041,9 +1041,34 @@ export default function OrderDetailView({
   const [popoverState, setPopoverState] = useState(null);
   const popoverTimerRef = React.useRef(null);
   const [openAccColorDropdown, setOpenAccColorDropdown] = useState(null);
+  const accColorTriggerRef = React.useRef(null);
   const [accColorSearch, setAccColorSearch] = useState('');
   const [accColorModalTarget, setAccColorModalTarget] = useState(null);
   const [masterColorsList, setMasterColorsList] = useState(() => getStoredColorsMaster() || []);
+
+  useEffect(() => {
+    if (!openAccColorDropdown) return;
+    const updatePos = () => {
+      const el = accColorTriggerRef.current;
+      if (!el || !el.isConnected) return;
+      const rect = el.getBoundingClientRect();
+      const popH = 260;
+      const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
+      const nextTop = showAbove ? (rect.top - popH) : (rect.bottom + 4);
+      const nextLeft = Math.min(Math.max(8, rect.left), window.innerWidth - 252);
+      setOpenAccColorDropdown(prev => {
+        if (!prev) return null;
+        if (prev.top === nextTop && prev.left === nextLeft) return prev;
+        return { ...prev, top: nextTop, left: nextLeft };
+      });
+    };
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [Boolean(openAccColorDropdown)]);
 
   const getAccColorHex = (name) => {
     const clean = String(name || '').trim().toLowerCase();
@@ -1892,6 +1917,16 @@ export default function OrderDetailView({
     const isButtonCategory = matchesCategory('Buttons', item.category) || matchesCategory('Button', item.category);
     const isTasselCategory = matchesCategory('Tassels', item.category) || matchesCategory('Tassel', item.category);
     const isThreadCategory = matchesCategory('Thread', item.category) || matchesCategory('Threads', item.category);
+    const isDoriCategory = matchesCategory('Dori', item.category);
+    const doriEntries = isDoriCategory
+      ? (Array.isArray(matchedMasterAccForUnit?.doriFabricEntries) && matchedMasterAccForUnit.doriFabricEntries.length > 0
+        ? matchedMasterAccForUnit.doriFabricEntries
+        : (Array.isArray(matchedMasterAccForUnit?.fabricEntries) ? matchedMasterAccForUnit.fabricEntries : []))
+      : [];
+    const doriFabricOptions = Array.from(new Set(
+      doriEntries.map(fe => String(fe?.fabricQuality || '').trim()).filter(Boolean)
+    ));
+    const isStitchingThread = isThreadCategory && String(matchedMasterAccForUnit?.threadPattern || item?.threadPattern || '').trim().toLowerCase() === 'stitching';
     const showThreadMasterCols = isTasselCategory || isThreadCategory;
     const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
     const hasShrinkageBase = masterMaxShrink !== null;
@@ -2012,8 +2047,16 @@ export default function OrderDetailView({
               <th style={{ padding: '6px 5px', textAlign: 'center' }}>Pcs</th>
               {!isThreadCategory && (
                 <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
-                  Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel})</span>
+                  {hasShrinkageBase ? 'Dyed' : 'Req/Pc'}<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel}{hasShrinkageBase ? '/Pc' : ''})</span>
                 </th>
+              )}
+              {hasShrinkage && (
+                <>
+                  <th style={{ padding: '6px 5px', textAlign: 'center' }}>Shrink %</th>
+                  <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
+                    Greige<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel}/Pc)</span>
+                  </th>
+                </>
               )}
               {isThreadCategory && (
                 <th style={{ padding: '6px 5px', textAlign: 'center' }}>No. of Line</th>
@@ -2029,15 +2072,32 @@ export default function OrderDetailView({
                 </>
               )}
               <th style={{ padding: '6px 5px' }}>Placement</th>
+              {isThreadCategory && !isStitchingThread && (
+                <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
+                  Thread Required<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>(Metres)</span>
+                </th>
+              )}
               <th style={{ padding: '6px 5px' }}>Acc. Colour</th>
               {!isThreadCategory && (
                 <th style={{ padding: '6px 5px' }}>Size</th>
               )}
-              <th style={{ padding: '6px 5px' }}>Source</th>
-              {hasShrinkage && (
-                <th style={{ padding: '6px 5px', textAlign: 'center' }}>Shrink %</th>
+              {isDoriCategory && (
+                <>
+                  <th style={{ padding: '6px 5px' }}>Fabric Quality</th>
+                  <th style={{ padding: '6px 5px' }}>Width Size</th>
+                </>
               )}
-              <th style={{ padding: '6px 5px', textAlign: 'center' }}>Total Req</th>
+              <th style={{ padding: '6px 5px' }}>Source</th>
+              {hasShrinkageBase ? (
+                <>
+                  <th style={{ padding: '6px 5px', textAlign: 'center' }}>Total Dyed</th>
+                  {hasShrinkage && (
+                    <th style={{ padding: '6px 5px', textAlign: 'center' }}>Total Greige</th>
+                  )}
+                </>
+              ) : (
+                <th style={{ padding: '6px 5px', textAlign: 'center' }}>Total Req</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -2078,10 +2138,9 @@ export default function OrderDetailView({
                 const isAllColours = row.articleColor === 'All colours';
                 const currentPl = row.placement ?? (masterPlacements.length === 1 ? masterPlacements[0].placement : '');
                 const matchedPl = masterPlacements.find(mp => mp.placement.toLowerCase() === String(currentPl || '').toLowerCase());
-                const stitchingReq = matchedMasterAccForUnit?.consumptionPerPiece?.[currentArticle];
                 const defaultThreadReq = (matchedPl?.threadRequired !== undefined && matchedPl?.threadRequired !== '')
                   ? matchedPl.threadRequired
-                  : ((stitchingReq !== undefined && stitchingReq !== '') ? stitchingReq : '');
+                  : '';
                 const hasExplicitReq = row.reqPerPc !== undefined && row.reqPerPc !== null && String(row.reqPerPc).trim() !== '';
                 const effectiveReqPerPcStr = hasExplicitReq
                   ? String(row.reqPerPc)
@@ -2107,6 +2166,8 @@ export default function OrderDetailView({
                 const shrinkQty = (baseCalc * shrinkVal) / 100;
                 const liveTotalNum = baseCalc + shrinkQty;
                 const liveTotal = liveTotalNum % 1 === 0 ? liveTotalNum.toFixed(0) : liveTotalNum.toFixed(1);
+                const liveDyedTotal = baseCalc % 1 === 0 ? baseCalc.toFixed(0) : baseCalc.toFixed(1);
+                const greigePerPcVal = (reqVal > 0 && !isArticleDyed) ? (reqVal * (1 + shrinkVal / 100)) : 0;
                 const isJobWork = /job/i.test(row.source || '');
                 const isArticleEndDivider = rIdx === rows.length - 1;
 
@@ -2313,6 +2374,81 @@ export default function OrderDetailView({
                       </td>
                     )}
 
+                    {/* 4-shrink & 4-greige. Shrinkage % & Greige (Unit/Pc) right after Dyed */}
+                    {hasShrinkage && (() => {
+                      const maxShrink = articleMaxShrink;
+                      return (
+                        <>
+                          <td style={{ minWidth: '72px', padding: '4px 5px', verticalAlign: 'middle' }}>
+                            {isArticleDyed ? (
+                              <span className="d-block text-center text-muted" style={{ fontSize: '12px' }}>—</span>
+                            ) : isEditing ? (
+                              <div>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max={maxShrink !== null ? maxShrink : 50}
+                                  step="0.5"
+                                  className="form-control form-control-sm text-center"
+                                  value={effectiveShrinkStr}
+                                  placeholder="0"
+                                  onKeyDown={(e) => {
+                                    if (['-', '+', 'e', 'E'].includes(e.key)) {
+                                      e.preventDefault();
+                                    }
+                                  }}
+                                  onChange={(e) => {
+                                    let val = e.target.value;
+                                    if (val !== '') {
+                                      const num = parseFloat(val);
+                                      if (!isNaN(num)) {
+                                        if (num < 0) val = '0';
+                                        else if (maxShrink !== null && num > maxShrink) val = String(maxShrink);
+                                      }
+                                    }
+                                    handleUpdateCardRowField(item.id, currentArticle, rIdx, 'shrinkagePct', val);
+                                  }}
+                                  style={inputStyle}
+                                  title={maxShrink !== null ? `Shrinkage % (Max: ${maxShrink}%)` : 'Shrinkage %'}
+                                />
+                                {maxShrink !== null && (
+                                  <div className="text-muted text-center mt-1" style={{ fontSize: '10px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+                                    Max: {maxShrink}%
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="d-block text-center text-dark" style={{ fontSize: '12px' }}>
+                                {shrinkVal > 0 ? `${shrinkVal}%` : '0%'}
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ minWidth: '72px', padding: '4px 5px', textAlign: 'center', verticalAlign: 'middle' }}>
+                            {isArticleDyed ? (
+                              <span className="text-muted font-monospace" style={{ fontSize: '12px' }}>—</span>
+                            ) : (
+                              <div
+                                className="d-inline-flex align-items-center justify-content-center font-monospace"
+                                style={{
+                                  minWidth: '54px',
+                                  height: '26px',
+                                  padding: '0 6px',
+                                  borderRadius: '4px',
+                                  backgroundColor: '#ffffff',
+                                  color: '#0f172a',
+                                  border: '1.5px solid #2563eb',
+                                  fontSize: '12px',
+                                  fontWeight: 700
+                                }}
+                              >
+                                {greigePerPcVal > 0 ? greigePerPcVal.toFixed(2) : '0.00'}
+                              </div>
+                            )}
+                          </td>
+                        </>
+                      );
+                    })()}
+
                     {/* 4a-thread. No. of Line (Thread only) */}
                     {isThreadCategory && (
                       <td style={{ minWidth: '72px', padding: '4px 5px' }}>
@@ -2485,6 +2621,52 @@ export default function OrderDetailView({
                       )}
                     </td>
 
+                    {/* 6b. Thread Required (Metres) — Thread only (hidden for Stitching) */}
+                    {isThreadCategory && !isStitchingThread && (() => {
+                      const threadReqSuffix = 'm';
+                      return (
+                        <td style={{ minWidth: '100px', padding: '4px 5px' }}>
+                          {isEditing ? (
+                            <div
+                              className="d-inline-flex align-items-center bg-white rounded-2"
+                              style={{ border: '1px solid #cbd5e1', height: '32px', padding: '0 8px 0 4px', gap: '3px', margin: '0 auto' }}
+                            >
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
+                                className="text-center fw-bold text-dark no-spinner"
+                                value={effectiveReqPerPcStr}
+                                placeholder="0"
+                                onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
+                                style={{
+                                  width: '44px',
+                                  minWidth: '44px',
+                                  height: '26px',
+                                  padding: 0,
+                                  border: 'none',
+                                  outline: 'none',
+                                  boxShadow: 'none',
+                                  fontSize: '12.5px',
+                                  backgroundColor: 'transparent'
+                                }}
+                              />
+                              <span
+                                className="text-muted flex-shrink-0"
+                                style={{ fontSize: '11.5px', fontWeight: 600 }}
+                              >
+                                {threadReqSuffix}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
+                              {effectiveReqPerPcStr ? `${effectiveReqPerPcStr} ${threadReqSuffix}` : `0 ${threadReqSuffix}`}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })()}
+
                     {/* 7. Accessory Colour */}
                     <td style={{ minWidth: '132px', padding: '4px 5px' }}>
                       {isEditing ? (() => {
@@ -2517,6 +2699,7 @@ export default function OrderDetailView({
                                 setOpenAccColorDropdown(null);
                                 return;
                               }
+                              accColorTriggerRef.current = e.currentTarget;
                               const rect = e.currentTarget.getBoundingClientRect();
                               const popH = 260;
                               const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
@@ -2576,14 +2759,14 @@ export default function OrderDetailView({
 
                     {/* 8. Size (Hidden for Thread) */}
                     {!isThreadCategory && (
-                      <td style={{ minWidth: '92px', padding: '4px 5px' }}>
+                      <td style={{ minWidth: '115px', padding: '4px 5px' }}>
                         {isEditing ? (
                           getItemAvailableSizes(item).length > 0 ? (
                             <select
                               className="form-select form-select-sm"
                               value={row.size ?? ''}
                               onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'size', e.target.value)}
-                              style={selectStyle}
+                              style={{ ...selectStyle, minWidth: '105px' }}
                             >
                               <option value="">Select Size</option>
                               {getItemAvailableSizes(item).map((s, sIdx) => <option key={sIdx} value={s}>{s}</option>)}
@@ -2606,6 +2789,89 @@ export default function OrderDetailView({
                         )}
                       </td>
                     )}
+
+                    {/* 8b. Dori Columns: Fabric Quality & Width Size (from Accessories Master) */}
+                    {isDoriCategory && (() => {
+                      const matchedDoriEntry = row.fabricQuality
+                        ? doriEntries.find(fe => String(fe?.fabricQuality || '').trim().toLowerCase() === String(row.fabricQuality || '').trim().toLowerCase())
+                        : null;
+                      const doriWidthOptions = Array.from(new Set(
+                        (matchedDoriEntry
+                          ? (matchedDoriEntry.widthSizes || [])
+                          : doriEntries.flatMap(fe => fe?.widthSizes || [])
+                        ).map(w => String(w || '').trim()).filter(Boolean)
+                      ));
+                      return (
+                        <>
+                          <td style={{ minWidth: '125px', padding: '4px 5px' }}>
+                            {isEditing ? (
+                              doriFabricOptions.length > 0 ? (
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={row.fabricQuality ?? ''}
+                                  onChange={(e) => {
+                                    const nextFab = e.target.value;
+                                    handleUpdateCardRowField(item.id, currentArticle, rIdx, 'fabricQuality', nextFab);
+                                    handleUpdateCardRowField(item.id, currentArticle, rIdx, 'widthSize', '');
+                                  }}
+                                  style={selectStyle}
+                                >
+                                  <option value="">Select Fabric...</option>
+                                  {doriFabricOptions.map((fq, fIdx) => (
+                                    <option key={fIdx} value={fq}>{fq}</option>
+                                  ))}
+                                  {row.fabricQuality && !doriFabricOptions.includes(row.fabricQuality) && (
+                                    <option value={row.fabricQuality}>{row.fabricQuality}</option>
+                                  )}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Fabric Quality"
+                                  value={row.fabricQuality ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'fabricQuality', e.target.value)}
+                                  style={inputStyle}
+                                />
+                              )
+                            ) : (
+                              <span className="text-dark" style={{ fontSize: '12px' }}>{row.fabricQuality || '—'}</span>
+                            )}
+                          </td>
+                          <td style={{ minWidth: '100px', padding: '4px 5px' }}>
+                            {isEditing ? (
+                              doriWidthOptions.length > 0 ? (
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={row.widthSize ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'widthSize', e.target.value)}
+                                  style={selectStyle}
+                                >
+                                  <option value="">Select Width...</option>
+                                  {doriWidthOptions.map((wz, wIdx) => (
+                                    <option key={wIdx} value={wz}>{wz}</option>
+                                  ))}
+                                  {row.widthSize && !doriWidthOptions.includes(row.widthSize) && (
+                                    <option value={row.widthSize}>{row.widthSize}</option>
+                                  )}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="Width"
+                                  value={row.widthSize ?? ''}
+                                  onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'widthSize', e.target.value)}
+                                  style={inputStyle}
+                                />
+                              )
+                            ) : (
+                              <span className="text-dark" style={{ fontSize: '12px' }}>{row.widthSize || '—'}</span>
+                            )}
+                          </td>
+                        </>
+                      );
+                    })()}
 
                     {/* 9. Source */}
                     <td style={{ minWidth: '142px', padding: '4px 5px' }}>
@@ -2656,6 +2922,7 @@ export default function OrderDetailView({
                                     setOpenAccColorDropdown(null);
                                     return;
                                   }
+                                  accColorTriggerRef.current = e.currentTarget;
                                   const rect = e.currentTarget.getBoundingClientRect();
                                   const popH = 260;
                                   const showAbove = window.innerHeight - rect.bottom < popH && rect.top > popH;
@@ -2714,63 +2981,33 @@ export default function OrderDetailView({
                       )}
                     </td>
 
-                    {/* 10. Shrinkage % (Retained for applicable accessories; hidden when Dyed) */}
-                    {hasShrinkage && (() => {
-                      const maxShrink = articleMaxShrink;
-                      return (
-                        <td style={{ minWidth: '72px', padding: '4px 5px', verticalAlign: 'middle' }}>
-                          {isArticleDyed ? (
-                            <span className="d-block text-center text-muted" style={{ fontSize: '12px' }}>—</span>
-                          ) : isEditing ? (
-                            <div>
-                              <input
-                                type="number"
-                                min="0"
-                                max={maxShrink !== null ? maxShrink : 50}
-                                step="0.5"
-                                className="form-control form-control-sm text-center"
-                                value={effectiveShrinkStr}
-                                placeholder="0"
-                                onKeyDown={(e) => {
-                                  if (['-', '+', 'e', 'E'].includes(e.key)) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                                onChange={(e) => {
-                                  let val = e.target.value;
-                                  if (val !== '') {
-                                    const num = parseFloat(val);
-                                    if (!isNaN(num)) {
-                                      if (num < 0) val = '0';
-                                      else if (maxShrink !== null && num > maxShrink) val = String(maxShrink);
-                                    }
-                                  }
-                                  handleUpdateCardRowField(item.id, currentArticle, rIdx, 'shrinkagePct', val);
-                                }}
-                                style={inputStyle}
-                                title={maxShrink !== null ? `Shrinkage % (Max: ${maxShrink}%)` : 'Shrinkage %'}
-                              />
-                              {maxShrink !== null && (
-                                <div className="text-muted text-center mt-1" style={{ fontSize: '10px', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
-                                  Max: {maxShrink}%
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="d-block text-center text-dark" style={{ fontSize: '12px' }}>
-                              {shrinkVal > 0 ? `${shrinkVal}%` : '0%'}
-                            </span>
-                          )}
+                    {/* Total Req / Total Dyed & Total Greige (Last Columns) */}
+                    {hasShrinkageBase ? (
+                      <>
+                        <td style={{ textAlign: 'center', minWidth: '95px', padding: '6px 6px' }}>
+                          <span className="badge fw-bold shadow-xs" style={{ backgroundColor: '#ffffff', color: '#0f172a', border: '1.5px solid #2563eb', fontSize: '12px', padding: '5px 10px', borderRadius: '5px' }}>
+                            {liveDyedTotal} {unitLabel}
+                          </span>
                         </td>
-                      );
-                    })()}
-
-                    {/* Total Req Qty (Last Column) */}
-                    <td style={{ textAlign: 'center', minWidth: '105px', padding: '6px 8px' }}>
-                      <span className="badge fw-bold shadow-xs" style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1px solid #c7d2fe', fontSize: '12.5px', padding: '6px 12px', borderRadius: '6px' }}>
-                        {liveTotal} {unitLabel}
-                      </span>
-                    </td>
+                        {hasShrinkage && (
+                          <td style={{ textAlign: 'center', minWidth: '95px', padding: '6px 6px' }}>
+                            {isArticleDyed ? (
+                              <span className="text-muted font-monospace" style={{ fontSize: '12px' }}>—</span>
+                            ) : (
+                              <span className="badge fw-bold shadow-xs" style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1.5px solid #2563eb', fontSize: '12px', padding: '5px 10px', borderRadius: '5px' }}>
+                                {liveTotal} {unitLabel}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                      </>
+                    ) : (
+                      <td style={{ textAlign: 'center', minWidth: '105px', padding: '6px 8px' }}>
+                        <span className="badge fw-bold shadow-xs" style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1px solid #c7d2fe', fontSize: '12.5px', padding: '6px 12px', borderRadius: '6px' }}>
+                          {liveTotal} {unitLabel}
+                        </span>
+                      </td>
+                    )}
                   </tr>
                 );
               });
