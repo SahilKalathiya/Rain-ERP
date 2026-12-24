@@ -1891,6 +1891,8 @@ export default function OrderDetailView({
     const unitLabel = matchedMasterAccForUnit?.unit || item.unit || (['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? 'MTR' : 'PCS');
     const isButtonCategory = matchesCategory('Buttons', item.category) || matchesCategory('Button', item.category);
     const isTasselCategory = matchesCategory('Tassels', item.category) || matchesCategory('Tassel', item.category);
+    const isThreadCategory = matchesCategory('Thread', item.category) || matchesCategory('Threads', item.category);
+    const showThreadMasterCols = isTasselCategory || isThreadCategory;
     const masterMaxShrink = getAccessoryMasterMaxShrinkage(item);
     const hasShrinkageBase = masterMaxShrink !== null;
     const getAccArticleSourcing = (artName) => {
@@ -1907,10 +1909,10 @@ export default function OrderDetailView({
     });
     const hasShrinkage = hasShrinkageBase && !allArticlesDyed;
 
-    const masterThreads = isTasselCategory ? (masterAccessories || []).filter(m => matchesCategory('Thread', m.category)) : [];
-    const storedThreadColors = isTasselCategory ? (getStoredThreadBrandColors() || []).filter(t => t && t.active !== false) : [];
-    const storedThreadSizes = isTasselCategory ? (getStoredThreadSizes() || []).filter(t => t && t.active !== false) : [];
-    const threadMasterBrands = isTasselCategory
+    const masterThreads = showThreadMasterCols ? (masterAccessories || []).filter(m => matchesCategory('Thread', m.category)) : [];
+    const storedThreadColors = showThreadMasterCols ? (getStoredThreadBrandColors() || []).filter(t => t && t.active !== false) : [];
+    const storedThreadSizes = showThreadMasterCols ? (getStoredThreadSizes() || []).filter(t => t && t.active !== false) : [];
+    const threadMasterBrands = showThreadMasterCols
       ? getStoredData('raindrop_thread_brands_v1', [
         {
           id: 'TB-001',
@@ -1923,7 +1925,7 @@ export default function OrderDetailView({
         }
       ])
       : [];
-    const threadMasterQualities = isTasselCategory
+    const threadMasterQualities = showThreadMasterCols
       ? getStoredData('raindrop_thread_qualities_v1', [
         { id: 'TQ-001', name: '2 Ply Poly' },
         { id: 'TQ-002', name: '3 Ply Poly' },
@@ -1933,7 +1935,7 @@ export default function OrderDetailView({
         { id: 'TQ-006', name: 'Embroidery Poly' }
       ])
       : [];
-    const threadMasterBoxSizes = isTasselCategory
+    const threadMasterBoxSizes = showThreadMasterCols
       ? getStoredData('raindrop_thread_box_sizes_v1', [
         { id: 'TBS-001', sizeName: '1' },
         { id: 'TBS-002', sizeName: '2' },
@@ -1942,7 +1944,7 @@ export default function OrderDetailView({
       ])
       : [];
 
-    const threadBrandOptions = isTasselCategory
+    const threadBrandOptions = showThreadMasterCols
       ? Array.from(new Set([
         ...threadMasterBrands.map(b => b.brandName || b.name),
         ...storedThreadColors.map(t => t.brandName),
@@ -1952,7 +1954,7 @@ export default function OrderDetailView({
       : [];
 
     const getThreadQualityOptions = (brandName) => {
-      if (!isTasselCategory) return [];
+      if (!showThreadMasterCols) return [];
       const bClean = String(brandName || '').trim().toLowerCase();
       const matchedBrand = bClean
         ? threadMasterBrands.find(b => String(b.brandName || b.name || '').trim().toLowerCase() === bClean)
@@ -2008,13 +2010,18 @@ export default function OrderDetailView({
               <th style={{ padding: '6px 5px' }}>Article</th>
               <th style={{ padding: '6px 5px' }}>Art. Colour</th>
               <th style={{ padding: '6px 5px', textAlign: 'center' }}>Pcs</th>
-              <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
-                Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel})</span>
-              </th>
+              {!isThreadCategory && (
+                <th style={{ padding: '6px 5px', textAlign: 'center', lineHeight: 1.15 }}>
+                  Req/Pc<br /><span style={{ fontSize: '9px', fontWeight: 600 }}>({unitLabel})</span>
+                </th>
+              )}
+              {isThreadCategory && (
+                <th style={{ padding: '6px 5px', textAlign: 'center' }}>No. of Line</th>
+              )}
               {isButtonCategory && (
                 <th style={{ padding: '6px 5px', textAlign: 'center' }}>Extra/Pack</th>
               )}
-              {isTasselCategory && (
+              {showThreadMasterCols && (
                 <>
                   <th style={{ padding: '6px 5px' }}>Brand Name</th>
                   <th style={{ padding: '6px 5px' }}>Quality</th>
@@ -2023,7 +2030,9 @@ export default function OrderDetailView({
               )}
               <th style={{ padding: '6px 5px' }}>Placement</th>
               <th style={{ padding: '6px 5px' }}>Acc. Colour</th>
-              <th style={{ padding: '6px 5px' }}>Size</th>
+              {!isThreadCategory && (
+                <th style={{ padding: '6px 5px' }}>Size</th>
+              )}
               <th style={{ padding: '6px 5px' }}>Source</th>
               {hasShrinkage && (
                 <th style={{ padding: '6px 5px', textAlign: 'center' }}>Shrink %</th>
@@ -2040,13 +2049,7 @@ export default function OrderDetailView({
                 (order?.articles || []).find(a => (a.name || '').toLowerCase() === (currentArticle || '').toLowerCase());
               const totalArtQty = (artObj?.totalPieces !== undefined && artObj?.totalPieces !== null) ? Number(artObj.totalPieces) : (Number(order?.totalGarments) || 0);
               const totalAllQty = colorOptions.reduce((sum, co) => sum + (parseFloat(co.qty) || 0), 0) || totalArtQty;
-              const artFabRowForShrink = (consumptionRows || []).find(r =>
-                (r.articleName || '').toLowerCase().trim() === (currentArticle || '').toLowerCase().trim() && r.fabricQuality
-              );
-              const artFabObjForShrink = (artObj?.fabrics || []).find(f => (f.role || f.pieceLabel || '').toLowerCase() === 'main') || artObj?.fabrics?.[0];
-              const artFabNameForShrink = artFabRowForShrink?.fabricQuality || artFabObjForShrink?.fabricQuality || artFabObjForShrink?.fabricName || artFabObjForShrink?.quality || '';
-              const fabricShrinkForArt = artFabNameForShrink ? getFabricMasterShrinkage(artFabNameForShrink) : null;
-              const articleMaxShrink = fabricShrinkForArt !== null ? fabricShrinkForArt : getAccessoryMasterMaxShrinkage(item);
+              const articleMaxShrink = getAccessoryMasterMaxShrinkage(item);
 
               const rawBlocksForPl = Array.isArray(matchedMasterAccForUnit?.articlePlacements)
                 ? matchedMasterAccForUnit.articlePlacements
@@ -2093,7 +2096,12 @@ export default function OrderDetailView({
                   : (articleMaxShrink !== null ? String(articleMaxShrink) : '');
                 const shrinkVal = (hasShrinkage && !isArticleDyed) ? (parseFloat(effectiveShrinkStr) || 0) : 0;
                 const artPcs = parseFloat(row.totalQty) || (isAllColours ? totalAllQty : 0);
-                const reqQty = artPcs * reqVal;
+                const threadLineCount = isThreadCategory
+                  ? (row.noOfLines !== undefined && row.noOfLines !== null && String(row.noOfLines).trim() !== ''
+                    ? (parseFloat(row.noOfLines) || 0)
+                    : 1)
+                  : 1;
+                const reqQty = artPcs * reqVal * threadLineCount;
                 const packQty = artPcs * packVal;
                 const baseCalc = reqQty + packQty;
                 const shrinkQty = (baseCalc * shrinkVal) / 100;
@@ -2191,6 +2199,68 @@ export default function OrderDetailView({
                           )}
                         </div>
                       )}
+                      {isTasselCategory && (
+                        <div className="mt-1">
+                          {isEditing ? (
+                            <div
+                              className="d-inline-flex border"
+                              style={{
+                                borderColor: '#cbd5e1',
+                                borderRadius: '3px',
+                                overflow: 'hidden',
+                                backgroundColor: '#f8fafc',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                style={{
+                                  fontSize: '9.5px',
+                                  fontWeight: row.source === 'Ready Made' ? 700 : 500,
+                                  padding: '1px 5px',
+                                  border: 'none',
+                                  backgroundColor: row.source === 'Ready Made' ? '#2563eb' : '#ffffff',
+                                  color: row.source === 'Ready Made' ? '#ffffff' : '#64748b',
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'source', 'Ready Made')}
+                              >
+                                Ready Made
+                              </button>
+                              <button
+                                type="button"
+                                style={{
+                                  fontSize: '9.5px',
+                                  fontWeight: isJobWork ? 700 : 500,
+                                  padding: '1px 5px',
+                                  border: 'none',
+                                  borderLeft: '1px solid #cbd5e1',
+                                  backgroundColor: isJobWork ? '#2563eb' : '#ffffff',
+                                  color: isJobWork ? '#ffffff' : '#64748b',
+                                  cursor: 'pointer'
+                                }}
+                                onClick={() => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'source', 'Job Work')}
+                              >
+                                Job Work
+                              </button>
+                            </div>
+                          ) : row.source ? (
+                            <span
+                              className="badge"
+                              style={{
+                                fontSize: '9.5px',
+                                padding: '2px 6px',
+                                backgroundColor: '#eff6ff',
+                                color: '#2563eb',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: '4px'
+                              }}
+                            >
+                              {row.source}
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
                     </td>
 
                     {/* 2. Article Colour */}
@@ -2221,25 +2291,52 @@ export default function OrderDetailView({
                       </span>
                     </td>
 
-                    {/* 4. Req / Pc */}
-                    <td style={{ minWidth: '58px', padding: '4px 5px' }}>
-                      {isEditing ? (
-                        <input
-                          type="number"
-                          min="0"
-                          step={['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? '0.1' : '1'}
-                          className="form-control form-control-sm text-center fw-bold"
-                          value={effectiveReqPerPcStr}
-                          placeholder="0"
-                          onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
-                          style={{ ...inputStyle, maxWidth: '60px', margin: '0 auto', borderColor: '#818cf8', backgroundColor: '#ffffff' }}
-                        />
-                      ) : (
-                        <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
-                          {effectiveReqPerPcStr || '0'}
-                        </span>
-                      )}
-                    </td>
+                    {/* 4. Req / Pc (Hidden for Thread) */}
+                    {!isThreadCategory && (
+                      <td style={{ minWidth: '58px', padding: '4px 5px' }}>
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min="0"
+                            step={['Lace', 'Thread', 'Dori', 'Elastic'].some(k => matchesCategory(k, item.category)) ? '0.1' : '1'}
+                            className="form-control form-control-sm text-center fw-bold"
+                            value={effectiveReqPerPcStr}
+                            placeholder="0"
+                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
+                            style={{ ...inputStyle, maxWidth: '60px', margin: '0 auto', borderColor: '#818cf8', backgroundColor: '#ffffff' }}
+                          />
+                        ) : (
+                          <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
+                            {effectiveReqPerPcStr || '0'}
+                          </span>
+                        )}
+                      </td>
+                    )}
+
+                    {/* 4a-thread. No. of Line (Thread only) */}
+                    {isThreadCategory && (
+                      <td style={{ minWidth: '72px', padding: '4px 5px' }}>
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            className="form-control form-control-sm text-center fw-bold"
+                            value={row.noOfLines ?? ''}
+                            placeholder="1"
+                            onKeyDown={(e) => {
+                              if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault();
+                            }}
+                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'noOfLines', e.target.value)}
+                            style={{ ...inputStyle, maxWidth: '60px', margin: '0 auto', borderColor: '#818cf8', backgroundColor: '#ffffff' }}
+                          />
+                        ) : (
+                          <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
+                            {row.noOfLines || '1'}
+                          </span>
+                        )}
+                      </td>
+                    )}
 
                     {/* 4b. Extra Piece Per Pack (Buttons) */}
                     {isButtonCategory && (
@@ -2267,8 +2364,8 @@ export default function OrderDetailView({
                       </td>
                     )}
 
-                    {/* 4c. Tassels Columns: Brand Name, Quality, Thread Number (from Thread Master) */}
-                    {isTasselCategory && (
+                    {/* 4c. Tassels & Thread Columns: Brand Name, Quality, Thread Number (from Thread Master) */}
+                    {showThreadMasterCols && (
                       <>
                         <td style={{ minWidth: '120px', padding: '4px 5px' }}>
                           {isEditing ? (
@@ -2477,36 +2574,38 @@ export default function OrderDetailView({
                       )}
                     </td>
 
-                    {/* 8. Size */}
-                    <td style={{ minWidth: '92px', padding: '4px 5px' }}>
-                      {isEditing ? (
-                        getItemAvailableSizes(item).length > 0 ? (
-                          <select
-                            className="form-select form-select-sm"
-                            value={row.size ?? ''}
-                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'size', e.target.value)}
-                            style={selectStyle}
-                          >
-                            <option value="">Select Size</option>
-                            {getItemAvailableSizes(item).map((s, sIdx) => <option key={sIdx} value={s}>{s}</option>)}
-                            {row.size && !getItemAvailableSizes(item).includes(row.size) && (
-                              <option value={row.size}>{row.size}</option>
-                            )}
-                          </select>
+                    {/* 8. Size (Hidden for Thread) */}
+                    {!isThreadCategory && (
+                      <td style={{ minWidth: '92px', padding: '4px 5px' }}>
+                        {isEditing ? (
+                          getItemAvailableSizes(item).length > 0 ? (
+                            <select
+                              className="form-select form-select-sm"
+                              value={row.size ?? ''}
+                              onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'size', e.target.value)}
+                              style={selectStyle}
+                            >
+                              <option value="">Select Size</option>
+                              {getItemAvailableSizes(item).map((s, sIdx) => <option key={sIdx} value={s}>{s}</option>)}
+                              {row.size && !getItemAvailableSizes(item).includes(row.size) && (
+                                <option value={row.size}>{row.size}</option>
+                              )}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="e.g. 18L"
+                              value={row.size ?? ''}
+                              onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'size', e.target.value)}
+                              style={inputStyle}
+                            />
+                          )
                         ) : (
-                          <input
-                            type="text"
-                            className="form-control form-control-sm"
-                            placeholder="e.g. 18L"
-                            value={row.size ?? ''}
-                            onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'size', e.target.value)}
-                            style={inputStyle}
-                          />
-                        )
-                      ) : (
-                        <span className="text-dark" style={{ fontSize: '13px' }}>{row.size || '—'}</span>
-                      )}
-                    </td>
+                          <span className="text-dark" style={{ fontSize: '13px' }}>{row.size || '—'}</span>
+                        )}
+                      </td>
+                    )}
 
                     {/* 9. Source */}
                     <td style={{ minWidth: '142px', padding: '4px 5px' }}>
