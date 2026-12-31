@@ -2621,48 +2621,19 @@ export default function OrderDetailView({
                       )}
                     </td>
 
-                    {/* 6b. Thread Required (Metres) — Thread only (hidden for Stitching) */}
+                    {/* 6b. Thread Required (Metres) — Thread only (read-only from Master, hidden for Stitching) */}
                     {isThreadCategory && !isStitchingThread && (() => {
                       const threadReqSuffix = 'm';
                       return (
-                        <td style={{ minWidth: '100px', padding: '4px 5px' }}>
-                          {isEditing ? (
-                            <div
-                              className="d-inline-flex align-items-center bg-white rounded-2"
-                              style={{ border: '1px solid #cbd5e1', height: '32px', padding: '0 8px 0 4px', gap: '3px', margin: '0 auto' }}
-                            >
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.1"
-                                className="text-center fw-bold text-dark no-spinner"
-                                value={effectiveReqPerPcStr}
-                                placeholder="0"
-                                onChange={(e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, 'reqPerPc', e.target.value)}
-                                style={{
-                                  width: '44px',
-                                  minWidth: '44px',
-                                  height: '26px',
-                                  padding: 0,
-                                  border: 'none',
-                                  outline: 'none',
-                                  boxShadow: 'none',
-                                  fontSize: '12.5px',
-                                  backgroundColor: 'transparent'
-                                }}
-                              />
-                              <span
-                                className="text-muted flex-shrink-0"
-                                style={{ fontSize: '11.5px', fontWeight: 600 }}
-                              >
-                                {threadReqSuffix}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="d-block text-center text-dark fw-bold" style={{ fontSize: '13px' }}>
-                              {effectiveReqPerPcStr ? `${effectiveReqPerPcStr} ${threadReqSuffix}` : `0 ${threadReqSuffix}`}
-                            </span>
-                          )}
+                        <td style={{ minWidth: '100px', padding: '4px 5px', textAlign: 'center' }}>
+                          <div
+                            className="d-inline-flex align-items-center justify-content-center bg-light rounded-2 font-monospace fw-bold text-dark"
+                            style={{ border: '1px solid #e2e8f0', height: '32px', padding: '0 10px', gap: '4px', margin: '0 auto', fontSize: '12.5px', cursor: 'default' }}
+                            title="Sourced from Accessories Master (Placement)"
+                          >
+                            <span>{effectiveReqPerPcStr || '0'}</span>
+                            <span className="text-muted" style={{ fontSize: '11.5px', fontWeight: 600 }}>{threadReqSuffix}</span>
+                          </div>
                         </td>
                       );
                     })()}

@@ -26097,46 +26097,18 @@
                 style: inputStyle
               }
             ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-dark", style: { fontSize: "13px" } }, currentPl || "\u2014")),
-            isThreadCategory && !isStitchingThread && (() => {
+            isThreadCategory && !isStitchingThread && /* @__PURE__ */ (() => {
               const threadReqSuffix = "m";
-              return /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "100px", padding: "4px 5px" } }, isEditing ? /* @__PURE__ */ import_react9.default.createElement(
+              return /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "100px", padding: "4px 5px", textAlign: "center" } }, /* @__PURE__ */ import_react9.default.createElement(
                 "div",
                 {
-                  className: "d-inline-flex align-items-center bg-white rounded-2",
-                  style: { border: "1px solid #cbd5e1", height: "32px", padding: "0 8px 0 4px", gap: "3px", margin: "0 auto" }
+                  className: "d-inline-flex align-items-center justify-content-center bg-light rounded-2 font-monospace fw-bold text-dark",
+                  style: { border: "1px solid #e2e8f0", height: "32px", padding: "0 10px", gap: "4px", margin: "0 auto", fontSize: "12.5px", cursor: "default" },
+                  title: "Sourced from Accessories Master (Placement)"
                 },
-                /* @__PURE__ */ import_react9.default.createElement(
-                  "input",
-                  {
-                    type: "number",
-                    min: "0",
-                    step: "0.1",
-                    className: "text-center fw-bold text-dark no-spinner",
-                    value: effectiveReqPerPcStr,
-                    placeholder: "0",
-                    onChange: (e) => handleUpdateCardRowField(item.id, currentArticle, rIdx, "reqPerPc", e.target.value),
-                    style: {
-                      width: "44px",
-                      minWidth: "44px",
-                      height: "26px",
-                      padding: 0,
-                      border: "none",
-                      outline: "none",
-                      boxShadow: "none",
-                      fontSize: "12.5px",
-                      backgroundColor: "transparent"
-                    }
-                  }
-                ),
-                /* @__PURE__ */ import_react9.default.createElement(
-                  "span",
-                  {
-                    className: "text-muted flex-shrink-0",
-                    style: { fontSize: "11.5px", fontWeight: 600 }
-                  },
-                  threadReqSuffix
-                )
-              ) : /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-block text-center text-dark fw-bold", style: { fontSize: "13px" } }, effectiveReqPerPcStr ? `${effectiveReqPerPcStr} ${threadReqSuffix}` : `0 ${threadReqSuffix}`));
+                /* @__PURE__ */ import_react9.default.createElement("span", null, effectiveReqPerPcStr || "0"),
+                /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-muted", style: { fontSize: "11.5px", fontWeight: 600 } }, threadReqSuffix)
+              ));
             })(),
             /* @__PURE__ */ import_react9.default.createElement("td", { style: { minWidth: "132px", padding: "4px 5px" } }, isEditing ? (() => {
               const isButtonAcc = (item.category || "").toLowerCase().includes("button");
