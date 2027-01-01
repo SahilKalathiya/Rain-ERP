@@ -28163,7 +28163,11 @@
           });
         });
       });
-      const allArts = Array.from(allArtsMap.values()).filter((a) => a.total > 0);
+      const allArts = Array.from(allArtsMap.values()).filter((a) => a.total > 0).sort((a, b) => {
+        const aMain = mainArticlesList.some((ma) => ma.toLowerCase() === (a.name || "").toLowerCase()) ? 0 : 1;
+        const bMain = mainArticlesList.some((ma) => ma.toLowerCase() === (b.name || "").toLowerCase()) ? 0 : 1;
+        return aMain - bMain;
+      });
       if (allArts.length === 0) return null;
       return /* @__PURE__ */ import_react9.default.createElement(
         "div",
@@ -28173,18 +28177,37 @@
         },
         allArts.map((artObj, aIdx) => {
           const sizeText = Object.entries(artObj.sizes).map(([sz, q]) => `${sz}: ${q}`).join(" \u2022 ");
-          return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, { key: artObj.name }, aIdx > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-muted" }, "|"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-inline-flex align-items-center gap-1 flex-wrap" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "fw-semibold text-dark" }, artObj.name, ":"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "font-monospace fw-semibold text-dark" }, artObj.total.toLocaleString(), " pcs"), artObj.colors.length > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-inline-flex align-items-center gap-1", style: { fontSize: "11.5px" } }, "(", artObj.colors.map((c, ci) => /* @__PURE__ */ import_react9.default.createElement("span", { key: c.col, className: "d-inline-flex align-items-center gap-1" }, /* @__PURE__ */ import_react9.default.createElement(
+          const isMainArt = mainArticlesList.some((ma) => ma.toLowerCase() === (artObj.name || "").toLowerCase());
+          return /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, { key: artObj.name }, aIdx > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "text-muted" }, "|"), /* @__PURE__ */ import_react9.default.createElement(
             "span",
             {
-              className: "rounded-circle d-inline-block",
-              style: {
-                width: "8px",
-                height: "8px",
-                backgroundColor: resolveFabricColorHex(c.col) || "#64748b",
-                border: "1px solid #cbd5e1"
+              className: `d-inline-flex align-items-center gap-1 flex-wrap ${isMainArt ? "rounded px-2 py-0.5" : ""}`,
+              style: isMainArt ? { backgroundColor: "#eef2ff", border: "1px solid #c7d2fe" } : void 0
+            },
+            isMainArt && /* @__PURE__ */ import_react9.default.createElement(
+              "span",
+              {
+                className: "badge fw-bold text-white",
+                style: { backgroundColor: "#2e37a4", fontSize: "10px", padding: "2px 5px" }
+              },
+              "Main"
+            ),
+            /* @__PURE__ */ import_react9.default.createElement("span", { className: `fw-semibold ${isMainArt ? "" : "text-dark"}`, style: isMainArt ? { color: "#1e1b4b" } : void 0 }, artObj.name, ":"),
+            /* @__PURE__ */ import_react9.default.createElement("span", { className: `font-monospace fw-semibold ${isMainArt ? "" : "text-dark"}`, style: isMainArt ? { color: "#2e37a4" } : void 0 }, artObj.total.toLocaleString(), " pcs"),
+            artObj.colors.length > 0 && /* @__PURE__ */ import_react9.default.createElement("span", { className: "d-inline-flex align-items-center gap-1", style: { fontSize: "11.5px" } }, "(", artObj.colors.map((c, ci) => /* @__PURE__ */ import_react9.default.createElement("span", { key: c.col, className: "d-inline-flex align-items-center gap-1" }, /* @__PURE__ */ import_react9.default.createElement(
+              "span",
+              {
+                className: "rounded-circle d-inline-block",
+                style: {
+                  width: "8px",
+                  height: "8px",
+                  backgroundColor: resolveFabricColorHex(c.col) || "#64748b",
+                  border: "1px solid #cbd5e1"
+                }
               }
-            }
-          ), /* @__PURE__ */ import_react9.default.createElement("span", null, c.col, ": ", c.pcs), ci < artObj.colors.length - 1 ? "," : "")), ")"), sizeText && /* @__PURE__ */ import_react9.default.createElement("span", { className: "font-monospace", style: { fontSize: "11px" } }, "[", sizeText, "]")));
+            ), /* @__PURE__ */ import_react9.default.createElement("span", null, c.col, ": ", c.pcs), ci < artObj.colors.length - 1 ? "," : "")), ")"),
+            sizeText && /* @__PURE__ */ import_react9.default.createElement("span", { className: "font-monospace", style: { fontSize: "11px" } }, "[", sizeText, "]")
+          ));
         })
       );
     })())), /* @__PURE__ */ import_react9.default.createElement("div", { className: "d-flex align-items-center gap-2" }, isOrderSummaryMode && /* @__PURE__ */ import_react9.default.createElement(
@@ -28201,7 +28224,7 @@
       "button",
       {
         type: "button",
-        className: "btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs",
+        className: "btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs text-nowrap flex-shrink-0",
         onClick: () => onEditSection("all"),
         title: "Edit order details, styles, and customer quantities"
       },
@@ -33421,7 +33444,7 @@
           const cleanCol = (col || "").trim();
           if (!cleanCol) return;
           const cfg = getCfg(buyer.id, cleanCol);
-          if (!cfg.articles || cfg.articles.length === 0) return;
+          if (!cfg.isSaved || !cfg.articles || cfg.articles.length === 0) return;
           const matrix = computeConfigMatrix(cfg);
           if (!colourGroups[cleanCol]) {
             colourGroups[cleanCol] = {
@@ -33789,149 +33812,140 @@
           style: { borderColor: "#e2e8f0" }
         },
         /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex align-items-center gap-2 pe-2.5 border-end", style: { borderColor: "#e2e8f0" } }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "badge text-white fs-11 fw-bold px-2 py-1", style: { backgroundColor: "#2e37a4" } }, "B", bIdx + 1), renderCustomerDropdown(b.id, b.name, `Buyer ${bIdx + 1}`, "165px", `top_${b.id}`)),
-        /* @__PURE__ */ import_react13.default.createElement(
-          "div",
+        /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex flex-wrap align-items-center gap-2 flex-grow-1" }, /* @__PURE__ */ import_react13.default.createElement("span", { className: "fs-11 fw-bold d-inline-flex align-items-center gap-1", style: { color: "#2e37a4" } }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "ti ti-palette fs-13" }), "Colours (", displayLabel, "):"), /* @__PURE__ */ import_react13.default.createElement(
+          "input",
           {
-            className: "d-flex flex-wrap align-items-center gap-2 px-2.5 py-1.5 rounded-3 border flex-grow-1",
-            style: { backgroundColor: "#eef2ff", borderColor: "#c7d2fe" }
-          },
-          /* @__PURE__ */ import_react13.default.createElement("span", { className: "fs-11 fw-bold d-inline-flex align-items-center gap-1", style: { color: "#2e37a4" } }, /* @__PURE__ */ import_react13.default.createElement("i", { className: "ti ti-palette fs-13" }), "Colours (", displayLabel, "):"),
-          /* @__PURE__ */ import_react13.default.createElement(
-            "input",
+            type: "number",
+            min: "1",
+            max: "10",
+            placeholder: "0",
+            className: "form-control form-control-sm text-center fw-bold bg-white fs-12",
+            style: { width: "54px", height: "30px", borderColor: "#a5b4fc", color: "#2e37a4" },
+            value: colourCountInputs[b.id] !== void 0 ? colourCountInputs[b.id] : b.colours.length > 0 ? b.colours.length : "",
+            onChange: (e) => handleBuyerColourCountChange(b.id, e.target.value),
+            onBlur: () => handleBuyerColourCountBlur(b.id, b.colours.length)
+          }
+        ), b.colours.map((col, sIdx) => {
+          const slotKey = `${b.id}:${sIdx}`;
+          const isOpen = openColourSlotDropdown === slotKey;
+          return /* @__PURE__ */ import_react13.default.createElement("div", { key: slotKey, className: "position-relative" }, /* @__PURE__ */ import_react13.default.createElement(
+            "button",
             {
-              type: "number",
-              min: "1",
-              max: "10",
-              placeholder: "0",
-              className: "form-control form-control-sm text-center fw-bold bg-white fs-12",
-              style: { width: "54px", height: "30px", borderColor: "#a5b4fc", color: "#2e37a4" },
-              value: colourCountInputs[b.id] !== void 0 ? colourCountInputs[b.id] : b.colours.length > 0 ? b.colours.length : "",
-              onChange: (e) => handleBuyerColourCountChange(b.id, e.target.value),
-              onBlur: () => handleBuyerColourCountBlur(b.id, b.colours.length)
-            }
-          ),
-          b.colours.map((col, sIdx) => {
-            const slotKey = `${b.id}:${sIdx}`;
-            const isOpen = openColourSlotDropdown === slotKey;
-            return /* @__PURE__ */ import_react13.default.createElement("div", { key: slotKey, className: "position-relative" }, /* @__PURE__ */ import_react13.default.createElement(
+              type: "button",
+              onClick: (e) => {
+                e.stopPropagation();
+                setColourSlotSearch("");
+                setOpenColourSlotDropdown(isOpen ? null : slotKey);
+              },
+              className: "btn btn-sm d-inline-flex align-items-center gap-1.5 fs-12 fw-bold",
+              style: col ? {
+                height: "30px",
+                backgroundColor: "#ffffff",
+                borderColor: "#2e37a4",
+                borderWidth: "1.5px",
+                color: "#2e37a4",
+                borderRadius: "8px",
+                boxShadow: "0 1px 2px rgba(46, 55, 164, 0.12)"
+              } : {
+                height: "30px",
+                backgroundColor: "#ffffff",
+                borderColor: "#c7d2fe",
+                borderRadius: "8px"
+              }
+            },
+            col && /* @__PURE__ */ import_react13.default.createElement(
+              "span",
+              {
+                className: "rounded-circle d-inline-block",
+                style: {
+                  width: "10px",
+                  height: "10px",
+                  backgroundColor: getColourDot(col, masterColors),
+                  border: "1px solid #cbd5e1"
+                }
+              }
+            ),
+            /* @__PURE__ */ import_react13.default.createElement("span", { className: col ? "" : "text-muted" }, col || "Select Colour"),
+            /* @__PURE__ */ import_react13.default.createElement("i", { className: "ti ti-chevron-down fs-11", style: { color: col ? "#2e37a4" : "#64748b" } })
+          ), isOpen && /* @__PURE__ */ import_react13.default.createElement(
+            "div",
+            {
+              onClick: (e) => e.stopPropagation(),
+              className: "position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2",
+              style: { width: "240px", zIndex: 1050, borderColor: "#cbd5e1" }
+            },
+            /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex align-items-center gap-1.5 pb-2 mb-1.5 border-bottom" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "position-relative flex-grow-1" }, /* @__PURE__ */ import_react13.default.createElement(
+              "i",
+              {
+                className: "ti ti-search text-muted",
+                style: {
+                  position: "absolute",
+                  left: "9px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  fontSize: "12px",
+                  pointerEvents: "none"
+                }
+              }
+            ), /* @__PURE__ */ import_react13.default.createElement(
+              "input",
+              {
+                type: "text",
+                className: "form-control form-control-sm fs-12",
+                style: { paddingLeft: "28px" },
+                placeholder: "Search colour...",
+                value: colourSlotSearch,
+                onChange: (e) => setColourSlotSearch(e.target.value),
+                autoFocus: true
+              }
+            )), /* @__PURE__ */ import_react13.default.createElement(
               "button",
               {
                 type: "button",
-                onClick: (e) => {
-                  e.stopPropagation();
-                  setColourSlotSearch("");
-                  setOpenColourSlotDropdown(isOpen ? null : slotKey);
+                onClick: () => {
+                  setOpenColourSlotDropdown(null);
+                  setColorModalTarget({ buyerId: b.id, slotIdx: sIdx });
                 },
-                className: "btn btn-sm d-inline-flex align-items-center gap-1.5 fs-12 fw-bold",
-                style: col ? {
-                  height: "30px",
-                  backgroundColor: "#ffffff",
-                  borderColor: "#2e37a4",
-                  borderWidth: "1.5px",
-                  color: "#2e37a4",
-                  borderRadius: "8px",
-                  boxShadow: "0 1px 2px rgba(46, 55, 164, 0.12)"
-                } : {
-                  height: "30px",
-                  backgroundColor: "#ffffff",
-                  borderColor: "#c7d2fe",
-                  borderRadius: "8px"
-                }
+                className: "btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0",
+                style: { backgroundColor: "#2e37a4", borderColor: "#2e37a4" },
+                title: "Add new colour to Color Master"
               },
-              col && /* @__PURE__ */ import_react13.default.createElement(
-                "span",
-                {
-                  className: "rounded-circle d-inline-block",
-                  style: {
-                    width: "10px",
-                    height: "10px",
-                    backgroundColor: getColourDot(col, masterColors),
-                    border: "1px solid #cbd5e1"
-                  }
-                }
-              ),
-              /* @__PURE__ */ import_react13.default.createElement("span", { className: col ? "" : "text-muted" }, col || "Select Colour"),
-              /* @__PURE__ */ import_react13.default.createElement("i", { className: "ti ti-chevron-down fs-11", style: { color: col ? "#2e37a4" : "#64748b" } })
-            ), isOpen && /* @__PURE__ */ import_react13.default.createElement(
-              "div",
-              {
-                onClick: (e) => e.stopPropagation(),
-                className: "position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2",
-                style: { width: "240px", zIndex: 1050, borderColor: "#cbd5e1" }
-              },
-              /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex align-items-center gap-1.5 pb-2 mb-1.5 border-bottom" }, /* @__PURE__ */ import_react13.default.createElement("div", { className: "position-relative flex-grow-1" }, /* @__PURE__ */ import_react13.default.createElement(
-                "i",
-                {
-                  className: "ti ti-search text-muted",
-                  style: {
-                    position: "absolute",
-                    left: "9px",
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    fontSize: "12px",
-                    pointerEvents: "none"
-                  }
-                }
-              ), /* @__PURE__ */ import_react13.default.createElement(
-                "input",
-                {
-                  type: "text",
-                  className: "form-control form-control-sm fs-12",
-                  style: { paddingLeft: "28px" },
-                  placeholder: "Search colour...",
-                  value: colourSlotSearch,
-                  onChange: (e) => setColourSlotSearch(e.target.value),
-                  autoFocus: true
-                }
-              )), /* @__PURE__ */ import_react13.default.createElement(
+              "+"
+            )),
+            /* @__PURE__ */ import_react13.default.createElement("div", { style: { maxHeight: "185px", overflowY: "auto" }, className: "d-flex flex-column gap-1" }, (() => {
+              const q = colourSlotSearch.trim().toLowerCase();
+              const filteredPool = q ? allColourPool.filter((opt) => opt.toLowerCase().includes(q)) : allColourPool;
+              if (filteredPool.length === 0) {
+                return /* @__PURE__ */ import_react13.default.createElement("div", { className: "text-muted fs-11 text-center py-2" }, "No colours found. Click ", /* @__PURE__ */ import_react13.default.createElement("strong", null, "+"), " to add in Color Master.");
+              }
+              return filteredPool.map((opt) => /* @__PURE__ */ import_react13.default.createElement(
                 "button",
                 {
+                  key: opt,
                   type: "button",
                   onClick: () => {
-                    setOpenColourSlotDropdown(null);
-                    setColorModalTarget({ buyerId: b.id, slotIdx: sIdx });
+                    handleSelectBuyerColourSlot(b.id, sIdx, opt);
+                    setColourSlotSearch("");
                   },
-                  className: "btn btn-sm text-white px-2.5 py-1 fs-12 fw-bold flex-shrink-0",
-                  style: { backgroundColor: "#2e37a4", borderColor: "#2e37a4" },
-                  title: "Add new colour to Color Master"
+                  className: "btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
                 },
-                "+"
-              )),
-              /* @__PURE__ */ import_react13.default.createElement("div", { style: { maxHeight: "185px", overflowY: "auto" }, className: "d-flex flex-column gap-1" }, (() => {
-                const q = colourSlotSearch.trim().toLowerCase();
-                const filteredPool = q ? allColourPool.filter((opt) => opt.toLowerCase().includes(q)) : allColourPool;
-                if (filteredPool.length === 0) {
-                  return /* @__PURE__ */ import_react13.default.createElement("div", { className: "text-muted fs-11 text-center py-2" }, "No colours found. Click ", /* @__PURE__ */ import_react13.default.createElement("strong", null, "+"), " to add in Color Master.");
-                }
-                return filteredPool.map((opt) => /* @__PURE__ */ import_react13.default.createElement(
-                  "button",
+                /* @__PURE__ */ import_react13.default.createElement(
+                  "span",
                   {
-                    key: opt,
-                    type: "button",
-                    onClick: () => {
-                      handleSelectBuyerColourSlot(b.id, sIdx, opt);
-                      setColourSlotSearch("");
-                    },
-                    className: "btn btn-sm btn-light bg-transparent border-0 text-start justify-content-start d-flex align-items-center gap-2 fs-12 fw-semibold py-1.5 px-2 w-100"
-                  },
-                  /* @__PURE__ */ import_react13.default.createElement(
-                    "span",
-                    {
-                      className: "rounded-circle d-inline-block flex-shrink-0",
-                      style: {
-                        width: "10px",
-                        height: "10px",
-                        backgroundColor: getColourDot(opt, masterColors),
-                        border: "1px solid #cbd5e1"
-                      }
+                    className: "rounded-circle d-inline-block flex-shrink-0",
+                    style: {
+                      width: "10px",
+                      height: "10px",
+                      backgroundColor: getColourDot(opt, masterColors),
+                      border: "1px solid #cbd5e1"
                     }
-                  ),
-                  /* @__PURE__ */ import_react13.default.createElement("span", { className: "text-dark" }, opt)
-                ));
-              })())
-            ));
-          })
-        )
+                  }
+                ),
+                /* @__PURE__ */ import_react13.default.createElement("span", { className: "text-dark" }, opt)
+              ));
+            })())
+          ));
+        }))
       );
     }))), !allSavedConsolidated && /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex flex-column gap-3 mb-3" }, buyers.map((buyer, bIdx) => {
       const validColours = (buyer.colours || []).filter((c) => c && c.trim());
@@ -33978,9 +33992,10 @@
                 type: "checkbox",
                 className: "form-check-input m-0",
                 checked: isMain,
-                style: isMain ? { backgroundColor: "#2e37a4", borderColor: "#2e37a4" } : { borderColor: "#94a3b8" },
-                title: "Select as Main Article (at least 1 required)",
-                onChange: () => setMainArticles((prev) => prev.includes(art) ? prev.filter((a) => a !== art) : [...prev, art])
+                disabled: cfg.isSaved,
+                style: isMain ? { backgroundColor: "#2e37a4", borderColor: "#2e37a4", opacity: cfg.isSaved ? 0.75 : 1 } : { borderColor: "#94a3b8" },
+                title: cfg.isSaved ? "Click Edit to change Main Article" : "Select as Main Article",
+                onChange: () => setMainArticles((prev) => prev.includes(art) ? [] : [art])
               }
             )), /* @__PURE__ */ import_react13.default.createElement("td", { className: "fw-bold" }, art, isMain && /* @__PURE__ */ import_react13.default.createElement("span", { className: "badge ms-1.5 fs-10 fw-bold text-white", style: { backgroundColor: "#2e37a4" } }, "Main")), matrix.sizes.map((sz) => /* @__PURE__ */ import_react13.default.createElement("td", { key: sz, className: "text-center" }, matrix.rows[art]?.cells[sz] === null ? "\u2014" : matrix.rows[art]?.cells[sz])), /* @__PURE__ */ import_react13.default.createElement("td", { className: "text-end fw-bold" }, matrix.rows[art]?.total || 0));
           }))))));
@@ -34138,8 +34153,8 @@
               className: "form-check-input m-0",
               checked: isMain,
               style: isMain ? { backgroundColor: "#2e37a4", borderColor: "#2e37a4" } : { borderColor: "#94a3b8" },
-              title: "Select as Main Article (at least 1 required)",
-              onChange: () => setMainArticles((prev) => prev.includes(art) ? prev.filter((a) => a !== art) : [...prev, art])
+              title: "Select as Main Article (1 required)",
+              onChange: () => setMainArticles((prev) => prev.includes(art) ? [] : [art])
             }
           )), /* @__PURE__ */ import_react13.default.createElement("td", { className: "fw-bold align-middle" }, art, isMain && /* @__PURE__ */ import_react13.default.createElement("span", { className: "badge ms-1.5 fs-10 fw-bold text-white", style: { backgroundColor: "#2e37a4" } }, "Main")), matrix.sizes.map((sz) => {
             const val = matrix.rows[art]?.cells[sz];
@@ -34234,7 +34249,7 @@
           className: "rounded-circle d-inline-block flex-shrink-0",
           style: { width: "14px", height: "14px", backgroundColor: dotColor, border: "1px solid #cbd5e1" }
         }
-      ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "fw-bold text-dark fs-14" }, col), /* @__PURE__ */ import_react13.default.createElement("span", { className: "text-muted fs-11" }, "(", grp.buyerBreakdowns.length, " ", grp.buyerBreakdowns.length === 1 ? "buyer" : "buyers", ")")), /* @__PURE__ */ import_react13.default.createElement(
+      ), /* @__PURE__ */ import_react13.default.createElement("span", { className: "fw-bold text-dark fs-14" }, col), /* @__PURE__ */ import_react13.default.createElement("span", { className: "text-muted fs-11" }, "(", grp.buyerBreakdowns.map((bd) => bd.buyerName).join(", "), ")")), /* @__PURE__ */ import_react13.default.createElement(
         "button",
         {
           type: "button",
@@ -34245,15 +34260,19 @@
         /* @__PURE__ */ import_react13.default.createElement("i", { className: `ti ${isExpanded ? "ti-chevron-up" : "ti-chevron-down"} fs-13` })
       )), /* @__PURE__ */ import_react13.default.createElement("div", { className: "table-responsive bg-white rounded-3 border mb-2" }, /* @__PURE__ */ import_react13.default.createElement("table", { className: "table table-sm mb-0 fs-12" }, /* @__PURE__ */ import_react13.default.createElement("thead", { className: "table-light" }, /* @__PURE__ */ import_react13.default.createElement("tr", null, /* @__PURE__ */ import_react13.default.createElement("th", { style: { width: "34px" }, className: "text-center", title: "Select Main Article for Summary" }, "Main"), /* @__PURE__ */ import_react13.default.createElement("th", null, "Article"), orderedSizes.map((sz) => /* @__PURE__ */ import_react13.default.createElement("th", { key: sz, className: "text-center" }, sz)), /* @__PURE__ */ import_react13.default.createElement("th", { className: "text-end" }, "Total"))), /* @__PURE__ */ import_react13.default.createElement("tbody", null, grp.articlesOrder.map((art) => {
         const isMain = mainArticles.includes(art);
+        const isColLocked = !buyers.some(
+          (b) => (b.colours || []).some((c) => (c || "").trim() === col && !getCfg(b.id, col).isSaved)
+        );
         return /* @__PURE__ */ import_react13.default.createElement("tr", { key: art, style: isMain ? { backgroundColor: "#eef2ff" } : void 0 }, /* @__PURE__ */ import_react13.default.createElement("td", { className: "text-center align-middle" }, /* @__PURE__ */ import_react13.default.createElement(
           "input",
           {
             type: "checkbox",
             className: "form-check-input m-0",
             checked: isMain,
-            style: isMain ? { backgroundColor: "#2e37a4", borderColor: "#2e37a4" } : { borderColor: "#94a3b8" },
-            title: "Select as Main Article for Summary Totals (multiple allowed)",
-            onChange: () => setMainArticles((prev) => prev.includes(art) ? prev.filter((a) => a !== art) : [...prev, art])
+            disabled: isColLocked,
+            style: isMain ? { backgroundColor: "#2e37a4", borderColor: "#2e37a4", opacity: isColLocked ? 0.75 : 1 } : { borderColor: "#94a3b8" },
+            title: isColLocked ? "Click Edit to change Main Article" : "Select as Main Article",
+            onChange: () => setMainArticles((prev) => prev.includes(art) ? [] : [art])
           }
         )), /* @__PURE__ */ import_react13.default.createElement("td", { className: "fw-bold" }, art, isMain && /* @__PURE__ */ import_react13.default.createElement("span", { className: "badge ms-1.5 fs-10 fw-bold text-white", style: { backgroundColor: "#2e37a4" } }, "Main")), orderedSizes.map((sz) => /* @__PURE__ */ import_react13.default.createElement("td", { key: sz, className: "text-center" }, grp.combinedRows[art]?.cells[sz] === void 0 ? "\u2014" : grp.combinedRows[art]?.cells[sz])), /* @__PURE__ */ import_react13.default.createElement("td", { className: "text-end fw-bold text-primary" }, grp.combinedRows[art]?.total || 0));
       })))), isExpanded && /* @__PURE__ */ import_react13.default.createElement("div", { className: "d-flex flex-column gap-2" }, grp.buyerBreakdowns.map((bd) => {

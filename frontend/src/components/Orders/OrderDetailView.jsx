@@ -5285,7 +5285,13 @@ export default function OrderDetailView({
                 });
               });
 
-              const allArts = Array.from(allArtsMap.values()).filter(a => a.total > 0);
+              const allArts = Array.from(allArtsMap.values())
+                .filter(a => a.total > 0)
+                .sort((a, b) => {
+                  const aMain = mainArticlesList.some(ma => ma.toLowerCase() === (a.name || '').toLowerCase()) ? 0 : 1;
+                  const bMain = mainArticlesList.some(ma => ma.toLowerCase() === (b.name || '').toLowerCase()) ? 0 : 1;
+                  return aMain - bMain;
+                });
               if (allArts.length === 0) return null;
 
               return (
@@ -5295,12 +5301,24 @@ export default function OrderDetailView({
                 >
                   {allArts.map((artObj, aIdx) => {
                     const sizeText = Object.entries(artObj.sizes).map(([sz, q]) => `${sz}: ${q}`).join(' • ');
+                    const isMainArt = mainArticlesList.some(ma => ma.toLowerCase() === (artObj.name || '').toLowerCase());
                     return (
                       <React.Fragment key={artObj.name}>
                         {aIdx > 0 && <span className="text-muted">|</span>}
-                        <span className="d-inline-flex align-items-center gap-1 flex-wrap">
-                          <span className="fw-semibold text-dark">{artObj.name}:</span>
-                          <span className="font-monospace fw-semibold text-dark">{artObj.total.toLocaleString()} pcs</span>
+                        <span
+                          className={`d-inline-flex align-items-center gap-1 flex-wrap ${isMainArt ? 'rounded px-2 py-0.5' : ''}`}
+                          style={isMainArt ? { backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' } : undefined}
+                        >
+                          {isMainArt && (
+                            <span
+                              className="badge fw-bold text-white"
+                              style={{ backgroundColor: '#2e37a4', fontSize: '10px', padding: '2px 5px' }}
+                            >
+                              Main
+                            </span>
+                          )}
+                          <span className={`fw-semibold ${isMainArt ? '' : 'text-dark'}`} style={isMainArt ? { color: '#1e1b4b' } : undefined}>{artObj.name}:</span>
+                          <span className={`font-monospace fw-semibold ${isMainArt ? '' : 'text-dark'}`} style={isMainArt ? { color: '#2e37a4' } : undefined}>{artObj.total.toLocaleString()} pcs</span>
                           {artObj.colors.length > 0 && (
                             <span className="d-inline-flex align-items-center gap-1" style={{ fontSize: '11.5px' }}>
                               ({artObj.colors.map((c, ci) => (
@@ -5351,7 +5369,7 @@ export default function OrderDetailView({
           {!isOrderSummaryMode && onEditSection && !confirmed && (
             <button
               type="button"
-              className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs"
+              className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs text-nowrap flex-shrink-0"
               onClick={() => onEditSection('all')}
               title="Edit order details, styles, and customer quantities"
             >
