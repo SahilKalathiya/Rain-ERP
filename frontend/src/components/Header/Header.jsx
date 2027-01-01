@@ -6,6 +6,7 @@ import {
   markAllNotificationsRead
 } from '../../data/merchandiserData';
 import { getLanguage, setLanguage } from '../../utils/i18nTranslator';
+import { getApprovalsQueue, isUserAdmin } from '../../data/rbacData';
 
 /**
  * Top Navbar Header Component with Interactive User Profile & Notification Dropdowns
@@ -29,6 +30,9 @@ export default function Header({
   const notifDropdownRef = useRef(null);
   const [activeMerchUser, setActiveMerchUser] = useState(() => getActiveMerchandiserUser());
   const [merchNotifs, setMerchNotifs] = useState(() => getMerchandiserNotifications());
+  const [pendingApprovals, setPendingApprovals] = useState(() =>
+    getApprovalsQueue().filter((a) => a.status === 'Pending Approval')
+  );
 
   const [searchGlobalQuery, setSearchGlobalQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -38,23 +42,27 @@ export default function Header({
     const syncNotifs = () => {
       setActiveMerchUser(getActiveMerchandiserUser());
       setMerchNotifs(getMerchandiserNotifications());
+      setPendingApprovals(getApprovalsQueue().filter((a) => a.status === 'Pending Approval'));
     };
     window.addEventListener('erp_merchandiser_updated', syncNotifs);
+    window.addEventListener('erp_rbac_updated', syncNotifs);
     window.addEventListener('storage', syncNotifs);
     return () => {
       window.removeEventListener('erp_merchandiser_updated', syncNotifs);
+      window.removeEventListener('erp_rbac_updated', syncNotifs);
       window.removeEventListener('storage', syncNotifs);
     };
   }, []);
 
+  const isAdmin = isUserAdmin(currentUser);
   const myHeaderNotifs = React.useMemo(() => {
     const uName = (activeMerchUser?.name || '').toLowerCase();
     if (!uName) return merchNotifs;
     return merchNotifs.filter((n) => (n.userName || '').toLowerCase() === uName);
   }, [merchNotifs, activeMerchUser]);
   const unreadHeaderCount = React.useMemo(
-    () => myHeaderNotifs.filter((n) => !n.isRead).length,
-    [myHeaderNotifs]
+    () => myHeaderNotifs.filter((n) => !n.isRead).length + (isAdmin ? pendingApprovals.length : 0),
+    [myHeaderNotifs, isAdmin, pendingApprovals]
   );
 
   // Close dropdowns on click outside
@@ -416,7 +424,30 @@ export default function Header({
                   )}
                 </div>
 
-                {myHeaderNotifs.length === 0 ? (
+                {isAdmin && pendingApprovals.length > 0 && (
+                  <div className="d-flex flex-column gap-2 mb-2">
+                    {pendingApprovals.slice(0, 5).map((apr) => (
+                      <div
+                        key={apr.id}
+                        className="p-2 rounded-3 border border-warning-subtle bg-warning-subtle bg-opacity-25"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                          setShowNotifDropdown(false);
+                          if (onNavigate) onNavigate('/admin-approvals');
+                        }}
+                      >
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <span className="badge bg-warning text-dark fs-10">Approval Needed</span>
+                          <span className="badge bg-danger rounded-pill" style={{ fontSize: '9px' }}>Pending</span>
+                        </div>
+                        <div className="fs-12 fw-semibold text-dark">{apr.title}</div>
+                        <div className="fs-11 text-muted text-truncate">{apr.details}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {myHeaderNotifs.length === 0 && !(isAdmin && pendingApprovals.length > 0) ? (
                   <div className="text-center py-4 text-muted fs-12">
                     No notifications for {activeMerchUser?.name || 'you'}.
                   </div>

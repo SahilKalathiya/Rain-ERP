@@ -18,6 +18,7 @@ import ManageableSelect from '../common/ManageableSelect';
 import SpellCheckInput from '../common/SpellCheckInput';
 import { STANDARD_VENDOR_TYPES } from '../../utils/vendorUtils';
 import { markDirty, clearDirty, clearAllDirty, registerSaveHandler } from '../../utils/unsavedChanges';
+import { isUserAdmin, addApprovalSubmission } from '../../data/rbacData';
 
 // Clean and normalize color palette, removing duplicates and ensuring seasonal metadata
 export const deduplicateColors = (list) => {
@@ -1018,6 +1019,58 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       wizardConfigs: configs,
       updatedAt: new Date().toISOString()
     };
+
+    const loggedUser = (() => {
+      try {
+        const s = localStorage.getItem('erp_user');
+        return s ? JSON.parse(s) : null;
+      } catch (e) { return null; }
+    })();
+
+    if (editingOrder && editingOrder.status !== 'Draft' && !isDraft && loggedUser && !isUserAdmin(loggedUser)) {
+      const changes = [];
+      if ((editingOrder.styleName || '') !== (payload.styleName || '')) {
+        changes.push(`Style: ${editingOrder.styleName || '—'} → ${payload.styleName}`);
+      }
+      if ((editingOrder.totalGarments || 0) !== (payload.totalGarments || 0)) {
+        changes.push(`Total Pieces: ${editingOrder.totalGarments || 0} → ${payload.totalGarments || 0}`);
+      }
+      if ((editingOrder.expectedDelivery || '') !== (payload.expectedDelivery || '')) {
+        changes.push(`Delivery: ${editingOrder.expectedDelivery || '—'} → ${payload.expectedDelivery || '—'}`);
+      }
+      if ((editingOrder.priority || 'Normal') !== (payload.priority || 'Normal')) {
+        changes.push(`Priority: ${editingOrder.priority || 'Normal'} → ${payload.priority}`);
+      }
+      const oldArts = (editingOrder.articles || []).map(a => `${a.name} (${a.totalPieces || 0})`).join(', ');
+      const newArts = (payload.articles || []).map(a => `${a.name} (${a.totalPieces || 0})`).join(', ');
+      if (oldArts !== newArts) {
+        changes.push(`Articles: ${oldArts || '—'} → ${newArts || '—'}`);
+      }
+      const oldBuyers = (editingOrder.customerOrders || []).map(c => `${c.customerName} (${c.totalPieces || 0})`).join(', ');
+      const newBuyers = (payload.customerOrders || []).map(c => `${c.customerName} (${c.totalPieces || 0})`).join(', ');
+      if (oldBuyers !== newBuyers) {
+        changes.push(`Buyers: ${oldBuyers || '—'} → ${newBuyers || '—'}`);
+      }
+      if (changes.length === 0) {
+        changes.push('Modified article/fabric/colour details');
+      }
+
+      addApprovalSubmission({
+        moduleName: 'Sales Orders',
+        recordId: payload.id,
+        title: `Order Edit Approval: ${payload.styleName} (#${payload.id})`,
+        details: changes.join(' • '),
+        changes,
+        proposedOrder: payload,
+        submittedByName: loggedUser.name || 'Staff',
+        submittedByEmail: loggedUser.email || ''
+      });
+      clearAllDirty();
+      setIsDirty(false);
+      alert('Your order edit has been sent to Admin for approval. It will be saved once Admin approves.');
+      if (onCancel) onCancel();
+      return true;
+    }
 
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [payload, ...saved.filter(o => o.id !== payload.id)];
@@ -2342,15 +2395,18 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                         <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Fabric Colour</span>
                                       </div>
                                       <div className="col-5 overflow-hidden">
-                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>First Process</span>
+                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Fabric Status</span>
                                       </div>
                                     </div>
                                     <div className="d-flex flex-column gap-1.5">
                                       {autoCols.map((oc) => {
-                                        const rowCfg = roleObj.colourConfigs?.[oc] || {
-                                          colour: (roleObj.colour && roleObj.colour !== 'Self') ? roleObj.colour : 'Self',
-                                          process: roleObj.process || ''
-                                        };
+                                        const hasPerColorMap = roleObj.colourConfigs && Object.keys(roleObj.colourConfigs).length > 0;
+                                        const rowCfg = roleObj.colourConfigs?.[oc] || (hasPerColorMap
+                                          ? { colour: 'Self', process: '' }
+                                          : {
+                                              colour: (roleObj.colour && roleObj.colour !== 'Self') ? roleObj.colour : 'Self',
+                                              process: roleObj.process || ''
+                                            });
                                         const rowColKey = `${fqKey}__${oc}`;
                                         return (
                                           <div key={oc} className="row g-1.5 align-items-center">
@@ -2369,8 +2425,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                             <div className="col-4 position-relative">
                                               <button
                                                 type="button"
-                                                className="form-select form-select-sm fs-11 bg-white text-start d-flex align-items-center gap-1.5 px-2"
-                                                style={{ borderColor: '#cbd5e1', minHeight: '31px' }}
+                                                className="form-select form-select-sm fs-11 bg-white text-start d-flex align-items-center gap-1.5 ps-2"
+                                                style={{ borderColor: '#cbd5e1', minHeight: '31px', paddingRight: '26px' }}
                                                 onClick={(e) => {
                                                   e.stopPropagation();
                                                   setFabricColourSearch('');
@@ -2441,7 +2497,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                                     ...(r.colourConfigs || {}),
                                                                     [oc]: { ...(r.colourConfigs?.[oc] || {}), colour: cOpt }
                                                                   };
-                                                                  return { ...r, colourConfigs: nextConfigs, colour: cOpt };
+                                                                  return { ...r, colourConfigs: nextConfigs };
                                                                 })
                                                               }));
                                                               setOpenFabricColourDropdown(null);
@@ -2497,7 +2553,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                         ...(r.colourConfigs || {}),
                                                         [oc]: { ...(r.colourConfigs?.[oc] || {}), process: val }
                                                       };
-                                                      return { ...r, colourConfigs: nextConfigs, process: val };
+                                                      return { ...r, colourConfigs: nextConfigs };
                                                     })
                                                   }));
                                                 }}
@@ -2680,7 +2736,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                         colour: colorObj.name
                       }
                     };
-                    return { ...r, colourConfigs: nextConfigs, colour: colorObj.name };
+                    return { ...r, colourConfigs: nextConfigs };
                   }
                   return { ...r, colour: colorObj.name };
                 })

@@ -191,7 +191,16 @@ export const saveApprovalsQueue = (list) => {
   return list;
 };
 
-export const addApprovalSubmission = ({ moduleName, recordId, title, details, submittedByName, submittedByEmail }) => {
+export const addApprovalSubmission = ({
+  moduleName,
+  recordId,
+  title,
+  details,
+  changes = [],
+  proposedOrder = null,
+  submittedByName,
+  submittedByEmail
+}) => {
   const list = getApprovalsQueue();
   const item = {
     id: `APR-${Date.now()}`,
@@ -199,6 +208,8 @@ export const addApprovalSubmission = ({ moduleName, recordId, title, details, su
     recordId,
     title,
     details,
+    changes: Array.isArray(changes) ? changes : [],
+    proposedOrder: proposedOrder || null,
     submittedByName,
     submittedByEmail,
     status: 'Pending Approval',

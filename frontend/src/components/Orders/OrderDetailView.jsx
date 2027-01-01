@@ -21,6 +21,7 @@ import AccessoriesMasterView from '../Masters/AccessoriesMasterView';
 import AddColorModal from '../Procurement/AddColorModal';
 import SpellCheckInput from '../common/SpellCheckInput';
 import { markDirty, clearDirty, clearAllDirty, registerSaveHandler } from '../../utils/unsavedChanges';
+import { isUserAdmin, addApprovalSubmission } from '../../data/rbacData';
 import {
   createEmptyChecklist,
   isChecklistComplete,
@@ -226,6 +227,7 @@ export default function OrderDetailView({
           role: f.role || f.pieceLabel || '',
           quality: f.fabricQuality || f.fabricName || f.quality || '',
           orderColors: Array.isArray(f.orderColors) ? f.orderColors : undefined,
+          colourConfigs: (f.colourConfigs && typeof f.colourConfigs === 'object') ? f.colourConfigs : {},
           colour: f.color || f.colorName || 'Self',
           process: f.process || '',
           isCustomQualityInput: false
@@ -1755,6 +1757,7 @@ export default function OrderDetailView({
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
           orderColors: Array.isArray(r.orderColors) ? r.orderColors : undefined,
+          colourConfigs: (r.colourConfigs && typeof r.colourConfigs === 'object') ? r.colourConfigs : (art.fabrics?.find(af => af.id === r.id)?.colourConfigs || undefined),
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
           process: r.process || ''
@@ -1795,6 +1798,42 @@ export default function OrderDetailView({
       articleSourcing,
       history: updatedHistory
     };
+
+    const loggedUser = (() => {
+      try {
+        const s = localStorage.getItem('erp_user');
+        return s ? JSON.parse(s) : null;
+      } catch (e) { return null; }
+    })();
+
+    if (!isDraft && loggedUser && !isUserAdmin(loggedUser) && (confirmed || order?.isSummarySaved)) {
+      const changes = [];
+      if ((order.totalFabricDyed || 0) !== (updatedOrder.totalFabricDyed || 0)) {
+        changes.push(`Total Dyed: ${order.totalFabricDyed || 0}m → ${updatedOrder.totalFabricDyed || 0}m`);
+      }
+      if ((order.totalFabricGreige || 0) !== (updatedOrder.totalFabricGreige || 0)) {
+        changes.push(`Total Greige: ${order.totalFabricGreige || 0}m → ${updatedOrder.totalFabricGreige || 0}m`);
+      }
+      if (changes.length === 0) {
+        changes.push('Updated Fabric Consumption / Order Details');
+      }
+      addApprovalSubmission({
+        moduleName: 'Sales Orders',
+        recordId: order.id,
+        title: `Order Edit Approval: ${order.styleName || order.id} (#${order.id})`,
+        details: changes.join(' • '),
+        changes,
+        proposedOrder: updatedOrder,
+        submittedByName: loggedUser.name || 'Staff',
+        submittedByEmail: loggedUser.email || ''
+      });
+      setHasDetailUnsavedChanges(false);
+      clearAllDirty();
+      setToastMessage('Order changes sent to Admin for approval! Changes will save once Admin approves.');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3500);
+      return;
+    }
 
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
@@ -3425,6 +3464,9 @@ export default function OrderDetailView({
             ? (parseInt(artFab.pcs, 10) || 0)
             : (custPcs > 0 ? custPcs : (art.totalPieces || 0));
 
+          const colCfg = artFab.colourConfigs?.[col]
+            || Object.entries(artFab.colourConfigs || {}).find(([k]) => k.trim().toLowerCase() === (col || '').trim().toLowerCase())?.[1]
+            || null;
           rows.push({
             key: `${artName}_${fabName}_${role}_${col}_${fIdx}_${cIdx}`,
             articleIndex: aIdx,
@@ -3433,6 +3475,8 @@ export default function OrderDetailView({
             articleIcon: art.icon || art.emoji || (artName.toLowerCase().includes('kurta') ? '👘' : artName.toLowerCase().includes('pant') ? '👖' : artName.toLowerCase().includes('dupatta') ? '🎀' : '👕'),
             role: role,
             fabricQuality: fabName,
+            process: (colCfg?.process || artFab.process || '').trim(),
+            fabricColor: (colCfg?.colour || artFab.color || artFab.colorName || '').trim(),
             source: source,
             width: initialWidth,
             colorName: col,
@@ -3798,6 +3842,7 @@ export default function OrderDetailView({
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
           orderColors: Array.isArray(r.orderColors) ? r.orderColors : undefined,
+          colourConfigs: (r.colourConfigs && typeof r.colourConfigs === 'object') ? r.colourConfigs : (art.fabrics?.find(af => af.id === r.id)?.colourConfigs || undefined),
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
           process: r.process || ''
@@ -3836,6 +3881,41 @@ export default function OrderDetailView({
       articleSourcing,
       isSummarySaved: true
     };
+
+    const loggedUser = (() => {
+      try {
+        const s = localStorage.getItem('erp_user');
+        return s ? JSON.parse(s) : null;
+      } catch (e) { return null; }
+    })();
+
+    if (loggedUser && !isUserAdmin(loggedUser) && (confirmed || order?.isSummarySaved)) {
+      const changes = [];
+      if ((order.totalFabricDyed || 0) !== (updatedOrder.totalFabricDyed || 0)) {
+        changes.push(`Total Dyed: ${order.totalFabricDyed || 0}m → ${updatedOrder.totalFabricDyed || 0}m`);
+      }
+      if ((order.totalFabricGreige || 0) !== (updatedOrder.totalFabricGreige || 0)) {
+        changes.push(`Total Greige: ${order.totalFabricGreige || 0}m → ${updatedOrder.totalFabricGreige || 0}m`);
+      }
+      if (changes.length === 0) {
+        changes.push('Updated Fabric Consumption & Rates');
+      }
+      addApprovalSubmission({
+        moduleName: 'Sales Orders',
+        recordId: order.id,
+        title: `Consumption Edit Approval: ${order.styleName || order.id} (#${order.id})`,
+        details: changes.join(' • '),
+        changes,
+        proposedOrder: updatedOrder,
+        submittedByName: loggedUser.name || 'Staff',
+        submittedByEmail: loggedUser.email || ''
+      });
+      handleCancelConsumption();
+      setToastMessage('Changes sent to Admin for approval! They will save once Admin approves.');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3500);
+      return;
+    }
 
     const saved = getStoredData('erp_sales_orders_v1', []);
     const updated = [updatedOrder, ...saved.filter(o => o.id !== updatedOrder.id)];
@@ -5400,7 +5480,7 @@ export default function OrderDetailView({
               <span>Edit</span>
             </button>
           )}
-          {!isOrderSummaryMode && onEditSection && !confirmed && (
+          {!isOrderSummaryMode && onEditSection && (
             <button
               type="button"
               className="btn btn-outline-primary btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-3 fw-semibold shadow-xs text-nowrap flex-shrink-0"
@@ -5411,51 +5491,6 @@ export default function OrderDetailView({
               <span>{order?.status === 'Draft' && !order?.hasProceededToNextStep ? 'Edit Draft Order' : 'Edit Order'}</span>
             </button>
           )}
-
-          {/* Header Right Action Menu (3 Dots) */}
-          <div className="dropdown">
-            <button
-              type="button"
-              className="btn btn-link text-secondary p-1 text-decoration-none d-flex align-items-center justify-content-center"
-              data-bs-toggle="dropdown"
-              aria-expanded="false"
-              style={{ border: 'none', width: '36px', height: '36px' }}
-            >
-              <i className="ti ti-dots-vertical" style={{ fontSize: '20px', lineHeight: 1 }}></i>
-            </button>
-            <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
-              {onEditSection && !confirmed && (
-                <li>
-                  <button
-                    type="button"
-                    className="dropdown-item py-2 d-flex align-items-center gap-2"
-                    onClick={() => onEditSection('all')}
-                  >
-                    <i className="ti ti-edit text-primary" style={{ fontSize: '16px', lineHeight: 1 }}></i> {order?.status === 'Draft' && !order?.hasProceededToNextStep ? 'Edit Draft Order' : 'Edit Order'}
-                  </button>
-                </li>
-              )}
-              <li>
-                <button
-                  type="button"
-                  className="dropdown-item py-2 d-flex align-items-center gap-2"
-                  onClick={handleConfirmOrder}
-                >
-                  <i className="ti ti-circle-check text-success" style={{ fontSize: '16px', lineHeight: 1 }}></i> Confirm Order
-                </button>
-              </li>
-              <li><hr className="dropdown-divider" /></li>
-              <li>
-                <button
-                  type="button"
-                  className="dropdown-item py-2 d-flex align-items-center gap-2 text-secondary"
-                  onClick={() => window.print()}
-                >
-                  <i className="ti ti-printer" style={{ fontSize: '16px', lineHeight: 1 }}></i> Print Order
-                </button>
-              </li>
-            </ul>
-          </div>
         </div>
       </div>
 
@@ -6382,11 +6417,11 @@ export default function OrderDetailView({
               className="table-responsive bg-white custom-horizontal-scroll"
               style={{
                 overflowX: 'auto',
-                overflowY: (!showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? 'hidden' : 'visible',
-                maxHeight: (!showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? `${collapsedBomHeight}px` : 'none',
+                overflowY: (!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? 'hidden' : 'visible',
+                maxHeight: (!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2 && collapsedBomHeight > 0) ? `${collapsedBomHeight}px` : 'none',
                 WebkitOverflowScrolling: 'touch',
                 border: 'none',
-                paddingBottom: (!showAllConsumptionArticles && articleSections.length > 2) ? '0px' : '40px'
+                paddingBottom: (!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2) ? '0px' : '40px'
               }}
             >
               <style>{`
@@ -6477,7 +6512,7 @@ export default function OrderDetailView({
                   </tr>
                 </thead>
                 <tbody>
-                  {((!showAllConsumptionArticles && articleSections.length > 2)
+                  {((!isConsumptionEditing && !showAllConsumptionArticles && articleSections.length > 2)
                     ? articleSections.slice(0, 2)
                     : articleSections
                   ).map((section, sIdx) => {
@@ -6677,12 +6712,14 @@ export default function OrderDetailView({
                                 const fabMatch = (artMatch?.fabrics || []).find(f =>
                                   ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === (group.fabricQuality || '').trim().toLowerCase()) &&
                                   (!group.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (group.role || '').trim().toLowerCase())
+                                ) || (artMatch?.fabrics || []).find(f =>
+                                  (f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === (group.fabricQuality || '').trim().toLowerCase()
                                 ) || (artMatch?.fabrics || [])[0];
                                 const colCfg = fabMatch?.colourConfigs?.[row.colorName]
                                   || Object.entries(fabMatch?.colourConfigs || {}).find(([k]) => k.trim().toLowerCase() === (row.colorName || '').trim().toLowerCase())?.[1]
                                   || null;
                                 const proc = (colCfg?.process || row.process || fabMatch?.process || '').trim();
-                                const fabCol = (colCfg?.colour || fabMatch?.color || fabMatch?.colorName || '').trim();
+                                const fabCol = (colCfg?.colour || row.fabricColor || fabMatch?.color || fabMatch?.colorName || '').trim();
                                 if (!proc && (!fabCol || fabCol.toLowerCase() === 'self')) {
                                   return <span className="text-muted">—</span>;
                                 }
@@ -7338,7 +7375,7 @@ export default function OrderDetailView({
             </div>
 
             {/* Visual half-cut cue & Show More + Edit button row */}
-            {(!isConsumptionEditing || articleSections.length > 2) && (
+            {!isConsumptionEditing && (
               <div
                 className="position-relative d-flex flex-wrap align-items-center justify-content-between gap-2 px-4 py-2.5 bg-white"
                 style={{

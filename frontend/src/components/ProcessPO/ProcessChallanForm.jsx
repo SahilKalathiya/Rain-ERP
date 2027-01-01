@@ -2702,24 +2702,14 @@ export default function ProcessChallanForm({
             <button type="button" className="btn btn-light btn-sm border text-secondary px-3" onClick={onCancel}>
               {isExistingSaved ? 'Back to Challans' : 'Cancel'}
             </button>
-            {onPrintChallan && (
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm px-3 shadow-xs d-flex align-items-center gap-1.5"
-                onClick={() => onPrintChallan(getCurrentChallanData())}
-              >
-                <i className="ti ti-printer fs-14"></i>
-                <span>Print Challan Slip</span>
-              </button>
-            )}
             {!isExistingSaved && (
               <button
                 type="submit"
                 className="btn btn-primary btn-sm px-4 py-1.5 shadow-sm d-flex align-items-center gap-1.5"
                 style={{ background: '#4f46e5', borderColor: '#4f46e5' }}
               >
-                <i className="ti ti-truck-delivery fs-15"></i>
-                <span>Save &amp; Dispatch Challan</span>
+                <i className="ti ti-device-floppy fs-15"></i>
+                <span>Save</span>
               </button>
             )}
             {isExistingSaved && onRecordReturn && !isLocked && (

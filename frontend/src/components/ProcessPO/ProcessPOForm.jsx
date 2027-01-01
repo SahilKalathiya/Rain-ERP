@@ -170,10 +170,13 @@ export default function ProcessPOForm({
           artMatchForFab.fabrics?.[0])
         : null;
 
-      const fabRoleColour = String(fabMatchForFab?.color || fabMatchForFab?.colorName || '').trim();
       const rawColName = String(fc.color || fc.colorName || '').trim();
+      const colCfg = fabMatchForFab?.colourConfigs?.[rawColName]
+        || Object.entries(fabMatchForFab?.colourConfigs || {}).find(([k]) => k.trim().toLowerCase() === rawColName.toLowerCase())?.[1]
+        || null;
+      const fabRoleColour = String(colCfg?.colour || fc.fabricColor || fabMatchForFab?.color || fabMatchForFab?.colorName || '').trim();
       const colName = (fabRoleColour && fabRoleColour.toLowerCase() !== 'self') ? fabRoleColour : rawColName;
-      const resolvedProcess = String(fc.process || fc.firstProcess || fabMatchForFab?.process || '').trim();
+      const resolvedProcess = String(colCfg?.process || fc.process || fc.firstProcess || fabMatchForFab?.process || '').trim();
       const masterColMatch = (getStoredColorsMaster() || []).find(
         mc => (mc.name || '').trim().toLowerCase() === colName.toLowerCase()
       );
@@ -196,9 +199,9 @@ export default function ProcessPOForm({
       const fqClean = String(fabName || '').toLowerCase().trim();
       const matchedFabMaster = fqClean
         ? storedFabricsList.find(f => {
-            const q = String(f?.qualityName || f?.quality_name || f?.quality || f?.name || '').toLowerCase().trim();
-            return q && (q === fqClean || fqClean.includes(q) || q.includes(fqClean));
-          })
+          const q = String(f?.qualityName || f?.quality_name || f?.quality || f?.name || '').toLowerCase().trim();
+          return q && (q === fqClean || fqClean.includes(q) || q.includes(fqClean));
+        })
         : null;
       const masterFabShrinkRaw = matchedFabMaster
         ? (matchedFabMaster.defaultShrinkage ?? matchedFabMaster.shrinkage ?? matchedFabMaster.shrinkagePct ?? matchedFabMaster.maxShrinkage)
@@ -821,7 +824,7 @@ export default function ProcessPOForm({
     if (initialPO?.items && initialPO.items.length > 0) {
       return initialPO.items;
     }
-    return [createBlankRow()];
+    return [];
   });
 
   const currentSelectedOrder = availableSalesOrders.find(o => o.id === linkedOrderId) || null;
@@ -1485,7 +1488,7 @@ export default function ProcessPOForm({
       setSelectedRequirementIds(prev => prev.filter(id => id !== itemToRemove.order_item_id));
     }
     const remaining = items.filter((_, i) => i !== index);
-    setItems(remaining.length > 0 ? remaining : [createBlankRow()]);
+    setItems(remaining);
   };
 
   const doesPoItemCoverOrderReq = (it, ordIt) => {
@@ -2208,13 +2211,7 @@ export default function ProcessPOForm({
         const rawOrdItems = isStyleCombined(ordIdx)
           ? (ordObj.items || [])
           : (ordObj.separateItems || ordObj.items || []);
-        const ordItems = rawOrdItems.filter(
-          (ordIt) =>
-            !processType ||
-            processType === 'All Processes' ||
-            !ordIt.process ||
-            ordIt.process.toLowerCase() === processType.toLowerCase()
-        );
+        const ordItems = rawOrdItems;
         const selectedCount = ordItems.filter((ordIt) => isOrderRequirementSelected(ordIt)).length;
 
         return (
@@ -2359,8 +2356,8 @@ export default function ProcessPOForm({
                             };
                             const pendingWidthParts = widthReqEntries
                               ? widthReqEntries
-                                  .map(([wKey, wReq]) => ({ wKey, ...getWidthSpecificProgress(wKey, Number(wReq)) }))
-                                  .filter(x => x.pend > 0.01)
+                                .map(([wKey, wReq]) => ({ wKey, ...getWidthSpecificProgress(wKey, Number(wReq)) }))
+                                .filter(x => x.pend > 0.01)
                               : null;
                             const isRowDone = reqPcs > 0
                               ? pendPcs <= 0
@@ -3315,11 +3312,11 @@ export default function ProcessPOForm({
               <button
                 type="button"
                 className="btn btn-primary px-4 py-2 fs-13 fw-semibold rounded-2 shadow-xs d-flex align-items-center gap-1.5"
-                onClick={() => handleSubmit('challan')}
-                title="Save PO and immediately create Dispatch Challan"
+                onClick={() => handleSubmit(false)}
+                title="Save Process PO"
               >
-                <i className="ti ti-truck-delivery fs-15"></i>
-                <span>Save &amp; Create Dispatch Challan</span>
+                <i className="ti ti-device-floppy fs-15"></i>
+                <span>Save</span>
               </button>
             </>
           )}

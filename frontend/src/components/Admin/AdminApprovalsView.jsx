@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getApprovalsQueue, updateApprovalStatus } from '../../data/rbacData';
+import { getStoredData, setStoredData } from '../../data/salesOrderData';
 
 export default function AdminApprovalsView() {
   const [approvals, setApprovals] = useState(() => getApprovalsQueue());
@@ -27,9 +28,23 @@ export default function AdminApprovalsView() {
   const activeList = tab === 'pending' ? pendingList : historyList;
 
   const handleApprove = (id) => {
+    const targetItem = approvals.find((a) => a.id === id);
+    if (targetItem?.proposedOrder && targetItem.moduleName === 'Sales Orders') {
+      const existingOrders = getStoredData('erp_sales_orders_v1', []);
+      const updatedOrders = [
+        targetItem.proposedOrder,
+        ...existingOrders.filter((o) => o.id !== targetItem.proposedOrder.id)
+      ];
+      setStoredData('erp_sales_orders_v1', updatedOrders);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('storage'));
+        window.dispatchEvent(new Event('erp_orders_updated'));
+        window.dispatchEvent(new CustomEvent('erp_sales_order_updated', { detail: updatedOrders }));
+      }
+    }
     const next = updateApprovalStatus(id, 'Approved', 'Approved by Master Admin.');
     setApprovals(next);
-    showToast('Submission approved successfully!');
+    showToast(targetItem?.proposedOrder ? 'Changes approved and saved to Sales Order!' : 'Submission approved successfully!');
   };
 
   const handleConfirmReject = (e) => {
@@ -105,7 +120,18 @@ export default function AdminApprovalsView() {
                     </span>
                   </div>
                   <div className="fw-semibold text-dark fs-14">{item.title}</div>
-                  {item.details && <div className="text-muted fs-12">{item.details}</div>}
+                  {Array.isArray(item.changes) && item.changes.length > 0 ? (
+                    <div className="mt-2 p-2.5 rounded-3 border" style={{ backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }}>
+                      <div className="fs-11 fw-bold text-secondary text-uppercase mb-1">Changes Requested:</div>
+                      <ul className="mb-0 ps-3 fs-12 text-dark">
+                        {item.changes.map((chg, ci) => (
+                          <li key={ci}>{chg}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    item.details && <div className="text-muted fs-12">{item.details}</div>
+                  )}
                   <div className="text-muted fs-11 mt-1">
                     Submitted by <strong>{item.submittedByName}</strong> ({item.submittedByEmail}) on {item.createdAt}
                   </div>
