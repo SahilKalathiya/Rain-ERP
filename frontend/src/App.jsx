@@ -506,7 +506,12 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-light border px-3 fw-semibold fs-13"
-                onClick={() => setUnsavedConfirmCallback(null)}
+                onClick={() => {
+                  const cb = unsavedConfirmCallback;
+                  setUnsavedConfirmCallback(null);
+                  clearAllDirty();
+                  if (cb) cb();
+                }}
               >
                 Cancel
               </button>

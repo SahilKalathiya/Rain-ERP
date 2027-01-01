@@ -3003,6 +3003,7 @@ export default function OrderDetailView({
   });
   const [showAllConsumptionArticles, setShowAllConsumptionArticles] = useState(false);
   const consumptionTableWrapRef = React.useRef(null);
+  const consumptionSnapshotRef = React.useRef(null);
   const [collapsedBomHeight, setCollapsedBomHeight] = useState(0);
 
   // Sourced directly from Fabric Master (Shrinkage % allowance per fabric quality)
@@ -3928,18 +3929,41 @@ export default function OrderDetailView({
     });
   };
 
+  const captureConsumptionSnapshot = () => {
+    consumptionSnapshotRef.current = JSON.parse(JSON.stringify({
+      consumptionRows: consumptionRows || [],
+      widthDyedRates: widthDyedRates || {},
+      groupSelectedWidths: groupSelectedWidths || {},
+      groupPoWidths: groupPoWidths || {},
+      customMarketRates: customMarketRates || {},
+      articleSourcing: articleSourcing || {}
+    }));
+  };
+
+  useEffect(() => {
+    if (isConsumptionEditing && !consumptionSnapshotRef.current) {
+      captureConsumptionSnapshot();
+    }
+  }, []);
+
   const handleCancelConsumption = () => {
-    if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
-      setConsumptionRows([...order.fabricConsumptions]);
-    }
-    if (order?.widthDyedRates && typeof order.widthDyedRates === 'object') {
-      setWidthDyedRates({ ...order.widthDyedRates });
-    }
-    if (order?.groupSelectedWidths && typeof order.groupSelectedWidths === 'object') {
-      setGroupSelectedWidths({ ...order.groupSelectedWidths });
-    }
-    if (order?.groupPoWidths && typeof order.groupPoWidths === 'object') {
-      setGroupPoWidths({ ...order.groupPoWidths });
+    const snap = consumptionSnapshotRef.current;
+    if (snap) {
+      setConsumptionRows(snap.consumptionRows || []);
+      setWidthDyedRates(snap.widthDyedRates || {});
+      setGroupSelectedWidths(snap.groupSelectedWidths || {});
+      setGroupPoWidths(snap.groupPoWidths || {});
+      setCustomMarketRates(snap.customMarketRates || {});
+      setArticleSourcing(snap.articleSourcing || {});
+    } else {
+      if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
+        setConsumptionRows([...order.fabricConsumptions]);
+      }
+      setWidthDyedRates(order?.widthDyedRates && typeof order.widthDyedRates === 'object' ? { ...order.widthDyedRates } : {});
+      setGroupSelectedWidths(order?.groupSelectedWidths && typeof order.groupSelectedWidths === 'object' ? { ...order.groupSelectedWidths } : {});
+      setGroupPoWidths(order?.groupPoWidths && typeof order.groupPoWidths === 'object' ? { ...order.groupPoWidths } : {});
+      setCustomMarketRates(order?.customMarketRates && typeof order.customMarketRates === 'object' ? { ...order.customMarketRates } : {});
+      setArticleSourcing(order?.articleSourcing && typeof order.articleSourcing === 'object' ? { ...order.articleSourcing } : {});
     }
     setIsConsumptionEditing(false);
     setShowRateCalculation(false);
@@ -7354,7 +7378,10 @@ export default function OrderDetailView({
                       borderRadius: '4px',
                       fontSize: '13px'
                     }}
-                    onClick={() => setIsConsumptionEditing(true)}
+                    onClick={() => {
+                      captureConsumptionSnapshot();
+                      setIsConsumptionEditing(true);
+                    }}
                     title="Edit Fabric Colour & Consumption"
                   >
                     <i className="ti ti-edit fs-5"></i>
@@ -8934,7 +8961,12 @@ export default function OrderDetailView({
               <button
                 type="button"
                 className="btn btn-light border px-3 fw-semibold fs-13"
-                onClick={() => setShowDetailBackConfirm(false)}
+                onClick={() => {
+                  setShowDetailBackConfirm(false);
+                  setHasDetailUnsavedChanges(false);
+                  clearAllDirty();
+                  if (onBack) onBack();
+                }}
               >
                 Cancel
               </button>

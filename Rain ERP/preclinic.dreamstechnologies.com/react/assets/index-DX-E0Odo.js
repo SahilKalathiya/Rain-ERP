@@ -26348,6 +26348,7 @@
     });
     const [showAllConsumptionArticles, setShowAllConsumptionArticles] = (0, import_react9.useState)(false);
     const consumptionTableWrapRef = import_react9.default.useRef(null);
+    const consumptionSnapshotRef = import_react9.default.useRef(null);
     const [collapsedBomHeight, setCollapsedBomHeight] = (0, import_react9.useState)(0);
     const getFabricMasterShrinkage = (fabricQuality) => {
       let allFabrics = Array.isArray(masterFabricsList) && masterFabricsList.length > 0 ? [...masterFabricsList] : [];
@@ -27110,18 +27111,39 @@
         return nextRows;
       });
     };
+    const captureConsumptionSnapshot = () => {
+      consumptionSnapshotRef.current = JSON.parse(JSON.stringify({
+        consumptionRows: consumptionRows || [],
+        widthDyedRates: widthDyedRates || {},
+        groupSelectedWidths: groupSelectedWidths || {},
+        groupPoWidths: groupPoWidths || {},
+        customMarketRates: customMarketRates || {},
+        articleSourcing: articleSourcing || {}
+      }));
+    };
+    (0, import_react9.useEffect)(() => {
+      if (isConsumptionEditing && !consumptionSnapshotRef.current) {
+        captureConsumptionSnapshot();
+      }
+    }, []);
     const handleCancelConsumption = () => {
-      if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
-        setConsumptionRows([...order.fabricConsumptions]);
-      }
-      if (order?.widthDyedRates && typeof order.widthDyedRates === "object") {
-        setWidthDyedRates({ ...order.widthDyedRates });
-      }
-      if (order?.groupSelectedWidths && typeof order.groupSelectedWidths === "object") {
-        setGroupSelectedWidths({ ...order.groupSelectedWidths });
-      }
-      if (order?.groupPoWidths && typeof order.groupPoWidths === "object") {
-        setGroupPoWidths({ ...order.groupPoWidths });
+      const snap = consumptionSnapshotRef.current;
+      if (snap) {
+        setConsumptionRows(snap.consumptionRows || []);
+        setWidthDyedRates(snap.widthDyedRates || {});
+        setGroupSelectedWidths(snap.groupSelectedWidths || {});
+        setGroupPoWidths(snap.groupPoWidths || {});
+        setCustomMarketRates(snap.customMarketRates || {});
+        setArticleSourcing(snap.articleSourcing || {});
+      } else {
+        if (Array.isArray(order?.fabricConsumptions) && order.fabricConsumptions.length > 0) {
+          setConsumptionRows([...order.fabricConsumptions]);
+        }
+        setWidthDyedRates(order?.widthDyedRates && typeof order.widthDyedRates === "object" ? { ...order.widthDyedRates } : {});
+        setGroupSelectedWidths(order?.groupSelectedWidths && typeof order.groupSelectedWidths === "object" ? { ...order.groupSelectedWidths } : {});
+        setGroupPoWidths(order?.groupPoWidths && typeof order.groupPoWidths === "object" ? { ...order.groupPoWidths } : {});
+        setCustomMarketRates(order?.customMarketRates && typeof order.customMarketRates === "object" ? { ...order.customMarketRates } : {});
+        setArticleSourcing(order?.articleSourcing && typeof order.articleSourcing === "object" ? { ...order.articleSourcing } : {});
       }
       setIsConsumptionEditing(false);
       setShowRateCalculation(false);
@@ -29611,7 +29633,10 @@
               borderRadius: "4px",
               fontSize: "13px"
             },
-            onClick: () => setIsConsumptionEditing(true),
+            onClick: () => {
+              captureConsumptionSnapshot();
+              setIsConsumptionEditing(true);
+            },
             title: "Edit Fabric Colour & Consumption"
           },
           /* @__PURE__ */ import_react9.default.createElement("i", { className: "ti ti-edit fs-5" }),
@@ -30821,7 +30846,12 @@
         {
           type: "button",
           className: "btn btn-light border px-3 fw-semibold fs-13",
-          onClick: () => setShowDetailBackConfirm(false)
+          onClick: () => {
+            setShowDetailBackConfirm(false);
+            setHasDetailUnsavedChanges(false);
+            clearAllDirty();
+            if (onBack) onBack();
+          }
         },
         "Cancel"
       ), /* @__PURE__ */ import_react9.default.createElement(
@@ -34818,7 +34848,12 @@
         {
           type: "button",
           className: "btn btn-light border px-3 fw-semibold fs-13",
-          onClick: () => setShowBackConfirmModal(false)
+          onClick: () => {
+            setShowBackConfirmModal(false);
+            clearAllDirty();
+            setIsDirty(false);
+            if (onCancel) onCancel();
+          }
         },
         "Cancel"
       ), /* @__PURE__ */ import_react13.default.createElement(
@@ -72266,7 +72301,12 @@ Password: ${u.password}`;
         {
           type: "button",
           className: "btn btn-light border px-3 fw-semibold fs-13",
-          onClick: () => setUnsavedConfirmCallback(null)
+          onClick: () => {
+            const cb = unsavedConfirmCallback;
+            setUnsavedConfirmCallback(null);
+            clearAllDirty();
+            if (cb) cb();
+          }
         },
         "Cancel"
       ), /* @__PURE__ */ import_react66.default.createElement(

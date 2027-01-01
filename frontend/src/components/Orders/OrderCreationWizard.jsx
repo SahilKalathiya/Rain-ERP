@@ -2665,7 +2665,12 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               <button
                 type="button"
                 className="btn btn-light border px-3 fw-semibold fs-13"
-                onClick={() => setShowBackConfirmModal(false)}
+                onClick={() => {
+                  setShowBackConfirmModal(false);
+                  clearAllDirty();
+                  setIsDirty(false);
+                  if (onCancel) onCancel();
+                }}
               >
                 Cancel
               </button>
