@@ -919,9 +919,17 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
         return false;
       }
     }
+    const getAutoArticleColors = (artName) => {
+      const fromConsolidated = consolidatedSummary.colourOrder.filter(col =>
+        consolidatedSummary.colourGroups[col]?.articlesOrder?.some(a => a.toLowerCase() === String(artName || '').toLowerCase())
+      );
+      return fromConsolidated.length > 0 ? fromConsolidated : allOrderColors;
+    };
+
     const articlesList = activeArticleNames.map((artName, idx) => {
       const mArt = masterArticles.find(a => a.name.toLowerCase() === artName.toLowerCase());
       const detail = articleDetailsMap[artName.trim().toLowerCase()];
+      const autoCols = getAutoArticleColors(artName);
       const mappedFabrics = detail?.roles
         ? detail.roles.map(r => ({
           id: r.id,
@@ -929,7 +937,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
           pieceLabel: r.role || '',
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
-          orderColors: Array.isArray(r.orderColors) ? r.orderColors : [],
+          orderColors: autoCols,
           colourConfigs: (r.colourConfigs && typeof r.colourConfigs === 'object') ? r.colourConfigs : {},
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
@@ -2318,105 +2326,17 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                   </div>
                                 </div>
 
-                                <div className="row g-2 mb-2">
-                                  <div className="col-12 position-relative">
-                                    <label className="form-label fs-10 fw-bold text-dark mb-1">
-                                      article colour
-                                    </label>
-                                    <button
-                                      type="button"
-                                      className="form-select form-select-sm fs-12 bg-white text-start d-flex align-items-center flex-wrap gap-1"
-                                      style={{ borderColor: (roleObj.orderColors && roleObj.orderColors.length > 0) ? '#2e37a4' : '#cbd5e1', minHeight: '31px' }}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenOrderColourDropdown(prev => prev === fqKey ? null : fqKey);
-                                      }}
-                                    >
-                                      {Array.isArray(roleObj.orderColors) && roleObj.orderColors.length > 0 ? (
-                                        roleObj.orderColors.map(oc => (
-                                          <span
-                                            key={oc}
-                                            className="badge d-inline-flex align-items-center gap-1 fs-10 fw-bold"
-                                            style={{ backgroundColor: '#eef2ff', color: '#2e37a4', border: '1px solid #c7d2fe' }}
-                                          >
-                                            <span
-                                              className="rounded-circle d-inline-block"
-                                              style={{ width: '7px', height: '7px', backgroundColor: getColourDot(oc, masterColors) }}
-                                            />
-                                            {oc}
-                                          </span>
-                                        ))
-                                      ) : (
-                                        <span className="text-muted">Select order colour(s)...</span>
-                                      )}
-                                    </button>
-                                    {openOrderColourDropdown === fqKey && (
-                                      <div
-                                        className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
-                                        style={{ zIndex: 1056, minWidth: '220px', borderColor: '#cbd5e1' }}
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <div className="fs-10 fw-bold text-secondary mb-1.5 px-1">Order Colours Placed</div>
-                                        {allOrderColors.length === 0 ? (
-                                          <div className="text-muted fs-11 text-center py-2">No order colours selected above</div>
-                                        ) : (
-                                          <div className="d-flex flex-column gap-1" style={{ maxHeight: '160px', overflowY: 'auto' }}>
-                                            {allOrderColors.map(oc => {
-                                              const currentList = Array.isArray(roleObj.orderColors) ? roleObj.orderColors : [];
-                                              const isChecked = currentList.includes(oc);
-                                              return (
-                                                <button
-                                                  key={oc}
-                                                  type="button"
-                                                  className={`btn btn-sm w-100 text-start justify-content-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-2 text-dark ${isChecked ? 'fw-bold' : 'btn-light border-0'}`}
-                                                  style={isChecked ? { backgroundColor: '#eef2ff', color: '#0f172a' } : { color: '#0f172a' }}
-                                                  onClick={() => {
-                                                    const nextList = isChecked
-                                                      ? currentList.filter(c => c !== oc)
-                                                      : [...currentList, oc];
-                                                    updateArticleDetail(artName, aIdx, cur => ({
-                                                      ...cur,
-                                                      roles: cur.roles.map((r, ri) => {
-                                                        if (ri !== rIdx) return r;
-                                                        const nextConfigs = { ...(r.colourConfigs || {}) };
-                                                        if (!isChecked && !nextConfigs[oc]) {
-                                                          nextConfigs[oc] = {
-                                                            colour: (r.colour && r.colour !== 'Self') ? r.colour : 'Self',
-                                                            process: r.process || ''
-                                                          };
-                                                        }
-                                                        return { ...r, orderColors: nextList, colourConfigs: nextConfigs };
-                                                      })
-                                                    }));
-                                                  }}
-                                                >
-                                                  <input
-                                                    type="checkbox"
-                                                    className="form-check-input m-0"
-                                                    checked={isChecked}
-                                                    readOnly
-                                                    style={isChecked ? { backgroundColor: '#2e37a4', borderColor: '#2e37a4' } : undefined}
-                                                  />
-                                                  <span
-                                                    className="rounded-circle flex-shrink-0 border"
-                                                    style={{ width: '9px', height: '9px', backgroundColor: getColourDot(oc, masterColors) }}
-                                                  />
-                                                  <span className="text-truncate">{oc}</span>
-                                                </button>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {Array.isArray(roleObj.orderColors) && roleObj.orderColors.length > 0 && (
+                                {(() => {
+                                  const fromConsolidated = consolidatedSummary.colourOrder.filter(col =>
+                                    consolidatedSummary.colourGroups[col]?.articlesOrder?.some(a => a.toLowerCase() === String(artName || '').toLowerCase())
+                                  );
+                                  const autoCols = fromConsolidated.length > 0 ? fromConsolidated : allOrderColors;
+                                  if (autoCols.length === 0) return null;
+                                  return (
                                   <div className="mt-2 pt-2 border-top" style={{ borderColor: '#e2e8f0' }}>
                                     <div className="row g-1.5 mb-1 px-0.5 align-items-center">
                                       <div className="col-3 overflow-hidden">
-                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Art. Colour</span>
+                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Art. Col.</span>
                                       </div>
                                       <div className="col-4 overflow-hidden">
                                         <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Fabric Colour</span>
@@ -2426,7 +2346,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       </div>
                                     </div>
                                     <div className="d-flex flex-column gap-1.5">
-                                      {roleObj.orderColors.map((oc) => {
+                                      {autoCols.map((oc) => {
                                         const rowCfg = roleObj.colourConfigs?.[oc] || {
                                           colour: (roleObj.colour && roleObj.colour !== 'Self') ? roleObj.colour : 'Self',
                                           process: roleObj.process || ''
@@ -2443,7 +2363,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                   className="rounded-circle flex-shrink-0 border"
                                                   style={{ width: '7px', height: '7px', backgroundColor: getColourDot(oc, masterColors) }}
                                                 />
-                                                <span className="text-truncate">{oc}</span>
+                                                <span style={{ fontSize: '10.5px', lineHeight: 1.15, wordBreak: 'break-word' }}>{oc}</span>
                                               </div>
                                             </div>
                                             <div className="col-4 position-relative">
@@ -2588,7 +2508,8 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       })}
                                     </div>
                                   </div>
-                                )}
+                                  );
+                                })()}
                               </div>
                             );
                           })}
