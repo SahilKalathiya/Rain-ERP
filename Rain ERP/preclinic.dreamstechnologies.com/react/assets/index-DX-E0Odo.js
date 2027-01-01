@@ -32890,11 +32890,17 @@
     }));
     const [buyers, setBuyers] = (0, import_react13.useState)(() => {
       if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
-        return editingOrder.customerOrders.map((co, idx) => ({
-          id: co.customerId || `b-edit-${idx + 1}`,
-          name: co.customerName || "",
-          colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
-        }));
+        const seenIds = /* @__PURE__ */ new Set();
+        return editingOrder.customerOrders.map((co, idx) => {
+          let baseId = co.wizardBuyerId || co.customerId || `b-edit-${idx + 1}`;
+          if (seenIds.has(baseId)) baseId = `${baseId}-${idx + 1}`;
+          seenIds.add(baseId);
+          return {
+            id: baseId,
+            name: co.customerName || "",
+            colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
+          };
+        });
       }
       return [{ id: "b-1", name: "", colours: [] }];
     });
@@ -32903,9 +32909,12 @@
         const wc = editingOrder.wizardConfigs ? JSON.parse(JSON.stringify(editingOrder.wizardConfigs)) : null;
         const wcValues = wc ? Object.values(wc) : [];
         const map = {};
+        const seenIds = /* @__PURE__ */ new Set();
         editingOrder.customerOrders.forEach((co, idx) => {
-          const bId = co.customerId || `b-edit-${idx + 1}`;
-          let matchedWc = wc ? wc[bId] : null;
+          let bId = co.wizardBuyerId || co.customerId || `b-edit-${idx + 1}`;
+          if (seenIds.has(bId)) bId = `${bId}-${idx + 1}`;
+          seenIds.add(bId);
+          let matchedWc = wc ? wc[bId] || co.wizardBuyerId && wc[co.wizardBuyerId] || co.customerId && wc[co.customerId] : null;
           if (!matchedWc && wcValues.length > 0) {
             matchedWc = wcValues[idx] || wcValues.find(
               (entry) => entry && (co.selectedColors || []).some((c) => entry[c])
@@ -33566,6 +33575,7 @@
         });
         return {
           customerId: custObj?.id || b.id,
+          wizardBuyerId: b.id,
           customerName: b.name.trim() || `Buyer ${bIdx + 1}`,
           selectedColors: validCols,
           sizeConfigs,
@@ -35323,6 +35333,7 @@
     return /* @__PURE__ */ import_react15.default.createElement(import_react15.default.Fragment, null, viewMode === "create" && /* @__PURE__ */ import_react15.default.createElement(
       OrderCreationWizard,
       {
+        key: selectedOrder?.id || "new",
         editingOrder: selectedOrder,
         onSaveOrder: (newOrder, action) => handleSaveOrder(newOrder, action, true),
         onCancel: () => {
@@ -35349,13 +35360,18 @@
           }
         },
         onEditSection: (section) => {
-          setViewMode("create");
           if (selectedOrder) {
+            const stored = getStoredData("erp_sales_orders_v1", initialSalesOrders);
+            const latest = stored.find((o) => o.id === selectedOrder.id) || selectedOrder;
+            setSelectedOrder(latest);
+            setViewMode("create");
             if (onNavigate) {
-              onNavigate(`/orders/edit/${selectedOrder.id}`, selectedOrder);
+              onNavigate(`/orders/edit/${latest.id}`, latest);
             } else if (typeof window !== "undefined" && window.history?.pushState) {
-              window.history.pushState(null, "", `/react/orders/edit/${selectedOrder.id}`);
+              window.history.pushState(null, "", `/react/orders/edit/${latest.id}`);
             }
+          } else {
+            setViewMode("create");
           }
         },
         onTriggerProcurement: handleTriggerProcurement,

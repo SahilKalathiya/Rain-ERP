@@ -277,6 +277,7 @@ export default function OrdersModule({ currentRoute, sidebarClickCount = 0, onNa
     <>
       {viewMode === 'create' && (
         <OrderCreationWizard
+          key={selectedOrder?.id || 'new'}
           editingOrder={selectedOrder}
           onSaveOrder={(newOrder, action) => handleSaveOrder(newOrder, action, true)}
           onCancel={() => {
@@ -304,13 +305,18 @@ export default function OrdersModule({ currentRoute, sidebarClickCount = 0, onNa
             }
           }}
           onEditSection={(section) => {
-            setViewMode('create');
             if (selectedOrder) {
+              const stored = getStoredData('erp_sales_orders_v1', initialSalesOrders);
+              const latest = stored.find((o) => o.id === selectedOrder.id) || selectedOrder;
+              setSelectedOrder(latest);
+              setViewMode('create');
               if (onNavigate) {
-                onNavigate(`/orders/edit/${selectedOrder.id}`, selectedOrder);
+                onNavigate(`/orders/edit/${latest.id}`, latest);
               } else if (typeof window !== 'undefined' && window.history?.pushState) {
-                window.history.pushState(null, '', `/react/orders/edit/${selectedOrder.id}`);
+                window.history.pushState(null, '', `/react/orders/edit/${latest.id}`);
               }
+            } else {
+              setViewMode('create');
             }
           }}
           onTriggerProcurement={handleTriggerProcurement}

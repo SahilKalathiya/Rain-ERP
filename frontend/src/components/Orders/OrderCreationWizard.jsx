@@ -215,11 +215,17 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
   // Buyers & Colour Configs State (matching HTML intake workflow)
   const [buyers, setBuyers] = useState(() => {
     if (editingOrder && Array.isArray(editingOrder.customerOrders) && editingOrder.customerOrders.length > 0) {
-      return editingOrder.customerOrders.map((co, idx) => ({
-        id: co.customerId || `b-edit-${idx + 1}`,
-        name: co.customerName || '',
-        colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
-      }));
+      const seenIds = new Set();
+      return editingOrder.customerOrders.map((co, idx) => {
+        let baseId = co.wizardBuyerId || co.customerId || `b-edit-${idx + 1}`;
+        if (seenIds.has(baseId)) baseId = `${baseId}-${idx + 1}`;
+        seenIds.add(baseId);
+        return {
+          id: baseId,
+          name: co.customerName || '',
+          colours: Array.isArray(co.selectedColors) && co.selectedColors.length > 0 ? [...co.selectedColors] : []
+        };
+      });
     }
     return [{ id: 'b-1', name: '', colours: [] }];
   });
@@ -229,11 +235,14 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
       const wc = editingOrder.wizardConfigs ? JSON.parse(JSON.stringify(editingOrder.wizardConfigs)) : null;
       const wcValues = wc ? Object.values(wc) : [];
       const map = {};
+      const seenIds = new Set();
 
       editingOrder.customerOrders.forEach((co, idx) => {
-        const bId = co.customerId || `b-edit-${idx + 1}`;
-        // 1. Try exact key match in wizardConfigs, or fallback by index/color match
-        let matchedWc = wc ? wc[bId] : null;
+        let bId = co.wizardBuyerId || co.customerId || `b-edit-${idx + 1}`;
+        if (seenIds.has(bId)) bId = `${bId}-${idx + 1}`;
+        seenIds.add(bId);
+        // 1. Try exact key match in wizardConfigs, or fallback by wizardBuyerId/customerId/index/color match
+        let matchedWc = wc ? (wc[bId] || (co.wizardBuyerId && wc[co.wizardBuyerId]) || (co.customerId && wc[co.customerId])) : null;
         if (!matchedWc && wcValues.length > 0) {
           matchedWc = wcValues[idx] || wcValues.find(entry =>
             entry && (co.selectedColors || []).some(c => entry[c])
@@ -964,6 +973,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
 
       return {
         customerId: custObj?.id || b.id,
+        wizardBuyerId: b.id,
         customerName: b.name.trim() || `Buyer ${bIdx + 1}`,
         selectedColors: validCols,
         sizeConfigs,
