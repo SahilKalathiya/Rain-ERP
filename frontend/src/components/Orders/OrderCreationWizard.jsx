@@ -359,6 +359,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
               role: f.role || f.pieceLabel || '',
               quality: f.fabricQuality || f.fabricName || f.quality || '',
               orderColors: Array.isArray(f.orderColors) ? f.orderColors : [],
+              colourConfigs: (f.colourConfigs && typeof f.colourConfigs === 'object') ? f.colourConfigs : {},
               colour: f.color || f.colorName || 'Self',
               process: f.process || '',
               isCustomQualityInput: false
@@ -929,6 +930,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
           fabricQuality: r.quality || '',
           fabricName: r.quality || '',
           orderColors: Array.isArray(r.orderColors) ? r.orderColors : [],
+          colourConfigs: (r.colourConfigs && typeof r.colourConfigs === 'object') ? r.colourConfigs : {},
           color: r.colour || 'Self',
           colorName: r.colour || 'Self',
           process: r.process || ''
@@ -1646,7 +1648,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                 if (cur.differentSizesPerArticle) {
                                                   (cur.articles || []).forEach(a => { nextPer[a] = []; });
                                                 }
-                                                return { ...cur, sizeCategory: cat, sizes: [], perArticleSizes: nextPer };
+                                                return { ...cur, sizeCategory: cat, sizes: [], perArticleSizes: nextPer, ratioStr: '' };
                                               });
                                             }}
                                             className={`btn fs-11 fw-bold ${isActiveCat ? 'text-white' : 'btn-light border text-dark'}`}
@@ -1668,14 +1670,24 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                               type="button"
                                               onClick={() => {
                                                 updateCfg(buyer.id, col, cur => {
+                                                  const oldSizes = sortSizesByCategory(cur.sizes || [], cur.sizeCategory);
                                                   const list = [...(cur.sizes || [])];
                                                   const idx = list.indexOf(sz);
+                                                  let nextRatioStr = cur.ratioStr || '';
                                                   if (idx >= 0) {
                                                     list.splice(idx, 1);
+                                                    const orderedIdx = oldSizes.indexOf(sz);
+                                                    if (nextRatioStr && orderedIdx >= 0) {
+                                                      const parts = String(nextRatioStr).split(':');
+                                                      if (orderedIdx < parts.length) {
+                                                        parts.splice(orderedIdx, 1);
+                                                        nextRatioStr = parts.filter(p => p !== '').join(':');
+                                                      }
+                                                    }
                                                   } else {
                                                     list.push(sz);
                                                   }
-                                                  return { ...cur, sizes: sortSizesByCategory(list, cur.sizeCategory) };
+                                                  return { ...cur, sizes: sortSizesByCategory(list, cur.sizeCategory), ratioStr: nextRatioStr };
                                                 });
                                               }}
                                               className={`btn btn-sm fs-12 fw-bold ${active ? 'text-white' : 'btn-light border text-secondary'}`}
@@ -1961,14 +1973,45 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                             ({grp.buyerBreakdowns.map(bd => bd.buyerName).join(', ')})
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setExpandedFinalColours(prev => ({ ...prev, [col]: !isExpanded }))}
-                          className="btn btn-link btn-sm p-0 text-primary text-decoration-none fw-bold fs-11 d-inline-flex align-items-center gap-1"
-                        >
-                          <span>{isExpanded ? 'Hide Buyer Details' : 'Buyer Details'}</span>
-                          <i className={`ti ${isExpanded ? 'ti-chevron-up' : 'ti-chevron-down'} fs-13`}></i>
-                        </button>
+                        {grp.buyerBreakdowns.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedFinalColours(prev => ({ ...prev, [col]: !isExpanded }))}
+                            className="btn btn-link btn-sm p-0 text-primary text-decoration-none fw-bold fs-11 d-inline-flex align-items-center gap-1"
+                          >
+                            <span>{isExpanded ? 'Hide Buyer Details' : 'Buyer Details'}</span>
+                            <i className={`ti ${isExpanded ? 'ti-chevron-up' : 'ti-chevron-down'} fs-13`}></i>
+                          </button>
+                        ) : grp.buyerBreakdowns.length === 1 && (() => {
+                          const singleBd = grp.buyerBreakdowns[0];
+                          const singleTargetKey = `${singleBd.buyerId}::${col}`;
+                          const isSingleInlineEditing = editingTarget === singleTargetKey;
+                          return isSingleInlineEditing ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTarget(null);
+                                showToast('Updated quantities');
+                              }}
+                              className="btn btn-sm btn-success px-2.5 py-0.5 fs-11 fw-bold"
+                            >
+                              Save
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (singleBd.cfg.mode === 'ratio') {
+                                  handleSetEntryMode(singleBd.buyerId, col, 'manual');
+                                }
+                                setEditingTarget(singleTargetKey);
+                              }}
+                              className="btn btn-sm btn-white border fs-11 fw-bold px-2.5 py-0.5"
+                            >
+                              <i className="ti ti-pencil me-1"></i>Edit
+                            </button>
+                          );
+                        })()}
                       </div>
 
                       <div className="table-responsive bg-white rounded-3 border mb-2">
@@ -2006,11 +2049,43 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                       <span className="badge ms-1.5 fs-10 fw-bold text-white" style={{ backgroundColor: '#2e37a4' }}>Main</span>
                                     )}
                                   </td>
-                                  {orderedSizes.map(sz => (
-                                    <td key={sz} className="text-center">
-                                      {grp.combinedRows[art]?.cells[sz] === undefined ? '—' : grp.combinedRows[art]?.cells[sz]}
-                                    </td>
-                                  ))}
+                                  {orderedSizes.map(sz => {
+                                    const singleBd = grp.buyerBreakdowns.length === 1 ? grp.buyerBreakdowns[0] : null;
+                                    const isSingleInlineEditing = singleBd && editingTarget === `${singleBd.buyerId}::${col}`;
+                                    const cellVal = grp.combinedRows[art]?.cells[sz];
+                                    if (isSingleInlineEditing && cellVal !== undefined && singleBd.matrix.rows[art]?.cells[sz] !== null) {
+                                      const raw = singleBd.cfg.manualMatrix?.[art]?.[sz];
+                                      return (
+                                        <td key={sz} className="text-center">
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            className="form-control form-control-sm text-center fw-bold px-1 mx-auto"
+                                            style={{ width: '48px', height: '24px', fontSize: '11px' }}
+                                            value={raw === undefined ? '' : raw}
+                                            onChange={(e) => {
+                                              const nv = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
+                                              updateCfg(singleBd.buyerId, col, cur => ({
+                                                ...cur,
+                                                manualMatrix: {
+                                                  ...(cur.manualMatrix || {}),
+                                                  [art]: {
+                                                    ...((cur.manualMatrix || {})[art] || {}),
+                                                    [sz]: nv
+                                                  }
+                                                }
+                                              }));
+                                            }}
+                                          />
+                                        </td>
+                                      );
+                                    }
+                                    return (
+                                      <td key={sz} className="text-center">
+                                        {cellVal === undefined ? '—' : cellVal}
+                                      </td>
+                                    );
+                                  })}
                                   <td className="text-end fw-bold text-primary">{grp.combinedRows[art]?.total || 0}</td>
                                 </tr>
                               );
@@ -2019,7 +2094,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                         </table>
                       </div>
 
-                      {isExpanded && (
+                      {grp.buyerBreakdowns.length > 1 && isExpanded && (
                         <div className="d-flex flex-column gap-2">
                           {grp.buyerBreakdowns.map(bd => {
                             const targetKey = `${bd.buyerId}::${col}`;
@@ -2246,7 +2321,7 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                 <div className="row g-2 mb-2">
                                   <div className="col-12 position-relative">
                                     <label className="form-label fs-10 fw-bold text-dark mb-1">
-                                      order / article colour (multi-select)
+                                      article colour
                                     </label>
                                     <button
                                       type="button"
@@ -2301,7 +2376,17 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                                       : [...currentList, oc];
                                                     updateArticleDetail(artName, aIdx, cur => ({
                                                       ...cur,
-                                                      roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, orderColors: nextList } : r)
+                                                      roles: cur.roles.map((r, ri) => {
+                                                        if (ri !== rIdx) return r;
+                                                        const nextConfigs = { ...(r.colourConfigs || {}) };
+                                                        if (!isChecked && !nextConfigs[oc]) {
+                                                          nextConfigs[oc] = {
+                                                            colour: (r.colour && r.colour !== 'Self') ? r.colour : 'Self',
+                                                            process: r.process || ''
+                                                          };
+                                                        }
+                                                        return { ...r, orderColors: nextList, colourConfigs: nextConfigs };
+                                                      })
                                                     }));
                                                   }}
                                                 >
@@ -2327,133 +2412,183 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
                                   </div>
                                 </div>
 
-                                <div className="row g-2">
-                                  <div className="col-5 position-relative">
-                                    <label className="form-label fs-10 fw-bold text-secondary mb-1">fabric colour</label>
-                                    <button
-                                      type="button"
-                                      className="form-select form-select-sm fs-12 bg-white text-start d-flex align-items-center gap-1.5"
-                                      style={{ borderColor: '#cbd5e1' }}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setFabricColourSearch('');
-                                        setOpenFabricColourDropdown(prev => prev === fqKey ? null : fqKey);
-                                      }}
-                                    >
-                                      {roleObj.colour && roleObj.colour !== 'Self' && (
-                                        <span
-                                          className="rounded-circle flex-shrink-0 border"
-                                          style={{ width: '9px', height: '9px', backgroundColor: getColourDot(roleObj.colour, masterColors) }}
-                                        ></span>
-                                      )}
-                                      <span className={`text-truncate ${roleObj.colour && roleObj.colour !== 'Self' ? 'text-dark' : 'text-muted'}`}>
-                                        {roleObj.colour && roleObj.colour !== 'Self' ? roleObj.colour : 'Select Colour'}
-                                      </span>
-                                    </button>
-                                    {openFabricColourDropdown === fqKey && (
-                                      <div
-                                        className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
-                                        style={{ zIndex: 1055, minWidth: '215px', borderColor: '#cbd5e1' }}
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <div className="position-relative mb-1.5">
-                                          <i
-                                            className="ti ti-search text-muted"
-                                            style={{
-                                              position: 'absolute',
-                                              left: '9px',
-                                              top: '50%',
-                                              transform: 'translateY(-50%)',
-                                              fontSize: '12px',
-                                              pointerEvents: 'none'
-                                            }}
-                                          />
-                                          <input
-                                            type="text"
-                                            className="form-control form-control-sm fs-11"
-                                            style={{ paddingLeft: '28px' }}
-                                            placeholder="Search colour..."
-                                            value={fabricColourSearch}
-                                            onChange={(e) => setFabricColourSearch(e.target.value)}
-                                            autoFocus
-                                          />
-                                        </div>
-                                        <div style={{ maxHeight: '180px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
-                                          {(() => {
-                                            const q = fabricColourSearch.trim().toLowerCase();
-                                            const masterOpts = allColourPool.filter(c => c.toLowerCase() !== 'self');
-                                            const filteredMaster = masterOpts.filter(c => !q || c.toLowerCase().includes(q));
-                                            if (filteredMaster.length === 0) {
-                                              return (
-                                                <div className="text-muted fs-11 text-center py-2">No matching colour</div>
-                                              );
-                                            }
-                                            return filteredMaster.map(cOpt => {
-                                              const isSelected = roleObj.colour === cOpt;
-                                              return (
-                                                <button
-                                                  key={cOpt}
-                                                  type="button"
-                                                  className={`btn btn-sm w-100 text-start justify-content-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-2 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'}`}
-                                                  onClick={() => {
-                                                    updateArticleDetail(artName, aIdx, cur => ({
-                                                      ...cur,
-                                                      roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, colour: cOpt } : r)
-                                                    }));
-                                                    setOpenFabricColourDropdown(null);
-                                                    setFabricColourSearch('');
-                                                  }}
-                                                >
+                                {Array.isArray(roleObj.orderColors) && roleObj.orderColors.length > 0 && (
+                                  <div className="mt-2 pt-2 border-top" style={{ borderColor: '#e2e8f0' }}>
+                                    <div className="row g-1.5 mb-1 px-0.5 align-items-center">
+                                      <div className="col-3 overflow-hidden">
+                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Art. Colour</span>
+                                      </div>
+                                      <div className="col-4 overflow-hidden">
+                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>Fabric Colour</span>
+                                      </div>
+                                      <div className="col-5 overflow-hidden">
+                                        <span className="fw-bold text-uppercase text-secondary text-truncate d-block" style={{ fontSize: '8.5px', letterSpacing: '0' }}>First Process</span>
+                                      </div>
+                                    </div>
+                                    <div className="d-flex flex-column gap-1.5">
+                                      {roleObj.orderColors.map((oc) => {
+                                        const rowCfg = roleObj.colourConfigs?.[oc] || {
+                                          colour: (roleObj.colour && roleObj.colour !== 'Self') ? roleObj.colour : 'Self',
+                                          process: roleObj.process || ''
+                                        };
+                                        const rowColKey = `${fqKey}__${oc}`;
+                                        return (
+                                          <div key={oc} className="row g-1.5 align-items-center">
+                                            <div className="col-3">
+                                              <div
+                                                className="d-flex align-items-center gap-1 px-1.5 py-1 rounded-2 bg-white border fs-11 fw-semibold text-dark"
+                                                style={{ borderColor: '#cbd5e1', minHeight: '31px' }}
+                                              >
+                                                <span
+                                                  className="rounded-circle flex-shrink-0 border"
+                                                  style={{ width: '7px', height: '7px', backgroundColor: getColourDot(oc, masterColors) }}
+                                                />
+                                                <span className="text-truncate">{oc}</span>
+                                              </div>
+                                            </div>
+                                            <div className="col-4 position-relative">
+                                              <button
+                                                type="button"
+                                                className="form-select form-select-sm fs-11 bg-white text-start d-flex align-items-center gap-1.5 px-2"
+                                                style={{ borderColor: '#cbd5e1', minHeight: '31px' }}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setFabricColourSearch('');
+                                                  setOpenFabricColourDropdown(prev => prev === rowColKey ? null : rowColKey);
+                                                }}
+                                              >
+                                                {rowCfg.colour && rowCfg.colour !== 'Self' && (
                                                   <span
                                                     className="rounded-circle flex-shrink-0 border"
-                                                    style={{ width: '9px', height: '9px', backgroundColor: getColourDot(cOpt, masterColors) }}
-                                                  ></span>
-                                                  <span className="text-truncate">{cOpt}</span>
-                                                </button>
-                                              );
-                                            });
-                                          })()}
-                                        </div>
-                                        <div className="pt-1.5 mt-1.5 border-top">
-                                          <button
-                                            type="button"
-                                            className="btn btn-sm w-100 text-white fs-11 fw-bold py-1 d-flex align-items-center justify-content-center gap-1"
-                                            style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
-                                            onClick={() => {
-                                              setOpenFabricColourDropdown(null);
-                                              setFabricColourSearch('');
-                                              setColorModalTarget({ type: 'fabric', artName, aIdx, rIdx });
-                                            }}
-                                          >
-                                            <span>+ New Color</span>
-                                          </button>
-                                        </div>
-                                      </div>
-                                    )}
+                                                    style={{ width: '8px', height: '8px', backgroundColor: getColourDot(rowCfg.colour, masterColors) }}
+                                                  />
+                                                )}
+                                                <span className={`text-truncate ${rowCfg.colour && rowCfg.colour !== 'Self' ? 'text-dark fw-semibold' : 'text-muted'}`}>
+                                                  {rowCfg.colour && rowCfg.colour !== 'Self' ? rowCfg.colour : 'Select'}
+                                                </span>
+                                              </button>
+                                              {openFabricColourDropdown === rowColKey && (
+                                                <div
+                                                  className="position-absolute start-0 mt-1 bg-white border rounded-3 shadow-lg p-2"
+                                                  style={{ zIndex: 1055, minWidth: '215px', borderColor: '#cbd5e1' }}
+                                                  onClick={(e) => e.stopPropagation()}
+                                                >
+                                                  <div className="position-relative mb-1.5">
+                                                    <i
+                                                      className="ti ti-search text-muted"
+                                                      style={{
+                                                        position: 'absolute',
+                                                        left: '9px',
+                                                        top: '50%',
+                                                        transform: 'translateY(-50%)',
+                                                        fontSize: '12px',
+                                                        pointerEvents: 'none'
+                                                      }}
+                                                    />
+                                                    <input
+                                                      type="text"
+                                                      className="form-control form-control-sm fs-11"
+                                                      style={{ paddingLeft: '28px' }}
+                                                      placeholder="Search colour..."
+                                                      value={fabricColourSearch}
+                                                      onChange={(e) => setFabricColourSearch(e.target.value)}
+                                                      autoFocus
+                                                    />
+                                                  </div>
+                                                  <div style={{ maxHeight: '180px', overflowY: 'auto' }} className="d-flex flex-column gap-1">
+                                                    {(() => {
+                                                      const q = fabricColourSearch.trim().toLowerCase();
+                                                      const masterOpts = allColourPool.filter(c => c.toLowerCase() !== 'self');
+                                                      const filteredMaster = masterOpts.filter(c => !q || c.toLowerCase().includes(q));
+                                                      if (filteredMaster.length === 0) {
+                                                        return (
+                                                          <div className="text-muted fs-11 text-center py-2">No matching colour</div>
+                                                        );
+                                                      }
+                                                      return filteredMaster.map(cOpt => {
+                                                        const isSelected = rowCfg.colour === cOpt;
+                                                        return (
+                                                          <button
+                                                            key={cOpt}
+                                                            type="button"
+                                                            className={`btn btn-sm w-100 text-start justify-content-start fs-12 px-2 py-1 rounded-2 d-flex align-items-center gap-2 ${isSelected ? 'bg-primary text-white fw-bold' : 'btn-light border-0 text-dark'}`}
+                                                            onClick={() => {
+                                                              updateArticleDetail(artName, aIdx, cur => ({
+                                                                ...cur,
+                                                                roles: cur.roles.map((r, ri) => {
+                                                                  if (ri !== rIdx) return r;
+                                                                  const nextConfigs = {
+                                                                    ...(r.colourConfigs || {}),
+                                                                    [oc]: { ...(r.colourConfigs?.[oc] || {}), colour: cOpt }
+                                                                  };
+                                                                  return { ...r, colourConfigs: nextConfigs, colour: cOpt };
+                                                                })
+                                                              }));
+                                                              setOpenFabricColourDropdown(null);
+                                                              setFabricColourSearch('');
+                                                            }}
+                                                          >
+                                                            <span
+                                                              className="rounded-circle flex-shrink-0 border"
+                                                              style={{ width: '9px', height: '9px', backgroundColor: getColourDot(cOpt, masterColors) }}
+                                                            ></span>
+                                                            <span className="text-truncate">{cOpt}</span>
+                                                          </button>
+                                                        );
+                                                      });
+                                                    })()}
+                                                  </div>
+                                                  <div className="pt-1.5 mt-1.5 border-top">
+                                                    <button
+                                                      type="button"
+                                                      className="btn btn-sm w-100 text-white fs-11 fw-bold py-1 d-flex align-items-center justify-content-center gap-1"
+                                                      style={{ backgroundColor: '#2e37a4', borderColor: '#2e37a4' }}
+                                                      onClick={() => {
+                                                        setOpenFabricColourDropdown(null);
+                                                        setFabricColourSearch('');
+                                                        setColorModalTarget({ type: 'fabric', artName, aIdx, rIdx, orderColor: oc });
+                                                      }}
+                                                    >
+                                                      <span>+ New Color</span>
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </div>
+                                            <div className="col-5">
+                                              <ManageableSelect
+                                                value={rowCfg.process || ''}
+                                                storageKey="raindrop_user_vendor_types_v2"
+                                                defaultOptions={STANDARD_VENDOR_TYPES.filter(t => t !== 'Other')}
+                                                placeholder="Select"
+                                                otherPlaceholder="Add new vendor type / process..."
+                                                searchable={true}
+                                                searchPlaceholder="Search vendor type..."
+                                                usePortal={true}
+                                                syncEventName="raindrop_vendor_types_updated"
+                                                formatCustom={autoCapitalizeWords}
+                                                style={{ minHeight: '31px', fontSize: '0.7rem', paddingTop: '0.2rem', paddingBottom: '0.2rem' }}
+                                                onChange={(val) => {
+                                                  updateArticleDetail(artName, aIdx, cur => ({
+                                                    ...cur,
+                                                    roles: cur.roles.map((r, ri) => {
+                                                      if (ri !== rIdx) return r;
+                                                      const nextConfigs = {
+                                                        ...(r.colourConfigs || {}),
+                                                        [oc]: { ...(r.colourConfigs?.[oc] || {}), process: val }
+                                                      };
+                                                      return { ...r, colourConfigs: nextConfigs, process: val };
+                                                    })
+                                                  }));
+                                                }}
+                                              />
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
                                   </div>
-                                  <div className="col-7">
-                                    <label className="form-label fs-10 fw-bold text-secondary mb-1">first process</label>
-                                    <ManageableSelect
-                                      value={roleObj.process || ''}
-                                      storageKey="raindrop_user_vendor_types_v2"
-                                      defaultOptions={STANDARD_VENDOR_TYPES.filter(t => t !== 'Other')}
-                                      placeholder="Select process..."
-                                      otherPlaceholder="Add new vendor type / process..."
-                                      searchable={true}
-                                      searchPlaceholder="Search vendor type..."
-                                      usePortal={true}
-                                      syncEventName="raindrop_vendor_types_updated"
-                                      formatCustom={autoCapitalizeWords}
-                                      style={{ minHeight: '31px', fontSize: '0.75rem', paddingTop: '0.25rem', paddingBottom: '0.25rem' }}
-                                      onChange={(val) => {
-                                        updateArticleDetail(artName, aIdx, cur => ({
-                                          ...cur,
-                                          roles: cur.roles.map((r, ri) => ri === rIdx ? { ...r, process: val } : r)
-                                        }));
-                                      }}
-                                    />
-                                  </div>
-                                </div>
+                                )}
                               </div>
                             );
                           })}
@@ -2614,7 +2749,20 @@ export default function OrderCreationWizard({ onSaveOrder, onCancel, editingOrde
             if (colorModalTarget.type === 'fabric') {
               updateArticleDetail(colorModalTarget.artName, colorModalTarget.aIdx, cur => ({
                 ...cur,
-                roles: cur.roles.map((r, ri) => ri === colorModalTarget.rIdx ? { ...r, colour: colorObj.name } : r)
+                roles: cur.roles.map((r, ri) => {
+                  if (ri !== colorModalTarget.rIdx) return r;
+                  if (colorModalTarget.orderColor) {
+                    const nextConfigs = {
+                      ...(r.colourConfigs || {}),
+                      [colorModalTarget.orderColor]: {
+                        ...(r.colourConfigs?.[colorModalTarget.orderColor] || {}),
+                        colour: colorObj.name
+                      }
+                    };
+                    return { ...r, colourConfigs: nextConfigs, colour: colorObj.name };
+                  }
+                  return { ...r, colour: colorObj.name };
+                })
               }));
             } else {
               handleSelectBuyerColourSlot(colorModalTarget.buyerId, colorModalTarget.slotIdx, colorObj.name);

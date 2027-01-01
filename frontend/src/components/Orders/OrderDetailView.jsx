@@ -6250,17 +6250,19 @@ export default function OrderDetailView({
                             <span className="rounded-circle d-inline-block flex-shrink-0" style={{ width: '14px', height: '14px', backgroundColor: dotColor, border: '1px solid #cbd5e1' }} />
                             <span className="fw-bold text-dark fs-14">{col}</span>
                             <span className="text-muted fs-11">
-                              ({grp.buyerBreakdowns.length} {grp.buyerBreakdowns.length === 1 ? 'buyer' : 'buyers'})
+                              ({grp.buyerBreakdowns.map(bd => bd.buyerName).join(', ')})
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedCarriedColours(prev => ({ ...prev, [col]: !isExpanded }))}
-                            className="btn btn-link btn-sm p-0 text-primary text-decoration-none fw-bold fs-11 d-inline-flex align-items-center gap-1"
-                          >
-                            <span>{isExpanded ? 'Hide Buyer Details' : 'Buyer Details'}</span>
-                            <i className={`ti ${isExpanded ? 'ti-chevron-up' : 'ti-chevron-down'} fs-13`}></i>
-                          </button>
+                          {grp.buyerBreakdowns.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedCarriedColours(prev => ({ ...prev, [col]: !isExpanded }))}
+                              className="btn btn-link btn-sm p-0 text-primary text-decoration-none fw-bold fs-11 d-inline-flex align-items-center gap-1"
+                            >
+                              <span>{isExpanded ? 'Hide Buyer Details' : 'Buyer Details'}</span>
+                              <i className={`ti ${isExpanded ? 'ti-chevron-up' : 'ti-chevron-down'} fs-13`}></i>
+                            </button>
+                          )}
                         </div>
 
                         <div className="table-responsive bg-white rounded-3 border mb-2">
@@ -6296,7 +6298,7 @@ export default function OrderDetailView({
                           </table>
                         </div>
 
-                        {isExpanded && (
+                        {grp.buyerBreakdowns.length > 1 && isExpanded && (
                           <div className="d-flex flex-column gap-2">
                             {grp.buyerBreakdowns.map(bd => (
                               <div key={bd.buyerId} className="bg-white rounded-3 border p-2">
@@ -6445,6 +6447,7 @@ export default function OrderDetailView({
                   <tr>
                     <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Article</th>
                     <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Fabric</th>
+                    <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Process</th>
                     <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 5px', textAlign: 'left' }}>Colour</th>
                     <th style={{ fontWeight: 600, fontSize: '10.5px', color: '#334155', textTransform: 'uppercase', letterSpacing: '0.02em', padding: '6px 4px', textAlign: 'center' }}>
                       Width<br /><span style={{ fontSize: '9.5px', fontWeight: 500, color: '#64748b' }}>(in)</span>
@@ -6664,55 +6667,63 @@ export default function OrderDetailView({
                                     </span>
                                   )}
                                 </div>
-                                {(() => {
-                                  const artMatch = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (group.articleName || '').trim().toLowerCase());
-                                  const fabMatch = (artMatch?.fabrics || []).find(f =>
-                                    ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === (group.fabricQuality || '').trim().toLowerCase()) &&
-                                    (!group.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (group.role || '').trim().toLowerCase())
-                                  ) || (artMatch?.fabrics || [])[0];
-                                  const proc = group.rows[0]?.process || fabMatch?.process || '';
-                                  const fabCol = (fabMatch?.color || fabMatch?.colorName || '').trim();
-                                  if (!proc && !fabCol) return null;
-                                  return (
-                                    <div className="mt-1 d-flex flex-wrap align-items-center gap-1.5">
-                                      {proc && (
-                                        <span
-                                          style={{
-                                            fontSize: '10.5px',
-                                            fontWeight: 600,
-                                            padding: '1px 6px',
-                                            borderRadius: '4px',
-                                            backgroundColor: '#eff6ff',
-                                            color: '#1d4ed8',
-                                            border: '1px solid #bfdbfe'
-                                          }}
-                                        >
-                                          {proc}
-                                        </span>
-                                      )}
-                                      {fabCol && (
-                                        <span className="text-secondary fw-semibold d-inline-flex align-items-center gap-1" style={{ fontSize: '11px' }}>
-                                          {fabCol.toLowerCase() !== 'self' && (
-                                            <span
-                                              className="d-inline-block rounded-circle"
-                                              style={{
-                                                width: '7px',
-                                                height: '7px',
-                                                backgroundColor: resolveFabricColorHex(fabCol),
-                                                border: '1px solid rgba(0,0,0,0.2)'
-                                              }}
-                                            />
-                                          )}
-                                          <span>{fabCol}</span>
-                                        </span>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
                               </td>
                             )}
 
-                            {/* 3. COLOUR (Per row - placed before Width) */}
+                            {/* 3. PROCESS (First Process & Fabric Colour per article colour) */}
+                            <td style={{ padding: '6px 10px', backgroundColor: '#ffffff' }}>
+                              {(() => {
+                                const artMatch = (order?.articles || []).find(a => (a.name || '').trim().toLowerCase() === (group.articleName || '').trim().toLowerCase());
+                                const fabMatch = (artMatch?.fabrics || []).find(f =>
+                                  ((f.fabricQuality || f.fabricName || f.quality || '').trim().toLowerCase() === (group.fabricQuality || '').trim().toLowerCase()) &&
+                                  (!group.role || (f.role || f.pieceLabel || 'Main').trim().toLowerCase() === (group.role || '').trim().toLowerCase())
+                                ) || (artMatch?.fabrics || [])[0];
+                                const colCfg = fabMatch?.colourConfigs?.[row.colorName]
+                                  || Object.entries(fabMatch?.colourConfigs || {}).find(([k]) => k.trim().toLowerCase() === (row.colorName || '').trim().toLowerCase())?.[1]
+                                  || null;
+                                const proc = (colCfg?.process || row.process || fabMatch?.process || '').trim();
+                                const fabCol = (colCfg?.colour || fabMatch?.color || fabMatch?.colorName || '').trim();
+                                if (!proc && (!fabCol || fabCol.toLowerCase() === 'self')) {
+                                  return <span className="text-muted">—</span>;
+                                }
+                                return (
+                                  <div className="d-flex flex-column align-items-start gap-1">
+                                    {proc && (
+                                      <span
+                                        style={{
+                                          fontSize: '10.5px',
+                                          fontWeight: 600,
+                                          padding: '1px 6px',
+                                          borderRadius: '4px',
+                                          backgroundColor: '#eff6ff',
+                                          color: '#1d4ed8',
+                                          border: '1px solid #bfdbfe',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                      >
+                                        {proc}
+                                      </span>
+                                    )}
+                                    {fabCol && fabCol.toLowerCase() !== 'self' && (
+                                      <span className="text-dark fw-semibold d-inline-flex align-items-center gap-1" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
+                                        <span
+                                          className="d-inline-block rounded-circle flex-shrink-0"
+                                          style={{
+                                            width: '7px',
+                                            height: '7px',
+                                            backgroundColor: resolveFabricColorHex(fabCol),
+                                            border: '1px solid rgba(0,0,0,0.2)'
+                                          }}
+                                        />
+                                        <span>{fabCol}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+
+                            {/* 3b. COLOUR (Per row - placed after Process & before Width) */}
                             <td style={{ padding: '6px 10px', backgroundColor: '#ffffff' }}>
                               {(() => {
                                 const bgHex = resolveFabricColorHex(row.colorName, row.colorHex);
