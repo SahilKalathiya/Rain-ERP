@@ -7236,7 +7236,7 @@ export default function OrderDetailView({
                               </td>
                             )}
 
-                            {/* 10c. AMOUNT (₹) = Rate × Dyed Average — single box per fabric group */}
+                            {/* 10c. AMOUNT (₹) = Rate × Dyed Average — one box per width */}
                             {isFirstRow && (
                               <td
                                 rowSpan={group.rows.length}
@@ -7247,18 +7247,17 @@ export default function OrderDetailView({
                                   backgroundColor: '#ffffff'
                                 }}
                               >
-                                <div className="d-flex justify-content-center align-items-center">
-                                  {(() => {
-                                    const targetW = getPOWidthForGroup(group) || widthsToRender[0] || '';
-                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${targetW}`;
+                                <div className="d-flex flex-column align-items-center justify-content-center" style={{ gap: '4px' }}>
+                                  {widthsToRender.map((w, wIdx) => {
+                                    const rateKey = `${group.articleName}___${group.fabricQuality || ''}___${group.role || ''}___${w}`;
                                     const storedRate = widthDyedRates[rateKey];
                                     const wVal = (storedRate !== undefined && storedRate !== null && storedRate !== '')
                                       ? parseFloat(storedRate)
-                                      : ((group.width === targetW && group.dyedRate) ? parseFloat(group.dyedRate) : (targetW === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
+                                      : ((group.width === w && group.dyedRate) ? parseFloat(group.dyedRate) : (w === '' && group.dyedRate ? parseFloat(group.dyedRate) : 0));
                                     const wDyedVal = isNaN(wVal) ? 0 : wVal;
 
-                                    const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${targetW}`;
-                                    const fallbackMRateKey = `${group.fabricQuality || ''}_${targetW}`;
+                                    const mRateKey = `${group.articleName}_${group.fabricQuality || ''}_${w}`;
+                                    const fallbackMRateKey = `${group.fabricQuality || ''}_${w}`;
                                     const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? '';
                                     const parsedRate = parseFloat(rawRateVal);
                                     const amountCost = (!isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0)
@@ -7267,10 +7266,11 @@ export default function OrderDetailView({
 
                                     return (
                                       <div
+                                        key={w || `amt_${wIdx}`}
                                         className="d-inline-flex align-items-center justify-content-center font-monospace"
                                         style={{
                                           minWidth: '66px',
-                                          height: '25px',
+                                          height: isConsumptionEditing ? '25px' : '26px',
                                           padding: '0 4px',
                                           borderRadius: '2px',
                                           backgroundColor: amountCost > 0 ? '#f0fdf4' : '#ffffff',
@@ -7279,14 +7279,14 @@ export default function OrderDetailView({
                                           fontSize: '11.5px',
                                           fontWeight: 700
                                         }}
-                                        title={targetW ? `Amount (Rate × Dyed Avg) for ${targetW} width` : 'Amount (Rate × Dyed Avg)'}
+                                        title={w ? `Amount (Rate × Dyed Avg) for ${w} width` : 'Amount (Rate × Dyed Avg)'}
                                       >
                                         {amountCost > 0
                                           ? `₹${amountCost.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                                           : '₹0.00'}
                                       </div>
                                     );
-                                  })()}
+                                  })}
                                 </div>
                               </td>
                             )}

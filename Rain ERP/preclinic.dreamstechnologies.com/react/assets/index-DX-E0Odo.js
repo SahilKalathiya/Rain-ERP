@@ -29528,24 +29528,24 @@
                         backgroundColor: "#ffffff"
                       }
                     },
-                    /* @__PURE__ */ import_react9.default.createElement("div", { className: "d-flex justify-content-center align-items-center" }, (() => {
-                      const targetW = getPOWidthForGroup(group) || widthsToRender[0] || "";
-                      const rateKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}___${targetW}`;
+                    /* @__PURE__ */ import_react9.default.createElement("div", { className: "d-flex flex-column align-items-center justify-content-center", style: { gap: "4px" } }, widthsToRender.map((w, wIdx) => {
+                      const rateKey = `${group.articleName}___${group.fabricQuality || ""}___${group.role || ""}___${w}`;
                       const storedRate = widthDyedRates[rateKey];
-                      const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === targetW && group.dyedRate ? parseFloat(group.dyedRate) : targetW === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
+                      const wVal = storedRate !== void 0 && storedRate !== null && storedRate !== "" ? parseFloat(storedRate) : group.width === w && group.dyedRate ? parseFloat(group.dyedRate) : w === "" && group.dyedRate ? parseFloat(group.dyedRate) : 0;
                       const wDyedVal = isNaN(wVal) ? 0 : wVal;
-                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${targetW}`;
-                      const fallbackMRateKey = `${group.fabricQuality || ""}_${targetW}`;
+                      const mRateKey = `${group.articleName}_${group.fabricQuality || ""}_${w}`;
+                      const fallbackMRateKey = `${group.fabricQuality || ""}_${w}`;
                       const rawRateVal = customMarketRates[mRateKey] ?? customMarketRates[fallbackMRateKey] ?? "";
                       const parsedRate = parseFloat(rawRateVal);
                       const amountCost = !isNaN(parsedRate) && parsedRate > 0 && wDyedVal > 0 ? parsedRate * wDyedVal : 0;
                       return /* @__PURE__ */ import_react9.default.createElement(
                         "div",
                         {
+                          key: w || `amt_${wIdx}`,
                           className: "d-inline-flex align-items-center justify-content-center font-monospace",
                           style: {
                             minWidth: "66px",
-                            height: "25px",
+                            height: isConsumptionEditing ? "25px" : "26px",
                             padding: "0 4px",
                             borderRadius: "2px",
                             backgroundColor: amountCost > 0 ? "#f0fdf4" : "#ffffff",
@@ -29554,11 +29554,11 @@
                             fontSize: "11.5px",
                             fontWeight: 700
                           },
-                          title: targetW ? `Amount (Rate \xD7 Dyed Avg) for ${targetW} width` : "Amount (Rate \xD7 Dyed Avg)"
+                          title: w ? `Amount (Rate \xD7 Dyed Avg) for ${w} width` : "Amount (Rate \xD7 Dyed Avg)"
                         },
                         amountCost > 0 ? `\u20B9${amountCost.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "\u20B90.00"
                       );
-                    })())
+                    }))
                   )
                 );
               });
