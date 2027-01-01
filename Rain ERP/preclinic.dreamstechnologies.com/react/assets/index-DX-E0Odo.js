@@ -26639,16 +26639,24 @@
       const rows = [];
       articles.forEach((art, aIdx) => {
         const artName = art.name || (aIdx === 0 ? "Kurta" : aIdx === 1 ? "Pant" : "Dupatta");
-        const fabricsToIterate = Array.isArray(art.fabrics) && art.fabrics.length > 0 ? art.fabrics : [{
+        const fabricsToIterate = Array.isArray(art.fabrics) && art.fabrics.length > 0 ? art.fabrics : isMockSample ? [{
           fabricQuality: art.fabricQuality || (aIdx === 0 ? "100/100 Mulmul" : aIdx === 1 ? "2.40/20s CF" : "60os Cambryc"),
           role: "Main",
           width: art.width,
           source: art.sourcing || art.source,
           shrinkage: art.shrinkage,
           consumption: art.consumption
-        }];
+        }] : art.fabricQuality ? [{
+          fabricQuality: art.fabricQuality,
+          role: "Main",
+          width: art.width,
+          source: art.sourcing || art.source,
+          shrinkage: art.shrinkage,
+          consumption: art.consumption
+        }] : [];
         fabricsToIterate.forEach((artFab, fIdx) => {
-          const fabName = artFab.fabricQuality || artFab.fabricName || artFab.quality || art.fabricQuality || (aIdx === 0 ? "100/100 Mulmul" : aIdx === 1 ? "2.40/20s CF" : "60os Cambryc");
+          const fabName = (artFab.fabricQuality || artFab.fabricName || artFab.quality || art.fabricQuality || (isMockSample ? aIdx === 0 ? "100/100 Mulmul" : aIdx === 1 ? "2.40/20s CF" : "60os Cambryc" : "")).trim();
+          if (!fabName) return;
           const role = autoCapitalizeWords5(artFab.pieceLabel || artFab.role || (fIdx === 0 ? "Main" : "Outer"));
           const source = artFab.source || art.sourcing || (artName.toLowerCase().includes("pant") ? "Dyed Fabric" : "Greige Fabric");
           const initialWidth = resolveWidth(artFab.width) || "";
